@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-11-29
 ---
 
 # TUI
@@ -29,3 +29,28 @@ Every match on screen is highlighted while a search is active, the current
 match more strongly, and the footer shows `match 3 of 7` or `no match`.
 Search ignores case unless the pattern has a capital letter, as in vim's
 `smartcase`.
+
+## Testing
+
+The agent tests every TUI change at four sizes. On macOS in Rex, it drives
+Rex with the `rex` CLI: it opens the tab and panes, runs the app, and reads
+the pane output back.
+
+| Size       | How to get it in Rex                     |
+| ---------- | ---------------------------------------- |
+| Full       | A new tab                                |
+| 1/2 width  | Split the tab vertically                 |
+| 1/2 height | Split the tab horizontally               |
+| 1/4        | Split into 4 panes, test in one quadrant |
+
+Without Rex, set the terminal to the same sizes, e.g. with tmux panes.
+
+A size passes when:
+
+- No line wraps and no text is cut off; the layout reflows.
+- The footer, with the `?` help hint, is visible.
+- The help page scrolls, searches and shows `match 3 of 7`.
+- Resizing the pane while the app runs redraws it cleanly.
+
+Each app sets its own smallest size. When a pane is smaller, the app shows a
+message such as `Need 60x20, have 40x12`, and comes back once the pane grows.
