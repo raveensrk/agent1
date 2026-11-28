@@ -90,3 +90,8 @@ ______________________________________________________________________
 Symlinks: never create one, never commit one. Warn me first and name the alternative you chose instead - [no_symlinks.py](../../harness/checks/no_symlinks.py) decides it.
 
 ______________________________________________________________________
+
+Example names in code, tests and docs are invented - `build-box`, `/home/demo`,
+`demo@example.com` - never the user's real hosts, accounts, paths or emails.
+The user's Mac's hostname was copied from old docs into sync2's code, tests and
+help text as an example machine name, until 29 Nov 2026.

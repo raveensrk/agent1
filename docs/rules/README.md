@@ -19,6 +19,8 @@ If i ask a question, "Have you read the startup files?", you must answer "HAI!".
 
 When what is found does not match what was asked (count or scope), ask before removing. Never guess.
 
+A removal with a loose scope ("remove all traces of X") first finds every candidate - files, installed apps, Dock and menu entries, generated output, remote branches, other machines - by looking, not guessing, then shows them as one table with sizes and waits for a pick. Generated, git-ignored output is rebuilt from its source rather than only deleted, so nothing points at a missing file.
+
 ## Rule files
 
 At session start, Read these files
