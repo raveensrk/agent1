@@ -21,6 +21,10 @@ last_reviewed: 2026-11-02
 
 - A screenshot path under `/var/folders/.../TemporaryItems/NSIRD_screencaptureui_*` is deleted within minutes. Copy it into `~/tmp` before referring to it.
 
+- Dock: when the user asks to add, remove or list Dock items, use `dockutil`
+  (for example `dockutil --remove Sync2`), not hand edits to
+  `com.apple.dock.plist`. It is in `~/dot/packages/macos.sh`.
+
 - A hung process names its own wait: `sample <pid> 2` prints its stack. For an
   Emacs daemon that is normally `select-safe-coding-system-interactively` ->
   `completing-read`, a prompt nobody can answer, so bound the run instead.

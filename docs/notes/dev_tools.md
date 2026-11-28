@@ -466,6 +466,13 @@ Requirements management; doorstop-gui for the GUI
 - Tags: macos, core
 - Needs: [System Admin](#system-admin)
 
+#### dockutil
+
+- Tags: macos
+- Needs: [Homebrew](#homebrew)
+
+adds, removes and lists Dock items
+
 ### Entertainment
 
 #### mpv :
