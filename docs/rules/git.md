@@ -28,6 +28,14 @@ Scopes are optional; use the affected package or area when helpful, e.g. core, w
 - docs: update contributing guide
 - chore(verif): rename variables
 
+## Small Programs on Main
+
+A small program - one new script or a small change to one, finished in one
+session - is written and committed straight on main, with no branch. This
+overrides any default to branch before committing on main. Larger work, and
+any second session on the repo ([Parallel sessions](parallel_sessions.md)),
+still takes a branch.
+
 ## Landing a Branch
 
 Never suggest opening a PR. In every repo, once work is committed on a branch other than main, suggest landing it locally as one step and wait for a yes:
