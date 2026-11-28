@@ -26,6 +26,8 @@ order.
     VPN on a Vultr instance for iOS and macOS.
 12. [No AI policy](policies/no_ai_policy.md) - links on AI-free policies, with
     [a plain-text copy](policies/no_ai.txt).
+13. [Codex basics](codex_basics.md) - getting started with Codex.
+14. [Prompting guide](prompting_guide.md) - how to write good prompts.
 
 Also here, not chapters: [a multi-agent shell example](multi_agent_simple_example.sh)
 and time-picker [mockups](mockups/time-picker-menu.svg)

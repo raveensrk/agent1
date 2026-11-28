@@ -25,9 +25,6 @@ At session start, Read these files
 
 - [Experimental rules](experimental.md) - live trial rules; a keeper moves
   into a file here, the rest are deleted
-- [task-router-2
-  skill](~/repos/task-router-2/resources/skills/task-router-2/SKILL.md) - tasks:
-  one GNU recfile, the `task-router-2` CLI the only agent writer.
   `task-router-2 skill install` installs it.
 - [Git](git.md) - commits and pull requests
 - [Jobs](jobs.md) - ETA rules for long-running jobs
@@ -69,3 +66,12 @@ Read when the task touches it:
   and the walker. Loaded only when `~/repos` exists.
 - [removal.md](removal.md) - plan first, Trash by default, casks one at a time,
   TCC leftovers.
+
+
+## CLI programs
+
+Read the following manuals.
+
+- [Task router 2](/Users/raveen_kumar_personal/repos/task-router-2/docs/manual/README.md)
+
+Use these cli programs and use when appropriate. Depend on these cli programs to Read, Write and Edit text. Try to avoid hand editing text if a cli program is available for that task.
