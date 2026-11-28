@@ -183,7 +183,7 @@ Run LLMs locally
 
 #### Emacs
 
-- Tags: core
+- Tags: avoid
 - Needs: [Editor](#editor)
 
 ### Productivity
@@ -688,7 +688,7 @@ Avoid: lack of good libraries
 
 #### Emacs Lisp
 
-- Tags: expert
+- Tags: expert, avoid
 - Needs: [Lisp](#lisp), [Emacs](#emacs)
 
 #### Tauri

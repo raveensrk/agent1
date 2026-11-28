@@ -14,4 +14,3 @@ last_reviewed: 2026-11-02
   workspace, and apps fetch it by git tag. Never copy shared code from one
   app into another: move it into a lib crate, tag a release, and point every
   app at the tag.
-- The user also works with org-mode text sometimes.
