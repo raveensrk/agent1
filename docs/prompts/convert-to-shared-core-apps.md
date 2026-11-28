@@ -8,10 +8,9 @@ working.
 **Goal: the best possible user experience on every platform.** Each app must feel like it was made for its platform: follow that platform's conventions (for example the Apple Human Interface Guidelines on macOS, the GNOME HIG on Linux, and standard flags, help and exit codes for the CLI). When you weigh stack choices, user experience comes first.
 
 - **Targets.** CLI app and macOS GUI app. Both are mandatory and both use the
-  shared core. The mandatory macOS GUI uses JavaFX, through cljfx: the toolkit
-  [agent1.md](../rules/agent1.md) section GUI chose for its window checks, which run
-  inside the app. Read that requirement before starting. A native macOS toolkit
-  is an optional extra, not the mandatory GUI.
+  shared core. Pick the macOS GUI toolkit per app, by user experience and how
+  well its window checks can be automated; read [agent1.md](../rules/agent1.md)
+  section GUI before starting.
 - **Optional.** Any number of extra apps on the same core: a TUI, a native macOS
   GUI, a native Linux GUI, more GUIs on the same platform (for example a Swift,
   a Clojure and a Rust app on macOS), or cross-platform apps. Extra apps may use
