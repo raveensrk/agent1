@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Report, then after a typed 'yes', move Claude Code sessions and cache data
+to the macOS Trash.
+
+Usage: claude_clean [--older-than DAYS] [--project NAME]
+
+Never touches settings.json, CLAUDE.md, skills/, plugins/, scheduled-tasks/
+or anything else not listed below. Deleting is refused while an
+interactive Claude Code session is running; the report always runs.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
+
+# Directories whose top-level entries are deleted one by one.
+TARGET_DIRS = [
+    "projects", "file-history", "sessions", "cache", "paste-cache",
+    "shell-snapshots", "telemetry", "usage-data", "plans", "uploads",
+    "backups",
+]
+# Single files.
+TARGET_FILES = ["history.jsonl", "stats-cache.json"]
+
+# Claude processes that are background helpers, not sessions.
+HELPER_ARGS = ("bg-pty-host", "bg-spare", "daemon")
+
+
+def size_and_mtime(path):
+    """Total bytes and newest mtime under path."""
+    if path.is_symlink() or path.is_file():
+        st = path.lstat()
+        return st.st_size, st.st_mtime
+    total, newest = 0, path.lstat().st_mtime
+    for root, _, files in os.walk(path):
+        for name in files:
+            try:
+                st = os.lstat(os.path.join(root, name))
+            except OSError:
+                continue
+            total += st.st_size
+            newest = max(newest, st.st_mtime)
+    return total, newest
+
+
+def collect(project):
+    """List of (group, path) to delete."""
+    items = []
+    if project:
+        pdir = HOME / "projects" / project
+        if not pdir.is_dir():
+            sys.exit(f"claude_clean: no project folder {pdir}")
+        items.append(("projects", pdir))
+        # file-history is keyed by session id; take this project's ones.
+        ids = {p.stem for p in pdir.glob("*.jsonl")}
+        for p in (HOME / "file-history").glob("*"):
+            if p.name in ids:
+                items.append(("file-history", p))
+        return items
+    for d in TARGET_DIRS:
+        base = HOME / d
+        if base.is_dir():
+            items += [(d, p) for p in sorted(base.iterdir())]
+    for f in TARGET_FILES:
+        p = HOME / f
+        if p.exists():
+            items.append((f, p))
+    return items
+
+
+def human(n):
+    for unit in ("B", "K", "M", "G"):
+        if n < 1024:
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}T"
+
+
+def running_sessions():
+    """PIDs of interactive Claude Code processes."""
+    out = subprocess.run(["ps", "-axo", "pid=,comm=,args="],
+                         capture_output=True, text=True).stdout
+    pids = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 2 or Path(parts[1]).name != "claude":
+            continue
+        args = parts[2] if len(parts) > 2 else ""
+        if not any(h in args for h in HELPER_ARGS):
+            pids.append(parts[0])
+    return pids
+
+
+def main():
+    if sys.argv[1:2] == ["help"]:
+        print(__doc__.strip())
+        print("\nWhat it deletes, under " + str(HOME) + ":\n  "
+              + "\n  ".join(d + "/" for d in TARGET_DIRS)
+              + "\n  " + "\n  ".join(TARGET_FILES))
+        return
+    ap =argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--older-than", type=float, metavar="DAYS",
+                    help="only entries not modified in DAYS days")
+    ap.add_argument("--project", metavar="NAME",
+                    help="only this folder under projects/ and its rewind data")
+    a = ap.parse_args()
+
+    cutoff = time.time() - a.older_than * 86400 if a.older_than else None
+    rows = {}
+    chosen = []
+    for group, path in collect(a.project):
+        size, mtime = size_and_mtime(path)
+        if cutoff and mtime > cutoff:
+            continue
+        chosen.append(path)
+        n, s = rows.get(group, (0, 0))
+        rows[group] = (n + 1, s + size)
+
+    print(f"Claude data in {HOME}"
+          + (f", project {a.project}" if a.project else "")
+          + (f", older than {a.older_than:g} days" if cutoff else ""))
+    if not chosen:
+        print("Nothing to delete.")
+        return
+    w = max(len(g) for g in rows)
+    print(f"\n{'what':<{w}}  {'entries':>7}  {'size':>7}")
+    for g, (n, s) in rows.items():
+        print(f"{g:<{w}}  {n:>7}  {human(s):>7}")
+    total = sum(s for _, s in rows.values())
+    print(f"{'total':<{w}}  {len(chosen):>7}  {human(total):>7}\n")
+
+    pids = running_sessions()
+    if pids:
+        sys.exit("Claude Code is running (pid " + ", ".join(pids) + "). "
+                 "Quit every session, then run claude_clean again to delete.")
+    if not shutil.which("trash"):
+        sys.exit("claude_clean: 'trash' command not found (brew install trash)")
+    if input("Move these to the Trash? Type 'yes': ").strip() != "yes":
+        print("Nothing deleted.")
+        return
+    for i in range(0, len(chosen), 200):
+        subprocess.run(["trash", *map(str, chosen[i:i + 200])], check=True)
+    print(f"Moved {len(chosen)} entries ({human(total)}) to the Trash.")
+
+
+if __name__ == "__main__":
+    main()
