@@ -12,6 +12,10 @@
  *   lint       Stop               harness lint over the files this session
  *                                 edited, read from the transcript; at most
  *                                 MAX_CONTINUATIONS nudges per session
+ *   question   Stop               question_guard: a reply that ends with a
+ *                                 question is handed back, to be asked with
+ *                                 the question tool; at most
+ *                                 MAX_QUESTION_BLOCKS times in a row
  *   nudge      PostToolUse(Failure)  failure_nudge: a line to the user after
  *                                 NUDGE_AT failures in a row; also settles
  *                                 shared_tree_guard after the call
@@ -19,7 +23,7 @@
  *                                 additionalContext
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
- * Per-session state (lint nudges, failure streak, trees seen) is in
+ * Per-session state (lint nudges, question blocks, failure streak, trees seen) is in
  * ~/.local/state/agent1/sessions/<session_id>.json.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
@@ -42,6 +46,7 @@ import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
+import { MAX_QUESTION_BLOCKS, questionBlock } from "./extensions/question_guard.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
@@ -57,9 +62,10 @@ type Event = {
 	hook_event_name?: string;
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
+	last_assistant_message?: string;
 };
 
-type State = { reported: string[]; continuations: number; streak: number; trees: Trees };
+type State = { reported: string[]; continuations: number; streak: number; trees: Trees; questions: number };
 const TREE_TOOLS = new Set(["Bash", "Edit", "Write"]);
 
 function readStdin(): Event {
@@ -76,9 +82,9 @@ function statePath(event: Event): string {
 
 function loadState(event: Event): State {
 	try {
-		return { reported: [], continuations: 0, streak: 0, trees: {}, ...JSON.parse(readFileSync(statePath(event), "utf8")) };
+		return { reported: [], continuations: 0, streak: 0, trees: {}, questions: 0, ...JSON.parse(readFileSync(statePath(event), "utf8")) };
 	} catch {
-		return { reported: [], continuations: 0, streak: 0, trees: {} };
+		return { reported: [], continuations: 0, streak: 0, trees: {}, questions: 0 };
 	}
 }
 
@@ -176,6 +182,43 @@ async function stop(event: Event): Promise<number> {
 	return 0;
 }
 
+/** The text of the last assistant message in the transcript that has any. */
+export function lastReply(transcript: string): string {
+	const lines = transcript.split("\n");
+	for (let i = lines.length - 1; i >= 0; i--) {
+		if (!lines[i].includes('"assistant"')) continue;
+		let entry: { type?: string; message?: { content?: unknown } };
+		try {
+			entry = JSON.parse(lines[i]);
+		} catch {
+			continue;
+		}
+		const content = entry.message?.content;
+		if (entry.type !== "assistant" || !Array.isArray(content)) continue;
+		const text = content.filter((block) => block?.type === "text").map((block) => block.text).join("\n");
+		if (text.trim()) return text;
+	}
+	return "";
+}
+
+/** Hand a reply that ends with a plain-text question back to the agent. */
+function question(event: Event): number {
+	let reply = event.last_assistant_message;
+	if (typeof reply !== "string" && event.transcript_path) {
+		try {
+			reply = lastReply(readFileSync(event.transcript_path, "utf8"));
+		} catch {
+			return 0;
+		}
+	}
+	const state = loadState(event);
+	const reason = state.questions < MAX_QUESTION_BLOCKS ? questionBlock(reply ?? "") : undefined;
+	const blocks = reason ? state.questions + 1 : 0;
+	if (blocks !== state.questions) saveState(event, { ...state, questions: blocks });
+	if (reason) process.stdout.write(`${JSON.stringify({ decision: "block", reason })}\n`);
+	return 0;
+}
+
 /** Count failures in a row; tell the user once when the streak hits NUDGE_AT. */
 function nudge(event: Event): number {
 	const state = loadState(event);
@@ -218,7 +261,7 @@ function telegraph(word: string): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n       hook.ts -h|--help|help\n";
+	"usage: hook.ts guard|lint|question|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -241,6 +284,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
 	if (command === "lint") return stop(readStdin());
+	if (command === "question") return question(readStdin());
 	process.stderr.write(USAGE);
 	return 1;
 }

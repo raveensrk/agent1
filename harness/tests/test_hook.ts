@@ -11,7 +11,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { editedFiles } from "../hook.ts";
+import { trailingQuestion } from "../extensions/question_guard.ts";
+import { editedFiles, lastReply } from "../hook.ts";
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hook.ts");
 
@@ -82,6 +83,29 @@ const crash = { ...stop, session_id: "crash" };
 const crashed = run(["lint"], crash, dir).stdout;
 assert.ok(crashed.includes(`lint: check lint.py failed in ${dir}: exit 1: KeyError: 'x'`), crashed);
 assert.equal(run(["lint"], crash, dir).stdout, "", "a crash already reported must not block again");
+
+// question: only the ending counts, past closing markdown and the self-improvement line
+assert.equal(trailingQuestion("Done.\n\n**Shall I push?**"), "**Shall I push?**");
+assert.equal(trailingQuestion("Shall I push?\nOptimus Prime: add a check; harness/lint.py"), "Shall I push?");
+assert.equal(trailingQuestion("Why did it fail? The path was wrong.\nFixed."), undefined);
+assert.equal(trailingQuestion("Run `ls a?`."), undefined);
+
+// question: Stop is blocked with the tool call to use, twice in a row at most, and a clean reply resets it
+const ask = { session_id: "q", last_assistant_message: "Done.\nShall I push?" };
+const asked = JSON.parse(run(["question"], ask, dir).stdout);
+assert.equal(asked.decision, "block");
+assert.match(asked.reason, /AskUserQuestion\(/, "the block must name the replacement call");
+assert.notEqual(run(["question"], ask, dir).stdout, "");
+assert.equal(run(["question"], ask, dir).stdout, "", "a third block in a row would loop");
+assert.equal(run(["question"], { ...ask, last_assistant_message: "Pushed." }, dir).stdout, "");
+assert.notEqual(run(["question"], ask, dir).stdout, "", "a clean reply resets the count");
+
+// question: without last_assistant_message the reply comes from the transcript
+const said = (text: string) => JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } });
+const tool = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: {} }] } });
+assert.equal(lastReply([said("First."), said("Which one?"), tool, "not json"].join("\n")), "Which one?");
+writeFileSync(log, `${said("Which one?")}\n`);
+assert.equal(JSON.parse(run(["question"], { session_id: "q2", transcript_path: log }, dir).stdout).decision, "block");
 
 // rules: the SessionStart context carries docs/rules/README.md
 const rules = JSON.parse(run(["rules"], {}).stdout);
