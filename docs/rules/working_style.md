@@ -24,6 +24,8 @@ ______________________________________________________________________
 
 Ask one question at a time. When a decision is needed, ask it as an MCQ and mark the option you recommend with "(recommended)".
 
+A hook allows one AskUserQuestion per 60 s. After a question, do work that does not need the answer before asking the next; a call inside the gap is refused.
+
 ______________________________________________________________________
 
 Never put more than one question on a line. Split them into numbered lines, one question each.
