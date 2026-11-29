@@ -58,6 +58,19 @@ Best Regards,
 Raveen Kumar
 ```
 
+## Questions go through the question tool
+
+Every question you ask me goes through the harness's question tool
+(`AskUserQuestion` in Claude Code), never as plain text in a reply. This
+covers clarifying questions, confirmations, picks and "shall I go on?".
+
+- A reply never ends with a question, and holds none in its body. State what
+  was done and what was assumed; if an answer is needed, ask it with the tool.
+- The limits in [working_style.md](working_style.md) still hold: one question
+  per call, as an MCQ with the recommended option marked, one call per 60 s.
+- No question tool in the harness: ask in plain text, one numbered question
+  per line.
+
 ## Lemmax trial
 
 From 2026-11-28 to 2026-12-12, requirements are plain Markdown files with no
