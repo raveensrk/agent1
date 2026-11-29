@@ -12,10 +12,12 @@
  *   lint       Stop               harness lint over the files this session
  *                                 edited, read from the transcript; at most
  *                                 MAX_CONTINUATIONS nudges per session
- *   question   Stop               question_guard: a reply that ends with a
+ *   question   Stop, SubagentStop  question_guard: a reply that ends with a
  *                                 question is handed back, to be asked with
  *                                 the question tool; at most
- *                                 MAX_QUESTION_BLOCKS times in a row
+ *                                 MAX_QUESTION_BLOCKS times in a row. A
+ *                                 sub-agent is handed back once, to state
+ *                                 the open decision for its parent
  *   nudge      PostToolUse(Failure)  failure_nudge: a line to the user after
  *                                 NUDGE_AT failures in a row; also settles
  *                                 shared_tree_guard after the call
@@ -46,7 +48,7 @@ import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
-import { MAX_QUESTION_BLOCKS, questionBlock } from "./extensions/question_guard.ts";
+import { MAX_QUESTION_BLOCKS, questionBlock, STEER } from "./extensions/question_guard.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
@@ -63,6 +65,8 @@ type Event = {
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
 	last_assistant_message?: string;
+	agent_transcript_path?: string;
+	stop_hook_active?: boolean;
 };
 
 type State = { reported: string[]; continuations: number; streak: number; trees: Trees; questions: number };
@@ -203,13 +207,21 @@ export function lastReply(transcript: string): string {
 
 /** Hand a reply that ends with a plain-text question back to the agent. */
 function question(event: Event): number {
+	const sub = event.hook_event_name === "SubagentStop";
+	const transcript = sub ? event.agent_transcript_path : event.transcript_path;
 	let reply = event.last_assistant_message;
-	if (typeof reply !== "string" && event.transcript_path) {
+	if (typeof reply !== "string" && transcript) {
 		try {
-			reply = lastReply(readFileSync(event.transcript_path, "utf8"));
+			reply = lastReply(readFileSync(transcript, "utf8"));
 		} catch {
 			return 0;
 		}
+	}
+	if (sub) {
+		// Sub-agents share the session's state file, so the harness's own flag caps this at one block.
+		const reason = event.stop_hook_active ? undefined : questionBlock(reply ?? "", STEER.subagent);
+		if (reason) process.stdout.write(`${JSON.stringify({ decision: "block", reason })}\n`);
+		return 0;
 	}
 	const state = loadState(event);
 	const reason = state.questions < MAX_QUESTION_BLOCKS ? questionBlock(reply ?? "") : undefined;

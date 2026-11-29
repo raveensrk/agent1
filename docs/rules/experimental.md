@@ -61,18 +61,21 @@ Raveen Kumar
 ## Questions go through the question tool
 
 Every question you ask me goes through the harness's question tool
-(`AskUserQuestion` in Claude Code), never as plain text in a reply. This
-covers clarifying questions, confirmations, picks and "shall I go on?".
+(`AskUserQuestion` in Claude Code, `ask_question` in pi), never as plain text
+in a reply. This covers clarifying questions, confirmations, picks and "shall
+I go on?".
 
 - A reply never ends with a question, and holds none in its body. State what
   was done and what was assumed; if an answer is needed, ask it with the tool.
 - The limits in [working_style.md](working_style.md) still hold: one question
   per call, as an MCQ with the recommended option marked, one call per 60 s.
 - [question_guard.ts](../../harness/extensions/question_guard.ts) decides the
-  ending: in Claude Code a reply whose last line ends with "?" is handed back
-  at Stop. A question further up is yours to catch.
-- No question tool in the harness: ask in plain text, one numbered question
-  per line.
+  ending: a reply whose last line ends with "?" is handed back, in Claude
+  Code and in pi. A question further up is yours to catch.
+- A sub-agent cannot reach me. It ends with a statement of the open decision
+  and what it assumed; the parent asks.
+- No question tool and no one to ask (pi print mode): ask in plain text, one
+  numbered question per line.
 
 ## Lemmax trial
 

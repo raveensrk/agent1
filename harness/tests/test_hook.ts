@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { trailingQuestion } from "../extensions/question_guard.ts";
+import questionGuard, { optionRow, questionBlock, STEER, trailingQuestion } from "../extensions/question_guard.ts";
 import { editedFiles, lastReply } from "../hook.ts";
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hook.ts");
@@ -106,6 +106,45 @@ const tool = JSON.stringify({ type: "assistant", message: { content: [{ type: "t
 assert.equal(lastReply([said("First."), said("Which one?"), tool, "not json"].join("\n")), "Which one?");
 writeFileSync(log, `${said("Which one?")}\n`);
 assert.equal(JSON.parse(run(["question"], { session_id: "q2", transcript_path: log }, dir).stdout).decision, "block");
+
+// question: a sub-agent is blocked once, told to state the open decision, and reads its own transcript
+const sub = { session_id: "q", hook_event_name: "SubagentStop", last_assistant_message: "Which one?" };
+const subBlock = JSON.parse(run(["question"], sub, dir).stdout);
+assert.match(subBlock.reason, /Open decision:/);
+assert.doesNotMatch(subBlock.reason, /AskUserQuestion/, "a sub-agent has no question tool");
+assert.equal(run(["question"], { ...sub, stop_hook_active: true }, dir).stdout, "");
+const parent = join(dir, "parent.jsonl");
+writeFileSync(parent, `${said("Done.")}\n`);
+const fromFile = { session_id: "q", hook_event_name: "SubagentStop", transcript_path: parent, agent_transcript_path: log };
+assert.equal(JSON.parse(run(["question"], fromFile, dir).stdout).decision, "block");
+
+// question: pi is steered to its own tool, and a select row carries the description
+assert.match(questionBlock("Which one?", STEER.pi) ?? "", /ask_question\(/);
+assert.equal(optionRow({ label: "Yes", description: "push now" }), "Yes - push now");
+assert.equal(optionRow({ label: "No" }), "No");
+
+// question: the pi side, driven through a stand-in for pi's extension API
+let askTool: any;
+let settle: any;
+questionGuard({ registerTool: (tool: any) => (askTool = tool), on: (_name: string, handler: any) => (settle = handler) } as never);
+const ui = (pick?: string, typed?: string) => ({ hasUI: true, ui: { select: async () => pick, input: async () => typed } });
+const answer = async (ctx: unknown) =>
+	(await askTool.execute("id", { question: "Push?", options: [{ label: "Yes", description: "now" }, { label: "No" }] }, null, null, ctx)).content[0].text;
+assert.equal(await answer(ui("Yes - now")), "User picked: Yes");
+assert.equal(await answer(ui("Type something else", " later ")), "User wrote: later");
+assert.match(await answer(ui()), /dismissed/);
+assert.match(await answer({ hasUI: false }), /No user to ask/);
+const ended = (text: string, outcome = "completed") => ({
+	outcome,
+	entries: [],
+	context: { canContinue: true, contextMessages: [{ role: "assistant", content: [{ type: "text", text }] }] },
+});
+const held = settle(ended("Done.\nShall I push?"), { hasUI: true });
+assert.equal(held.continue, true);
+assert.match(held.entries[0].content, /ask_question\(/);
+assert.equal(settle(ended("Pushed."), { hasUI: true }), undefined);
+assert.equal(settle(ended("Shall I push?"), { hasUI: false }), undefined, "print mode has no one to ask");
+assert.equal(settle(ended("Shall I push?", "aborted"), { hasUI: true }), undefined);
 
 // rules: the SessionStart context carries docs/rules/README.md
 const rules = JSON.parse(run(["rules"], {}).stdout);
