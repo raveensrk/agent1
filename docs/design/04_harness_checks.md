@@ -80,7 +80,7 @@ never as a clean run.
 ## Guards
 
 A guard refuses a tool call before it runs, where the lint reacts after the
-files are written. Two guards exist:
+files are written. Three guards exist:
 
 - **The command guard** refuses commands that hang, both measured. One
   recursive grep over `~/repos` ran 111 s of a 137 s session (17 GB, 169,203
@@ -92,6 +92,15 @@ files are written. Two guards exist:
   whole batch. The refusal prints the nearest text with line numbers, which is
   the read the rule asks for, so the next attempt is right. An edit that asks
   to replace every occurrence is exempt.
+- **The shared tree guard** stops a session once when someone else is changing
+  the git tree it is about to work in. On 2026-11-30 two sessions edited one
+  repo at once, and one saw it only when a build ran code it had not written;
+  taking its edits back out cost 4 tool calls and a backup patch. The guard
+  reads git and the clock, not the command: the first call in a tree blocks
+  when the tree holds uncommitted changes under 15 minutes old, and a later
+  call blocks when the tree no longer matches what this session left after its
+  last call. It blocks once per tree per session and prints the worktree
+  command; the repeated call passes, since the changes may be the user's own.
 
 A guard message always carries the replacement command, for the same reason a
 check message carries its fix. A guard can also be written once in any language

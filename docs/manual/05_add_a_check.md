@@ -29,6 +29,7 @@ python3 harness/lint.py --check ID      # one check only
 python3 harness/lint.py --json          # for scripts and the trigger
 python3 harness/tests/test_lint.py      # the checks' own tests
 node --experimental-strip-types harness/tests/test_command_guard.ts
+node --experimental-strip-types harness/tests/test_shared_tree_guard.ts
 bash harness/self_check                 # every suite, then the full lint
 ```
 

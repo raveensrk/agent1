@@ -8,6 +8,10 @@ last_reviewed: 2026-11-02
   `/worktree` in that session before it edits anything. One branch per worktree;
   land it on main when the task ends ([Landing a
   Branch](git.md#landing-a-branch)).
+- [shared_tree_guard.ts](../../harness/extensions/shared_tree_guard.ts) blocks
+  a call once when the tree has fresh changes this session did not make. Stop
+  there: find out whose they are before the next edit, and take the worktree
+  if another session is live.
 
 ## Briefing an agent
 

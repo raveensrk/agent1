@@ -6,18 +6,20 @@
  * per hook event, wired in harness/claude_hooks.json (named by .claude-plugin/plugin.json), and it calls the same exported
  * functions - so a rule lives in one place and both harnesses enforce it.
  *
- *   guard      PreToolUse         command_guard on Bash, edit_guard on Edit;
+ *   guard      PreToolUse         command_guard on Bash, edit_guard on Edit,
+ *                                 shared_tree_guard on Bash, Edit and Write;
  *                                 exit 2 blocks, stderr is the reason
  *   lint       Stop               harness lint over the files this session
  *                                 edited, read from the transcript; at most
  *                                 MAX_CONTINUATIONS nudges per session
  *   nudge      PostToolUse(Failure)  failure_nudge: a line to the user after
- *                                 NUDGE_AT failures in a row
+ *                                 NUDGE_AT failures in a row; also settles
+ *                                 shared_tree_guard after the call
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
- * Per-session state (lint nudges, failure streak) is in
+ * Per-session state (lint nudges, failure streak, trees seen) is in
  * ~/.local/state/agent1/sessions/<session_id>.json.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
@@ -40,6 +42,7 @@ import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
+import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 
@@ -56,7 +59,8 @@ type Event = {
 	tool_input?: Record<string, unknown>;
 };
 
-type State = { reported: string[]; continuations: number; streak: number };
+type State = { reported: string[]; continuations: number; streak: number; trees: Trees };
+const TREE_TOOLS = new Set(["Bash", "Edit", "Write"]);
 
 function readStdin(): Event {
 	try {
@@ -72,9 +76,9 @@ function statePath(event: Event): string {
 
 function loadState(event: Event): State {
 	try {
-		return { reported: [], continuations: 0, streak: 0, ...JSON.parse(readFileSync(statePath(event), "utf8")) };
+		return { reported: [], continuations: 0, streak: 0, trees: {}, ...JSON.parse(readFileSync(statePath(event), "utf8")) };
 	} catch {
-		return { reported: [], continuations: 0, streak: 0 };
+		return { reported: [], continuations: 0, streak: 0, trees: {} };
 	}
 }
 
@@ -83,8 +87,23 @@ function saveState(event: Event, state: State): void {
 	writeFileSync(statePath(event), `${JSON.stringify(state)}\n`);
 }
 
+/** Refuse a call into a tree someone else is changing, once per tree. */
+function sharedTree(event: Event): number {
+	if (!TREE_TOOLS.has(event.tool_name ?? "") || !event.session_id) return 0;
+	const state = loadState(event);
+	const reason = sharedTreeBlock(state.trees, event.tool_name ?? "", event.tool_input ?? {}, event.cwd ?? process.cwd());
+	saveState(event, state);
+	if (!reason) return 0;
+	process.stderr.write(`${reason}\n`);
+	return BLOCK;
+}
+
 /** Refuse a Bash command or an Edit the same way pi does. */
 function guard(event: Event): number {
+	return guardCall(event) || sharedTree(event);
+}
+
+function guardCall(event: Event): number {
 	const input = event.tool_input ?? {};
 	if (event.tool_name === "Bash" && typeof input.command === "string") {
 		const reason = commandBlock(input.command);
@@ -163,7 +182,10 @@ function nudge(event: Event): number {
 	const failed = event.hook_event_name === "PostToolUseFailure";
 	const before = state.streak;
 	state.streak = failed ? state.streak + 1 : 0;
-	if (state.streak !== before) saveState(event, state);
+	const settled =
+		TREE_TOOLS.has(event.tool_name ?? "") &&
+		sharedTreeSettle(state.trees, event.tool_name ?? "", event.tool_input ?? {}, event.cwd ?? process.cwd());
+	if (state.streak !== before || settled) saveState(event, state);
 	if (failed && state.streak === NUDGE_AT) {
 		process.stdout.write(`${JSON.stringify({ systemMessage: nudgeText(event.tool_name ?? "a tool") })}\n`);
 	}
