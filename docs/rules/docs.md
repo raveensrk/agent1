@@ -57,7 +57,7 @@ When you create a program or project, or change one missing its `README.md` or
 
 ## The bible, the manual and the notes
 
-Every app repo has the same three folders of Markdown:
+Every app repo has the same four folders of Markdown:
 
 - `docs/design/`, the bible: the design document. Entry page
   `docs/design/README.md`; a big project splits it into chapters.
@@ -66,16 +66,19 @@ Every app repo has the same three folders of Markdown:
 - `docs/notes/`, the notes: research, history, plans, measurements and other
   working notes that are neither design nor manual. Entry page
   `docs/notes/README.md` lists them.
+- `docs/rules/`, the rules: how an AI agent works in the repo, and the code
+  details it needs. Entry page `docs/rules/README.md` is what an agent reads
+  first. `AGENTS.md` is thin: it only points there.
 
-agent1 itself has two more: `docs/rules/` (the rules every session loads;
-`README.md` is the entry, and rule files keep topic names such as `git.md`, not
-numbers, because they are looked up and linked by topic) and `docs/prompts/`
-(the prompt templates pi loads).
+agent1's `docs/rules/` holds the rules every session loads. agent1 has one
+more folder, `docs/prompts/` (the prompt templates pi loads).
+
+`docs/book/` is the published book, git ignored and never edited by hand.
 
 No `<repo>.md` at the root, no `design_docs/`. `README.md` stays short: what it
-is, install, and links to all three.
+is, install, and links to the design, the manual and the notes.
 
-Write `docs/` like a book, all three folders:
+Write `docs/` like a book, all four folders:
 
 - Each folder's `README.md` is its title page and table of contents, in
   reading order.
@@ -86,11 +89,22 @@ Write `docs/` like a book, all three folders:
 - Every chapter ends with previous and next links; the first links back to the
   table of contents.
 
-- Prose first, in plain words: a chapter explains, then lists. One fact lives
-  in one place; other chapters link to it.
+- Notes and rules are the exception: a note or a rule file keeps a topic name
+  (`dev_tools.md`, `git.md`), with no number and no previous or next links,
+  because it is looked up by topic.
+
+- Prefer a diagram, then a table, then a list, in plain words. Prose is for
+  reasons and trade-offs. One fact lives in one place; other chapters link to
+  it.
+
+The [docs skill](../../skills/docs/SKILL.md) writes and updates all four, and
+its publish mode makes the book. Each repo's own `docs/build.sh` renders its
+diagrams and runs the checks.
 
 [publish_books](../../scripts/publish_books) publishes every repo's `docs/` as an
-HTML book in the GNU manual style, into `agent1/books/` (git ignored).
+HTML book in the GNU manual style, into `agent1/books/` (git ignored). With
+`--book` it makes one repo's own `docs/book/`: the HTML book, a PDF and an
+EPUB.
 
 What goes where:
 
@@ -103,8 +117,9 @@ What goes where:
 - The manual is for people; it may show how to run a command, but usage itself
   stays in `--help`, and the manual links to it.
 
-- `AGENTS.md` holds the code details: layout, build and test commands, test
-  names and which rule each checks, evidence with file and line.
+- `docs/rules/` holds the working rules and the code details: layout, build
+  and test commands, test names and which rule each checks, evidence with file
+  and line. A rule moves there word for word; `AGENTS.md` keeps no rule.
 
 ## What is exempt from help
 
