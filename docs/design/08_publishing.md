@@ -32,6 +32,13 @@ or a texi2any error. So a book that builds has no broken internal links.
 A run can build every repo or only named ones; the list of books already built
 is kept, so a partial run keeps the full index.
 
+A run can instead build one repo's own book, into that repo's `docs/book/`
+folder: the same HTML pages, one page holding the whole book, an EPUB from
+texi2any, and a PDF that is the one-page HTML printed by headless Chrome, which
+keeps the SVG diagrams. Without Chrome the PDF is skipped and the run says so.
+The folder ignores itself in git, and it is never read as a chapter. The docs
+skill's publish mode makes this book.
+
 ## The shareable page
 
 One make target builds a single self-contained HTML page from the model and

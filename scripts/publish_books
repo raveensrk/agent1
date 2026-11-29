@@ -19,17 +19,26 @@ Graphviz code blocks are drawn to SVG (mmdc, d2, dot), cached in
 books/.diagrams/. The first error
 (a broken link, a missing image, a texi2any error) stops the run.
 
+With --book the book goes into the repo itself, not the shared folder:
+REPO/docs/book/html/index.html (the same pages, plus one_page.html with the
+whole book), REPO/docs/book/REPO.pdf and REPO/docs/book/REPO.epub. The folder
+ignores itself in git (it holds a .gitignore) and is never read as a chapter.
+EPUB comes from texi2any; PDF is one_page.html printed by headless Chrome, and
+is skipped with a line on stderr when Chrome is not installed.
+
 Usage:
   publish_books [REPO...]     build every repo, or only the named ones
+  publish_books --book REPO.. build each named repo's own docs/book
   publish_books -h | --help   short help
   publish_books help          this text
 
 Options:
   --repos DIR   where the repos live (default ~/repos)
   --out DIR     where the books go (default agent1/books)
+  --book        HTML, PDF and EPUB into each named repo's docs/book
 
 Needs pandoc 3 and texi2any 7 (GNU Texinfo) on PATH; mmdc, d2 and dot for
-diagrams.
+diagrams; --book also uses Google Chrome for the PDF.
 Exit codes: 0 built, 1 a build failed, 2 usage error.
 """
 import argparse
@@ -51,10 +60,12 @@ PARTS = [("manual", "Manual"), ("design", "Design"), ("notes", "Notes"),
          ("rules", "Rules"), ("prompts", "Prompts")]
 
 SHORT = """usage: publish_books [--repos DIR] [--out DIR] [REPO...]
+       publish_books [--repos DIR] --book REPO...
 Publish each repo's docs/ as an HTML book in the GNU manual style, into agent1/books/.
   REPO          only these repos (default: every repo under --repos with docs/)
   --repos DIR   where the repos live (default ~/repos)
   --out DIR     where the books go (default agent1/books)
+  --book        HTML, PDF and EPUB into each named repo's own docs/book
   -h, --help    this help;  publish_books help: the long help"""
 
 
@@ -70,7 +81,7 @@ def chapters(folder, top=True):
     readme = folder / "README.md"
     out = ([readme] if readme.exists() else []) + files
     for sub in sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith(".")):
-        if top and folder.name == "docs" and sub.name in dict(PARTS):
+        if top and folder.name == "docs" and (sub.name in dict(PARTS) or sub.name == "book"):
             continue
         out += chapters(sub, False)
     return out
@@ -102,14 +113,15 @@ def tex(s):
     return re.sub(r"([@{}])", r"@\1", s)
 
 
-def build(repo, out):
+def build(repo, out, dest=None):
+    """One repo's HTML book into dest (default out/<repo>); returns (title, texi, dest)."""
     docs = repo / "docs"
     plan = plan_for(docs)
     if not plan["parts"]:
         print(f"{repo.name}: docs/ has no Markdown, skipped")
         return None
     title = book_title(repo)
-    dest = out / repo.name
+    dest = dest or out / repo.name
     if dest.exists():
         shutil.rmtree(dest)
     (dest / "img").mkdir(parents=True)
@@ -154,7 +166,43 @@ def build(repo, out):
         (dest / "img").rmdir()
     pages = len(list(dest.glob("*.html")))
     print(f"{repo.name}: {pages} pages -> {dest}/index.html")
-    return title
+    return title, texi, dest
+
+
+def build_book(repo):
+    """HTML, PDF and EPUB into the repo's own docs/book, which ignores itself in git."""
+    out = repo / "docs" / "book"
+    out.mkdir(exist_ok=True)
+    (out / ".gitignore").write_text("*\n", encoding="utf-8")
+    built = build(repo, out, out / "html")
+    if not built:
+        return
+    _, texi, dest = built
+    name = repo.name
+    epub = out / f"{name}.epub"
+    run = subprocess.run(["texi2any", "--epub3", "-I", str(dest), "-o", str(epub), str(texi)],
+                         capture_output=True, text=True)
+    if run.returncode:
+        die(f"{name}: texi2any --epub3 failed ({texi}):\n{run.stderr.strip()}")
+    print(f"{name}: {epub}")
+    one = dest / "one_page.html"
+    run = subprocess.run(
+        ["texi2any", "--html", "--no-split", f"--css-include={CSS}", "-c", "FORMAT_MENU=nomenu",
+         "-c", "CONTENTS_OUTPUT_LOCATION=inline", "-I", str(dest), "-o", str(one), str(texi)],
+        capture_output=True, text=True)
+    if run.returncode:
+        die(f"{name}: texi2any failed ({texi}):\n{run.stderr.strip()}")
+    if not Path(CHROME).exists():
+        print(f"publish_books: {name}: Google Chrome not found, PDF skipped", file=sys.stderr)
+        return
+    pdf = out / f"{name}.pdf"
+    pdf.unlink(missing_ok=True)
+    run = subprocess.run(
+        [CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+         f"--print-to-pdf={pdf}", one.as_uri()], capture_output=True, text=True, timeout=300)
+    if run.returncode or not pdf.exists():
+        die(f"{name}: Chrome could not print the PDF:\n{run.stderr.strip()[-500:]}")
+    print(f"{name}: {pdf}")
 
 
 def write_index(out, books):
@@ -181,6 +229,7 @@ def main():
     ap.add_argument("-h", "--help", action="store_true")
     ap.add_argument("--repos", default=str(Path.home() / "repos"))
     ap.add_argument("--out", default=str(AGENT1 / "books"))
+    ap.add_argument("--book", action="store_true")
     ap.add_argument("repo", nargs="*")
     try:
         a = ap.parse_args()
@@ -194,6 +243,15 @@ def main():
         if not shutil.which(tool):
             die(f"{tool} not found on PATH")
     repos_dir = Path(a.repos).expanduser().resolve()
+    if a.book:
+        if not a.repo:
+            die("--book needs at least one REPO", 2)
+        for r in a.repo:
+            repo = (repos_dir / r).resolve()
+            if not (repo / "docs").is_dir():
+                die(f"{repo}: no docs/ folder", 2)
+            build_book(repo)
+        return 0
     out = Path(a.out).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     if a.repo:
@@ -210,9 +268,9 @@ def main():
     if index.exists():
         books = {k: v for k, v in json.loads(index.read_text()).items() if (out / k).is_dir()}
     for repo in repos:
-        title = build(repo, out)
-        if title:
-            books[repo.name] = title
+        built = build(repo, out)
+        if built:
+            books[repo.name] = built[0]
     index.write_text(json.dumps(books, indent=1), encoding="utf-8")
     write_index(out, books)
     print(f"{len(books)} books -> {out}/index.html")
