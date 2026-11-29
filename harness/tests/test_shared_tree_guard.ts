@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
 	after,
 	before,
-	callDir,
+	callDirs,
 	PENDING_MINUTES,
 	RECENT_MINUTES,
 	repoRoot,
@@ -44,11 +44,15 @@ const done = (trees: Trees) => sharedTreeSettle(trees, "Bash", { command: "ls" }
 // where a call works
 assert.equal(repoRoot(join(repo, "src")), repo);
 assert.equal(repoRoot(base), null, "outside a repo there is nothing to guard");
-assert.equal(callDir("Edit", { file_path: join(repo, "src", "new", "b.txt") }, base), join(repo, "src"));
-assert.equal(callDir("Bash", { command: `cd ${repo}/src && ls` }, base), join(repo, "src"));
-assert.equal(callDir("Bash", { command: `cd "${repo}" ; ls` }, base), repo);
-assert.equal(callDir("Bash", { command: "ls" }, base), base);
-assert.equal(callDir("Read", { file_path: file }, base), null, "only Bash, Edit and Write are guarded");
+assert.deepEqual(callDirs("Edit", { file_path: join(repo, "src", "new", "b.txt") }, base), [join(repo, "src")]);
+assert.deepEqual(callDirs("Bash", { command: `cd ${repo}/src && ls` }, base), [base, join(repo, "src")]);
+assert.deepEqual(callDirs("Bash", { command: `ls; cd "${repo}" ; git -C src status && (cd 'src' && ls)` }, base), [
+	base,
+	repo,
+	join(base, "src"),
+]);
+assert.deepEqual(callDirs("Bash", { command: "echo abcd x; lscd y" }, base), [base], "cd inside a word is not a cd");
+assert.deepEqual(callDirs("Read", { file_path: file }, base), [], "only Bash, Edit and Write are guarded");
 assert.equal(sharedTreeBlock({}, "Bash", { command: "ls" }, base), null);
 
 // a clean tree: a session works alone, and its own changes never block it
@@ -112,6 +116,24 @@ assert.equal(before(pair, repo, snap(), t + 10), null);
 writeFileSync(file, "a stranger\n");
 assert.equal(before(pair, repo, snap(), t + 11), null, "still inside the pending window");
 assert.ok(before(pair, repo, snap(), t + 12 + PENDING_MINUTES * MIN), "the stale count is dropped, then it compares");
+
+// a worktree the command itself makes and edits in is this session's own
+const tree = join(base, "tree");
+const made = { command: `git -C ${repo} worktree add -q -b side ${tree} HEAD && cd ${tree} && echo x >> src/a.txt` };
+git("checkout", "-q", "--", ".");
+const maker: Trees = {};
+assert.equal(sharedTreeBlock(maker, "Bash", made, base), null);
+execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "side", tree, "HEAD"]);
+writeFileSync(join(tree, "src", "a.txt"), "x\n");
+assert.equal(sharedTreeSettle(maker, "Bash", made, base), true);
+assert.equal(maker[repo].pending, 0);
+assert.equal(sharedTreeBlock(maker, "Bash", { command: "ls" }, tree), null, "its own new worktree does not block");
+// but a command that walks into an existing tree with fresh foreign changes is stopped
+writeFileSync(file, "fresh again\n");
+const walker: Trees = {};
+assert.equal(sharedTreeBlock(walker, "Bash", { command: "ls" }, base), null);
+assert.ok(sharedTreeBlock(walker, "Bash", { command: `ls && cd ${repo} && ls` }, base), "a cd mid-command is seen");
+git("checkout", "-q", "--", ".");
 
 // through hook.ts, the way Claude Code calls it: state lives per session under HOME
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hook.ts");

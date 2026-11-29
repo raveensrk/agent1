@@ -28,6 +28,10 @@
  * Calls that run at the same time would see each other's changes, so a tree is
  * compared only when no call of this session is still running in it (`pending`);
  * a count that a refused call left behind is dropped after PENDING_MINUTES.
+ * A shell command is checked in its working directory and in every directory
+ * it names with `cd DIR` or `git -C DIR`. Measured the day it was built: a
+ * command that made a worktree and edited in it was placed in the directory it
+ * started from, so the next call blocked on the session's own fresh edits.
  * Any git failure or timeout allows the call: the guard never blocks on its
  * own trouble.
  */
@@ -64,24 +68,43 @@ function git(root: string, args: string[]): string | null {
 	}
 }
 
-/** The directory a tool call works in: the edited file's, or the shell's. */
-export function callDir(tool: string, input: Record<string, unknown>, cwd: string): string | null {
+function absolute(target: string, cwd: string): string {
+	const expanded = target === "~" || target.startsWith("~/") ? join(homedir(), target.slice(1)) : target;
+	return isAbsolute(expanded) ? expanded : resolve(cwd, expanded);
+}
+
+/**
+ * The directories a tool call works in: the edited file's, or the shell's plus
+ * every directory the command names with `cd DIR` or `git -C DIR`. One that
+ * does not exist yet is kept: the command may be about to make it.
+ */
+export function callDirs(tool: string, input: Record<string, unknown>, cwd: string): string[] {
 	const name = tool.toLowerCase();
 	if (name === "edit" || name === "write") {
 		const path = input.file_path ?? input.path;
-		if (typeof path !== "string" || !path) return null;
-		let dir = dirname(isAbsolute(path) ? path : resolve(cwd, path));
+		if (typeof path !== "string" || !path) return [];
+		let dir = dirname(absolute(path, cwd));
 		while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir);
-		return dir;
+		return [dir];
 	}
-	if (name !== "bash" || typeof input.command !== "string") return null;
-	// A leading `cd DIR &&` names where the rest runs.
-	const cd = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*(?:&&|;)/.exec(input.command);
-	const target = cd?.[1] ?? cd?.[2] ?? cd?.[3];
-	if (!target) return cwd;
-	const expanded = target === "~" || target.startsWith("~/") ? join(homedir(), target.slice(1)) : target;
-	const dir = isAbsolute(expanded) ? expanded : resolve(cwd, expanded);
-	return existsSync(dir) ? dir : cwd;
+	if (name !== "bash" || typeof input.command !== "string") return [];
+	const dirs = [cwd];
+	const named = /(?:^|[\s;&|(])(?:cd|git\s+-C)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|)]+))/g;
+	for (const match of input.command.matchAll(named)) {
+		const dir = absolute(match[1] ?? match[2] ?? match[3], cwd);
+		if (!dirs.includes(dir)) dirs.push(dir);
+	}
+	return dirs;
+}
+
+/** The git work trees a tool call works in, each once. */
+function callRoots(tool: string, input: Record<string, unknown>, cwd: string): string[] {
+	const roots: string[] = [];
+	for (const dir of callDirs(tool, input, cwd)) {
+		const root = repoRoot(dir);
+		if (root && !roots.includes(root)) roots.push(root);
+	}
+	return roots;
 }
 
 /** The top of the git work tree holding DIR, or null outside one. */
@@ -185,22 +208,36 @@ export function sharedTreeBlock(
 	cwd: string,
 	now = Date.now(),
 ): string | null {
-	const dir = callDir(tool, input, cwd);
-	const root = dir && repoRoot(dir);
-	const snap = root ? snapshot(root) : null;
-	if (!root || !snap) return null;
-	return before(trees, root, snap, now);
+	const entered: string[] = [];
+	for (const root of callRoots(tool, input, cwd)) {
+		const snap = snapshot(root);
+		if (!snap) continue;
+		const reason = before(trees, root, snap, now);
+		if (reason) {
+			// The call does not run, so the trees already entered are not running it.
+			for (const earlier of entered) trees[earlier].pending = Math.max(0, trees[earlier].pending - 1);
+			return reason;
+		}
+		entered.push(root);
+	}
+	return null;
 }
 
-/** `after` for one tool call. True when TREES changed and should be saved. */
+/**
+ * `after` for one tool call. A tree the call named but `before` never saw did
+ * not exist then - a worktree the command just made - so it starts as this
+ * session's own. True when TREES changed and should be saved.
+ */
 export function sharedTreeSettle(trees: Trees, tool: string, input: Record<string, unknown>, cwd: string): boolean {
-	const dir = callDir(tool, input, cwd);
-	const root = dir && repoRoot(dir);
-	if (!root || !trees[root]) return false;
-	const snap = snapshot(root);
-	if (!snap) return false;
-	after(trees, root, snap);
-	return true;
+	let changed = false;
+	for (const root of callRoots(tool, input, cwd)) {
+		const snap = snapshot(root);
+		if (!snap) continue;
+		if (trees[root]) after(trees, root, snap);
+		else trees[root] = { fingerprint: snap.fingerprint, warned: false, pending: 0, since: Date.now() };
+		changed = true;
+	}
+	return changed;
 }
 
 export default function (pi: ExtensionAPI) {
