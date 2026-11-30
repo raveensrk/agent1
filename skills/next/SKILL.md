@@ -28,7 +28,7 @@ No fresh ideas unrelated to this session's work.
 
 ## 3. Rank
 
-- Unfinished first, then risk, follow-up, ship.
+- The item you recommend first. Then unfinished, risk, follow-up, ship.
 - Inside a kind, most useful first.
 - Up to 5 items. Fewer if fewer are real. Never pad.
 
