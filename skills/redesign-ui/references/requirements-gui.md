@@ -1,6 +1,6 @@
-# Requirements
+# Requirements: GUI
 
-Every requirement applies to the mockups and to the code.
+Every requirement applies to the mockups and to the code of a desktop GUI app.
 
 ## 1. Proper desktop GUI app
 

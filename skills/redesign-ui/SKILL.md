@@ -1,18 +1,34 @@
 ---
-name: redesign-gui
+name: redesign-ui
 metadata:
   scope: global
-description: Redesign a desktop app's GUI from scratch in four gated phases - discovery interview and design brief, SVG mockup review loop, frontend-backend contract, then frontend, backend and verification - with 8 themes, multiple windows and tabs, built-in help, keyboard-only use, motion tokens and the Laws of UX, on macOS and Linux. Use when the user says redesign the GUI or UI, give this app a new design, make this a proper GUI app, or runs /redesign-gui. Interviews first; writes no UI code until the mockups and the contract are approved.
+description: Redesign an app's UI from scratch - a desktop GUI, a terminal TUI or a CLI's output - in four gated phases - discovery interview and design brief, SVG mockup review loop, frontend-backend contract, then frontend, backend and verification - with the Laws of UX, keyboard-only use and built-in help, on macOS and Linux. Requirements differ by kind. GUI gets 8 themes, windows and tabs; TUI gets one dark look on the cell grid; CLI gets output, help and errors. Improves itself from user feedback, after a yes. Use when the user says redesign the GUI, TUI, CLI or UI, give this app a new design, make this a proper GUI app, or runs /redesign-ui. Interviews first; writes no UI code until the mockups and the contract are approved.
 argument-hint: "[phase: discovery | mockups | contract | frontend | backend | verify]"
 ---
 
-# Redesign a GUI
+# Redesign a UI
 
-Redesign the app's GUI from scratch. Keep nothing of the current layout or
+Redesign the app's UI from scratch. Keep nothing of the current layout or
 visual style. Full creative freedom, within
 [references/requirements.md](references/requirements.md). The result looks
 modern, feels polished and comfortable, and comes alive with smooth
 animations. Consistency and alignment come first.
+
+## Kind
+
+Before anything else, read the code and name the app's kind. It picks the
+requirements file and shapes every phase:
+
+| Kind | What it is                | Requirements                        |
+| ---- | ------------------------- | ----------------------------------- |
+| GUI  | Desktop app with windows  | [GUI](references/requirements-gui.md) |
+| TUI  | Full-screen terminal app  | [TUI](references/requirements-tui.md) |
+| CLI  | Commands that print, exit | [CLI](references/requirements-cli.md) |
+
+An app with more than one kind: ask which part to redesign. Say the kind in
+the first reply. Where a step below names windows, themes, font scaling or
+menus, it applies to a GUI; for a TUI or CLI follow that kind's file
+instead.
 
 ## Gates
 
@@ -27,7 +43,7 @@ Four approvals. Never pass one without the user's explicit yes:
 
 The work spans many sessions. Find the phase before doing anything:
 
-1. An argument such as `/redesign-gui mockups` names the phase.
+1. An argument such as `/redesign-ui mockups` names the phase.
 2. Otherwise read `docs/` in the target repo and the git log of the redesign
    branch. The furthest approved deliverable sets the phase:
 
@@ -44,7 +60,7 @@ When an approval is not on record, ask; never assume one.
 
 ## Ground rules
 
-1. Stack: keep the app's language, GUI framework and main libraries. Add
+1. Stack: keep the app's language, UI framework and main libraries. Add
    libraries on top when they help (theming, icons, layout, tabs). Never
    switch framework alone: when another one would be clearly better, give
    the benefits, migration cost and risks, and ask.
@@ -54,7 +70,9 @@ When an approval is not on record, ask; never assume one.
 4. Existing user settings and data keep working, or migrate automatically.
 5. When the repo follows agent1's requirements, read
    [agent1.md](../../docs/rules/agent1.md) sections GUI, Window and Component
-   too. Where they and this skill disagree, ask which wins.
+   too (CLI for a CLI). Where they and this skill disagree, ask which wins.
+6. Talk plainly. Explain a term the first time it is used, and never ask
+   the user to choose between options they have not had explained.
 
 ## Laws of UX
 
@@ -76,40 +94,53 @@ Interview before designing anything.
     4. How people would use multiple windows and tabs.
     5. Designs they like or dislike, and apps they find modern.
 3. Challenge assumptions. Point out contradictions.
-4. Write a short brief to `docs/design-brief.md`: goals, users, key screens,
-   window and tab model, constraints, stack decisions, guiding Laws of UX.
-5. Gate 1. Commit.
+4. When the user asks to see something first, draw 2 or 3 rough concept
+   sketches of the main screen before the brief. They feed the interview;
+   they are not the gated mockups.
+5. Write a short brief to `docs/design-brief.md`: kind, goals, users, key
+   screens, window and tab model, constraints, stack decisions, guiding Laws
+   of UX.
+6. Gate 1. Commit.
 
 ## Phase 2: SVG mockup review loop
 
 1. Mockups go in `docs/mockups/`, one SVG per screen or state, named like
-   `01-main-window-dark.svg`. Version them (`-v2`, `-v3`); never overwrite. Mockups and mockup generators are gitignored.
-2. Start with 2 or 3 clearly different directions for the main screen. Let
+   `01-main-window-dark.svg`. Version them (`-v2`, `-v3`); never overwrite.
+   Mockups and mockup generators are gitignored.
+2. Show every mockup on one page, `docs/mockups/index.html`, newest round
+   first, and open it for the user. Each mockup has a caption, and a legend
+   for every symbol and mark it uses.
+3. Start with 2 or 3 clearly different directions for the main screen. Let
    the user pick one before going into detail.
-3. Draw detailed screens in one dark and one light theme only. Add one theme
-   preview sheet showing all 8 themes, with the 5 proposed themes marked for
-   approval.
-4. Draw on the same layout grid and spacing scale as the final app.
-5. The mockups also show:
+4. Themes:
+    1. GUI: draw detailed screens in one dark and one light theme only. Add
+       one theme preview sheet showing all 8 themes, with the 5 proposed
+       themes marked for approval.
+    2. TUI: dark only, on the cell grid. No theme sheet.
+    3. CLI: before and after transcripts, per
+       [requirements-cli.md](references/requirements-cli.md).
+5. Draw on the same layout grid and spacing scale as the final app.
+6. The mockups also show:
     1. The visible keyboard focus state.
     2. The in-app help screen.
-    3. A window with several tabs open.
-    4. Two windows side by side.
-    5. One screen on macOS and on Linux, so window controls, menu bar and
-       shortcut labels differ visibly.
-6. Write `docs/keyboard-map.md`: per screen, the tab order, focus groups and
+    3. Every view or tab, and each overlay.
+    4. GUI: a window with several tabs open, and two windows side by side.
+       TUI: two instances side by side, and the smallest size, 80x24.
+    5. GUI: one screen on macOS and on Linux, so window controls, menu bar
+       and shortcut labels differ visibly.
+7. Write `docs/keyboard-map.md`: per screen, the tab order, focus groups and
    shortcuts, in macOS and Linux versions.
-7. Write `docs/motion-spec.md`: every animation, with what moves, trigger,
+8. Write `docs/motion-spec.md`: every animation, with what moves, trigger,
    duration and easing. Key animations also get a before/after frame
    sequence in the mockups.
-8. Each round:
+9. Each round:
     1. Show the mockups.
     2. Say what changed and why, with the Laws of UX behind it.
     3. Check alignment and component use across every screen. Name each
        intentional exception.
     4. Ask for specific feedback: layout, hierarchy, comfort, modern look,
        color, typography, animation, keyboard flow.
-9. Iterate until the user says they are satisfied. Gate 2. Commit.
+10. Iterate until the user says they are satisfied. Gate 2. Commit.
 
 ## Phase 3: Implementation
 
@@ -171,6 +202,21 @@ Before any UI code:
 09. Confirm existing settings and data load or migrate, and no stub code is
     left in the production path.
 10. Tick every item in [references/done.md](references/done.md). Commit.
+
+## Self-improvement
+
+This skill learns from the user as the work goes on.
+
+1. Sort each piece of feedback: about this app only, or a rule for every
+   redesign of its kind.
+2. App-only feedback goes in that app's `docs/design-brief.md`.
+3. For a general rule, show the exact edit to this skill (which file, what
+   changes) and wait for a yes. Then write it, commit it in the skill's
+   repo, and carry on with the task.
+4. Put a rule in the file for its kind; only a rule true for GUI, TUI and
+   CLI goes in the shared file or here.
+5. Keep the skill short: change or replace a rule before adding one, and
+   never record a one-off preference as a rule.
 
 ## Rules
 
