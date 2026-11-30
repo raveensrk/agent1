@@ -17,6 +17,10 @@ last_reviewed: 2026-11-02
 
 - `pgrep` on macOS has no `-c`. Count with `pgrep ... | wc -l`.
 
+- Plain `stat` is GNU `stat` here: Homebrew's comes first on `PATH`, so the BSD
+  form `stat -f %z FILE` prints filesystem info and errors, not a size. For a
+  file size use `wc -c < FILE`, or call `/usr/bin/stat -f %z FILE`.
+
 - `defaults write` cannot take a preference key containing spaces or parentheses, which is every pbs.plist service entry. Use `/usr/libexec/PlistBuddy` for those.
 
 - A screenshot path under `/var/folders/.../TemporaryItems/NSIRD_screencaptureui_*` is deleted within minutes. Copy it into `~/tmp` before referring to it.
