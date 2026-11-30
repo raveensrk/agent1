@@ -3,6 +3,7 @@
 Agent skills in the [Agent Skills](https://agentskills.io) format. Install them
 by registering this repo with [install.py](../install.py).
 
+- [all-done](all-done/SKILL.md) - The last prompt before exit: checks the session for loose ends, fixes the ones picked, saves the rest as tasks, then says if it is safe to exit.
 - [ask-simple](ask-simple/SKILL.md) - Asks the user clear questions in simple language, as if they are new to the topic.
 - [determinize](determinize/SKILL.md) - Turns a directory's agent rules into checks, guards and git hooks, then thins the instructions to decisions and routing.
 - [detective-ant](detective-ant/SKILL.md) - Checks a change against its task, issue or plan and finds real bugs, each with a cause and fix plan: by hand, or as Ishikari's detective ants.

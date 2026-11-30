@@ -8,7 +8,8 @@ How a skill improves itself. A skill with an `Improve this skill` step links
 here. The skill says when it reviews, what counts as a signal and where a
 change goes. This file says how every suggestion is handled.
 
-Skills that use it: [next](../../skills/next/SKILL.md),
+Skills that use it: [all-done](../../skills/all-done/SKILL.md),
+[next](../../skills/next/SKILL.md),
 [docs-to-doorstop](../../skills/docs-to-doorstop/SKILL.md) and
 [redesign-ui](../../skills/redesign-ui/SKILL.md).
 

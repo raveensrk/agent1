@@ -1,0 +1,98 @@
+---
+name: all-done
+metadata:
+  scope: global
+description: The last prompt before the user exits a session. Checks this session's work for loose ends - git state, things still running, leftover files, unverified work, dropped requests, the task list, open improvement notes, installed versus source - shows them in a question dialog, fixes the ones picked, offers to save the rest as tasks, then says whether it is safe to exit. After the run it reviews itself and suggests an edit to this skill on a clear miss, applied after a yes. Use when the user says all done, wrap up, am I safe to exit, closing check, or runs /all-done.
+---
+
+# All done?
+
+Run only when the user types `/all-done`. Never on your own.
+[next](../next/SKILL.md) finds new work; this skill finds what is not closed.
+
+## 1. Look
+
+- Scope is this session only: the repos, files and jobs it touched.
+- A change that was there before, or is another session's, is named in one
+  line as `not mine` and left alone. Never fix, commit or delete it.
+- Read-only here: `git status`, `git log @{u}..`, file reads, job lists.
+- Look, never recall: every row comes from a check run now, not from memory.
+
+## 2. Check
+
+Run all eight. Each ends as `ok` or as loose ends.
+
+1. Git state - uncommitted files, unpushed commits, leftover branches and
+   worktrees, in every repo the session touched.
+2. Still running - background commands, sub-agents, servers, loops and
+   scheduled wake-ups the session started.
+3. Leftover files - temp files, backups and scratch copies it made.
+4. Unverified work - said done but never checked: tests not run, a view
+   never looked at, a step skipped.
+5. Dropped requests - asked for in the chat and never done, or promised for
+   later and not done.
+6. Task list - tasks in task-router-2 the session finished but did not mark
+   done.
+7. Open improvement notes - suggestions the session made that got no yes or
+   no.
+8. Installed versus source - a tool changed but not reinstalled, docs that no
+   longer match the code.
+
+## 3. Show
+
+Print one table, a row for each check: check, `ok` or the count, one line of
+detail. Then the loose ends, numbered, worst first: lost work, then things
+still running, then the rest.
+
+Nothing loose: say `All done - safe to exit.` Go to step 6.
+
+Otherwise ask with the question tool (Claude Code: `AskUserQuestion`,
+`multiSelect`). Each option:
+
+- label: the fix, imperative, naming the exact thing - `Push notes (1 commit)`.
+- description: what is lost if it is left, then size - `small`, `medium` or
+  `large`.
+
+The tool holds 4 options. With more, the dialog takes the 4 worst and the
+rest are picked by number through "Other".
+
+## 4. Fix
+
+- Fix the picked items, in the order that avoids rework.
+- A tick is the yes for that one item as labelled, a push included. Anything
+  wider than the label still follows the usual confirm rules.
+- Then run step 2 again for the checks a fix touched.
+
+## 5. Keep the rest
+
+Loose ends still open: ask once whether to save them as tasks. On a yes, add
+one task each with the task-router-2 skill, with enough detail to act on
+without this chat. On a no, they stay listed as `left open`.
+
+## 6. Verdict
+
+Print the table again, then one line:
+
+- `All done - safe to exit.` - nothing loose.
+- `Safe to exit - N saved as tasks.` - the rest is in the task list.
+- `Not safe to exit - N left open.` - then name each one.
+
+Offer nothing more. Then go to step 7.
+
+## 7. Improve this skill
+
+When: after the verdict. Judge this skill, not the work. Signals, from this
+run only. No signal: say nothing. One suggestion a run.
+
+1. The user named a loose end the checks missed.
+2. A listed loose end was already closed, not real, or not this session's.
+3. The user picked through "Other" - the ranking was off.
+4. A check could not be run, or was answered from memory.
+5. The size label was off by a full step.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file, kept within 100 lines. Any line may change this
+way, this step included. A session-wide improvement note still runs beside it.
