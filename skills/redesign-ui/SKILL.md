@@ -106,7 +106,8 @@ Interview before designing anything.
 
 1. Mockups go in `docs/mockups/`, one SVG per screen or state, named like
    `01-main-window-dark.svg`. Version them (`-v2`, `-v3`); never overwrite.
-   Mockups and mockup generators are gitignored.
+   Mockups and their generators are kept in git, so a later session can
+   build from them. Ignore only generated caches.
 2. Show every mockup on one page, `docs/mockups/index.html`, newest round
    first, and open it for the user. Each mockup has a caption, and a legend
    for every symbol and mark it uses.
