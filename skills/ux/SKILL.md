@@ -81,4 +81,22 @@ Ranked worst first. Per finding:
 - Fix: the smallest change that solves it.
 
 End with a one-line verdict per surface and what is already good. Stop there:
-no edits, no offer to apply.
+no edits to the UI, no offer to apply.
+
+## Improve this skill
+
+When: after the report or the brief. Judge this skill, not the UI.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user showed a finding wrong, or that the cited law or guideline
+   does not say that.
+2. A finding had no `path:line`, or no law or guideline.
+3. The user named a UI problem the review missed.
+4. Plan mode: the user changed the brief for something the interview
+   should have asked.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file.

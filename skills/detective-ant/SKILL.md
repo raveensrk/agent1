@@ -71,3 +71,23 @@ Loaded by Ishikari's detective ants. Never ask. The ant names the task, its plan
 and specs, the worktree and the test command. Follow its git steps (copy
 nothing, edit no tracked files, land a fix only as it says) and reply only in
 its JSON.
+
+## Improve this skill
+
+When: after the Pass or Fail reply. Judge this skill, not the change.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user showed a reported bug was a nit, or no bug at all.
+2. A bug the change caused turned up later in the session; the check
+   missed it.
+3. A fix plan could not be built without a question.
+4. `ant.py` failed, or a fixed step was done by hand.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Ishikari mode, or no user to ask: never ask and never edit. Leave the
+`Skill note:` line that file describes.
+
+Where it goes: this file, or `ant.py` with its test.

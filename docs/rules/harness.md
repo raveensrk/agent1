@@ -21,6 +21,11 @@ The grid, the commands and the check contract live in
 - A skill is discovered by its frontmatter, so a sweep that eats it is silent:
   [skill_frontmatter.py](../../harness/checks/skill_frontmatter.py) wants `name`
   and `description` in every `SKILL.md`, and the directory name to match it.
+- A skill learns from a run only through its own step:
+  [skill_improve_step.py](../../harness/checks/skill_improve_step.py) wants an
+  `Improve this skill` step, linked to
+  [skill_improvement.md](skill_improvement.md), in every agent1 and agent2
+  `SKILL.md`, and none of it in the description.
 - After you create or edit an `.svg`, lint it before you call it done:
   `python3 ~/repos/agent1/harness/lint.py FILE.svg` (xmllint, svglint, then
   Prettier `--check`; run the `--write` command a finding prints).

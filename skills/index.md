@@ -16,7 +16,7 @@ by registering this repo with [install.py](../install.py).
 - [maintain](maintain/SKILL.md) - Maintains a project: dead code, bloat, redundancy, large blocks and helper scripts, planned first, applied one verified step at a time.
 - [next](next/SKILL.md) - Asks "What next?" after a task, lists up to 5 next steps best first, does the one the user picks, then suggests an edit to itself on a clear miss.
 - [port-app](port-app/SKILL.md) - Plans a port of an app to a new language or toolkit by asking very simple questions, then writing the plan.
-- [redesign-ui](redesign-ui/SKILL.md) - Redesigns a GUI, TUI or CLI in four gated phases: brief, SVG mockups, contract, then build and verify. Improves itself from feedback.
+- [redesign-ui](redesign-ui/SKILL.md) - Redesigns a GUI, TUI or CLI in four gated phases: brief, SVG mockups, contract, then build and verify.
 - [relayout](relayout/SKILL.md) - Checks a repo's layout and keeps a good
   one; otherwise plans moves and renames, applied on a branch after a yes.
 - [retrospective-ant](retrospective-ant/SKILL.md) - Looks back on how work went, not the code, and reports ranked findings with evidence: this session by hand, or an Ishikari run.

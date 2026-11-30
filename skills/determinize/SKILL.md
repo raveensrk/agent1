@@ -107,3 +107,23 @@ gets for free.
 - Never grow an instruction file: a converted rule moves out, it does not move
   down.
 - Never rewrite instruction files before the plan is approved.
+
+## Improve this skill
+
+When: after the report. Judge this skill, not the rules converted.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. A new check fired falsely on its first full run, or missed the
+   violation that motivated it.
+2. The user rejected a rule's shape in the plan, e.g. prose that a program
+   can decide.
+3. A wiring block from `references/harness_wiring.md` did not work on an
+   installed harness.
+4. `scripts/inventory.py` missed an instruction file, a check or a hook.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file, `references/harness_wiring.md` or
+`scripts/inventory.py`.

@@ -1260,6 +1260,42 @@ def test_app_install_dir_flags_installs_outside_my_apps_and_the_dock():
         assert clean.stdout == "", clean.stdout
 
 
+def run_skill_improve_step(repo: str, body: str, description: str = "Use when testing the check.") -> str:
+    """skill_improve_step.py over one SKILL.md in a throwaway repo named `repo`."""
+    check = os.path.join(CHECKS, "skill_improve_step.py")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, repo)
+        skill = os.path.join(root, "skills", "demo", "SKILL.md")
+        os.makedirs(os.path.dirname(skill))
+        os.makedirs(os.path.join(root, ".git"))
+        with open(skill, "w") as fh:
+            fh.write(f"---\nname: demo\ndescription: {description}\n---\n\n# demo\n\n{body}")
+        proc = subprocess.run([sys.executable, check, skill], capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout
+
+
+IMPROVE_STEP = "## 7. Improve this skill\n\nEvery suggestion follows\n[skill_improvement.md](../../docs/rules/skill_improvement.md).\n"
+
+
+def test_skill_improve_step_flags_a_skill_without_the_step():
+    # The motivating case: 17 of 21 skills had no step and nothing said so.
+    assert "no 'Improve this skill' step" in run_skill_improve_step("agent1", "## 1. Look first\n")
+    assert "no 'Improve this skill' step" in run_skill_improve_step("agent2", "## 1. Look first\n")
+
+
+def test_skill_improve_step_wants_the_link_and_a_quiet_description():
+    out = run_skill_improve_step("agent1", "## Improve this skill\n\nSuggest an edit.\n")
+    assert "does not link skill_improvement.md" in out, out
+    out = run_skill_improve_step("agent1", IMPROVE_STEP, "Does a thing. After the run it reviews itself and suggests an edit.")
+    assert "description says the skill improves itself" in out, out
+
+
+def test_skill_improve_step_is_quiet_on_a_good_skill_and_on_other_repos():
+    assert run_skill_improve_step("agent1", IMPROVE_STEP).strip() == ""
+    assert run_skill_improve_step("build-box", "## 1. Look first\n").strip() == ""
+
+
 if __name__ == "__main__":
     failures = 0
     for name, func in sorted(globals().items()):

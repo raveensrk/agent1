@@ -70,3 +70,23 @@ JSON. Run it from the repo.
 Loaded by Ishikari's janitor ant. Never ask. Follow the ant's own git steps
 (worktree, commit, landing) and its reply format. Write what you changed and
 why, in a few lines, to the note file it names.
+
+## Improve this skill
+
+When: after the commit, or after "nothing worth cleaning". Judge this
+skill, not the change.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user rejected a cleanup item as wrong, not as unwanted.
+2. A cleanup broke a test and was undone.
+3. A cleanup reached outside the changed lines, or changed behaviour.
+4. The user named mess in the change that the list missed.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Ishikari mode, or no user to ask: never ask and never edit. Leave the
+`Skill note:` line that file describes.
+
+Where it goes: this file.

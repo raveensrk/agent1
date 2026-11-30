@@ -109,3 +109,20 @@ Then stop and wait. The user answers with row numbers to pick, or none.
 - Every size is a measured number; only "New lines" is an estimate, and it is
   marked as one.
 - Behavior outside the picked features stays the same.
+
+## Improve this skill
+
+When: after step 7, or after the user picked no row. Judge this skill, not
+the project.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user corrected the goal used for judging.
+2. A feature was mapped to the wrong code, or its line count was wrong.
+3. The user rejected a row as wrong: the goal does need it.
+4. A "New lines" estimate was off by more than half once applied.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file.

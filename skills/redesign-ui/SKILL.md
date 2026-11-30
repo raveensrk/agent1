@@ -2,7 +2,7 @@
 name: redesign-ui
 metadata:
   scope: global
-description: Redesign an app's UI from scratch - a desktop GUI, a terminal TUI or a CLI's output - in four gated phases - discovery interview and design brief, SVG mockup review loop, frontend-backend contract, then frontend, backend and verification - with the Laws of UX, keyboard-only use and built-in help, on macOS and Linux. Requirements differ by kind. GUI gets 8 themes, windows and tabs; TUI gets one dark look on the cell grid; CLI gets output, help and errors. Improves itself from user feedback, after a yes. Use when the user says redesign the GUI, TUI, CLI or UI, give this app a new design, make this a proper GUI app, or runs /redesign-ui. Interviews first; writes no UI code until the mockups and the contract are approved.
+description: Redesign an app's UI from scratch - a desktop GUI, a terminal TUI or a CLI's output - in four gated phases - discovery interview and design brief, SVG mockup review loop, frontend-backend contract, then frontend, backend and verification - with the Laws of UX, keyboard-only use and built-in help, on macOS and Linux. Requirements differ by kind. GUI gets 8 themes, windows and tabs; TUI gets one dark look on the cell grid; CLI gets output, help and errors. Use when the user says redesign the GUI, TUI, CLI or UI, give this app a new design, make this a proper GUI app, or runs /redesign-ui. Interviews first; writes no UI code until the mockups and the contract are approved.
 argument-hint: "[phase: discovery | mockups | contract | frontend | backend | verify]"
 ---
 

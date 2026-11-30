@@ -2,14 +2,14 @@
 name: judge-ant
 metadata:
   scope: global
-description: Score code 0-10 against a spec of behaviours and invariants, id by id, and list each gap as a concrete fix and each real bug apart. Read only - never changes anything. In normal use it scores the current branch against a spec file or task text and answers in the session. Run by Ishikari's judge or juror ant it scores a whole run or one task and replies in the ant's JSON. Use when the user says judge this, score this branch, does this meet the spec, or runs /judge-ant.
+description: Score code 0-10 against a spec of behaviours and invariants, id by id, and list each gap as a concrete fix and each real bug apart. Read only - never changes the code it scores. In normal use it scores the current branch against a spec file or task text and answers in the session. Run by Ishikari's judge or juror ant it scores a whole run or one task and replies in the ant's JSON. Use when the user says judge this, score this branch, does this meet the spec, or runs /judge-ant.
 argument-hint: "[spec file or task text]"
 ---
 
 # Judge
 
 Score what the code does against what the spec says it must do. Never change
-anything.
+the code or the spec.
 
 ## Which mode
 
@@ -75,3 +75,22 @@ invariants first, number them, and show that list with the score.
 Loaded by Ishikari's judge ant (whole scope) or a juror ant (one task). Never
 ask. The ant names the spec, the code folder and the task; reply only in its
 JSON: `score`, `gaps`, and `bugs` for the judge.
+
+## Improve this skill
+
+When: after the score. Judge this skill, not the code.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user showed a "holds" or a "fails" was wrong, with evidence.
+2. A gap was not a concrete fix: someone had to ask what to change.
+3. A bug was listed as a gap, or a gap as a bug.
+4. An id in the spec got no verdict.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Ishikari mode, or no user to ask: never ask and never edit. Leave the
+`Skill note:` line that file describes.
+
+Where it goes: this file.

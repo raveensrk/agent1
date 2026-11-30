@@ -1,17 +1,25 @@
 ---
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 ---
 
 # Skill improvement
 
-How a skill improves itself. A skill with an `Improve this skill` step links
-here. The skill says when it reviews, what counts as a signal and where a
-change goes. This file says how every suggestion is handled.
+How a skill improves itself. Every skill in agent1 and agent2 has an
+`Improve this skill` step that links here. The skill says when it reviews,
+what counts as a signal and where a change goes. This file says how every
+suggestion is handled.
 
-Skills that use it: [all-done](../../skills/all-done/SKILL.md),
-[next](../../skills/next/SKILL.md),
-[docs-to-doorstop](../../skills/docs-to-doorstop/SKILL.md) and
-[redesign-ui](../../skills/redesign-ui/SKILL.md).
+[skill_improve_step.py](../../harness/checks/skill_improve_step.py) decides
+which skills carry the step: each `SKILL.md` in agent1 and agent2, archived
+ones left out. It also keeps the step out of the description, which loads
+into every session.
+
+## When a skill speaks
+
+- Only on a signal its step lists, seen in this run. No signal: say nothing,
+  not even "nothing to improve".
+- One suggestion a run, unless the skill's step gives another number.
+- A session-wide improvement note still runs beside it.
 
 ## Steps
 
@@ -24,7 +32,27 @@ Every suggestion takes these steps:
 4. Change or replace a line before adding one. Never record a one-off
    preference as a rule.
 
+## No user to ask
+
+A skill run by another agent, or by an Ishikari ant, cannot ask. It never
+edits a skill. It leaves one line, in the notes, detail or summary it already
+returns, and nowhere else:
+
+```text
+Skill note: <skill name> - <what went wrong> - <the edit to make>
+```
+
+Whoever can reach the user takes it from there with the steps above: the
+parent session, or Ishikari after its retrospective. A reply with no free
+text field carries no note.
+
+## Read-only skills
+
+A skill that promises to change nothing promises it for the work it looks
+at: the code it scores, the session it reviews, the store page it reads.
+Editing its own `SKILL.md` after a yes is not part of that promise.
+
 ## Changing this file
 
-A suggestion may edit this file. It then changes every skill listed above, so
-the diff in step 1 says so.
+A suggestion may edit this file. It then changes every skill, so the diff in
+step 1 says so.

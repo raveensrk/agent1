@@ -335,3 +335,22 @@ Make the book of this repo in `docs/book/`. Runs only when asked for by name; ch
 4. The first error (a broken link, a missing image) stops the run and names the file: fix it in the docs, not in `docs/book/`, and run again.
 5. Open the HTML, the PDF and the EPUB and check that diagrams and screenshots show and that callouts and links are intact.
 6. Report the three paths, the page count, and anything skipped (no Chrome means no PDF). If `publish_books` or one of its tools is missing, say which and stop; install nothing without a yes.
+
+## Improve this skill
+
+When: after the report of any mode. Judge this skill, not the repo's docs.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user changed the outline for something Phase 2 should have asked.
+2. Phase 6 failed on something a Phase 4 rule should have prevented.
+3. `docs/build.sh` or `publish_books` failed for a reason no step here
+   names.
+4. The user corrected wording, structure or a diagram in a way that holds
+   for every repo.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file or the reference it names. A lesson about one
+repo goes in that repo's docs, not here.

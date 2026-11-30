@@ -70,3 +70,20 @@ Good: "How should people start the tool?"
 - Never make the user feel slow. No "as you know", no "obviously".
 - Never ask what the code, the docs or an earlier answer already settled.
 - Short beats complete. Leave out detail the user does not need to choose.
+
+## Improve this skill
+
+When: after the answers are in. Judge this skill, not the topic.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user said a question was unclear, or asked what a word meant.
+2. The user picked "Other" or "Not sure" on half the questions or more.
+3. A question asked what the files, the docs or an earlier answer had
+   already settled.
+4. An answer had to be asked again, because one question held two things.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file.

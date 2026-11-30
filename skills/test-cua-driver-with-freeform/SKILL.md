@@ -231,3 +231,21 @@ One table, one row per capability, then the final screenshot's absolute path.
 
 Background drag failing to resize is the known result, not a regression.
 Record any other failure with its `refusal.code` or `summary` verbatim.
+
+## Improve this skill
+
+When: after the report table. Judge this skill, not cua-driver.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. A step failed because a line in "Facts this test relies on" is no
+   longer true.
+2. A step passed only after a retry or a workaround not written here.
+3. The helper failed.
+4. The user corrected a pass or a fail in the table.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file or the helper. A cua-driver bug is reported, not
+worked around here.

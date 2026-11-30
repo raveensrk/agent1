@@ -2,7 +2,7 @@
 name: next
 metadata:
   scope: global
-description: After a task ends, ask "What next?" about this session's work, list up to 5 next steps best first, each with why and size, let the user pick one in a question dialog, then do it. After the run it reviews itself and suggests an edit to this skill on a clear miss, applied after a yes. Use when the user says what next, what now, what is left, any follow-ups, or runs /next.
+description: After a task ends, ask "What next?" about this session's work, list up to 5 next steps best first, each with why and size, let the user pick one in a question dialog, then do it. Use when the user says what next, what now, what is left, any follow-ups, or runs /next.
 ---
 
 # What next?

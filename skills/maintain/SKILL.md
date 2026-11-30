@@ -71,3 +71,20 @@ scope, ask before removing anything.
 - Change no file before the yes in step 3.
 - Delete only what the plan listed.
 - Never remove a test to make a step pass.
+
+## Improve this skill
+
+When: after the report. Judge this skill, not the project.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. A finding called dead was in use; its step broke a test and was
+   reverted.
+2. The user rejected a row as wrong, not as unwanted.
+3. The user named dead code, bloat or a repeat the scan missed.
+4. A step changed behaviour.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file.

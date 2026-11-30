@@ -125,3 +125,22 @@ scope, ask before moving anything.
 - Never move a file into or out of another repo.
 - Never leave a symlink or a stub at an old path.
 - Never remove or skip a test to make a step pass.
+
+## Improve this skill
+
+When: after the report, or after "Layout is good". Judge this skill, not
+the repo.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user rejected a move as no easier to find.
+2. A move broke the build or a test through a kind of reference step 5
+   does not list.
+3. `scripts/pinned.py` missed a pinned path.
+4. The user named a layout problem the judging missed, or
+   `references/standards.md` lacked the language.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file, `references/standards.md` or `scripts/pinned.py`.

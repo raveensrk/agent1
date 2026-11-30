@@ -190,3 +190,21 @@ Pro: battery lasts two days. Con: charger not in box.
 - Prices change. Say the list is as of now.
 - Never invent a rating, price, date or image. Missing on the page: write
   "not shown".
+
+## Improve this skill
+
+When: after the reply. Judge this skill, not the products.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user rejected the top item for a reason step 2 should have asked
+   about.
+2. A price, rating or delivery date did not match the store's page.
+3. A store's reader failed, or a store was skipped for a reason a rule
+   here could fix.
+4. The user asked for a store or a detail the list lacked.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file.

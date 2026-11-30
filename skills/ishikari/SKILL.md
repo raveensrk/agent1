@@ -363,7 +363,29 @@ The investigator judged the task trivial (`trivialWhy`). It waits, alive.
   `<env.state>/plans/<env.run>/retrospective.md`. It is read only: it changes
   no code, branch or repo file, and the script checks that: it compares the
   repo's refs, worktrees and status before and after. Never act on its
-  findings yourself.
+  findings yourself, except through [Improve this skill](#improve-this-skill).
 - Add to the final report: its `summary`, the top 3 `findings` (category,
   title, `where`) and the path to `retrospective.md`. `stage: 'error'`: say
   the retrospective failed and why; the run's result stands.
+
+## Improve this skill
+
+When: after the final report, retrospective included. Judge the workflow
+and its ants, not the task. Signals, from this run only. No signal: say
+nothing. Up to 3 suggestions, costliest first.
+
+1. A retrospective finding whose `where` is a file under `skills/`.
+2. A `Skill note:` line an ant left in its notes, detail or summary.
+3. The user had to step in for something the workflow should have handled.
+4. A stage ended in `error` from a script or a prompt of this skill, not
+   from the task.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+This is the one way a retrospective finding may be acted on in the run, and
+only after a yes.
+
+Where it goes: the `SKILL.md` or script the signal names. A script change
+comes with its test in `tests/`.

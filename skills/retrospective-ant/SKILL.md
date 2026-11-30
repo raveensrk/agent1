@@ -2,14 +2,14 @@
 name: retrospective-ant
 metadata:
   scope: global
-description: Look back on how a piece of work went - not the code, the way it was done - and report ranked findings, costliest first, each with evidence, its cost and the change to make. Read only. In normal use it reviews this chat session and answers in it. Run by Ishikari's retrospective ant it reviews a run's logbook, results and git history and writes the one report file the ant names. Use when the user says retro, retrospective, how did that go, what went wrong, lessons learned, or runs /retrospective-ant.
+description: Look back on how a piece of work went - not the code, the way it was done - and report ranked findings, costliest first, each with evidence, its cost and the change to make. Read only - never changes the work it reviews. In normal use it reviews this chat session and answers in it. Run by Ishikari's retrospective ant it reviews a run's logbook, results and git history and writes the one report file the ant names. Use when the user says retro, retrospective, how did that go, what went wrong, lessons learned, or runs /retrospective-ant.
 argument-hint: "[what to review, default this session]"
 ---
 
 # Retrospective
 
-Judge how the work was done, not the code it made. Read only: write nothing,
-except the one report file Ishikari names.
+Judge how the work was done, not the code it made. Read only for the work
+reviewed: write nothing there, except the one report file Ishikari names.
 
 ## Which mode
 
@@ -41,6 +41,8 @@ JSON. Run it from the repo.
 - Misleads: a prompt, rule or plan that sent the work the wrong way.
 - Weak checks: a check that was missing or let a mistake through.
 - Rules that did not fit the task, and missing steps.
+- Skill notes: each `Skill note:` line an ant or agent left in its notes,
+  detail or summary is a finding. Where: that skill's `SKILL.md`.
 
 ## Findings
 
@@ -66,3 +68,22 @@ Loaded by Ishikari's retrospective ant. Never ask. The ant names what to read
 (logbook, plans, stage results, git history, Ishikari's source), the digest to
 take before and after, the one file to write and the categories. Follow it and
 reply only in its JSON.
+
+## Improve this skill
+
+When: after the findings. Judge this skill, not the work reviewed.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. A finding had no evidence, or the user showed it wrong.
+2. The user named a costly problem the findings missed.
+3. A finding's "where" named no file or rule to change.
+4. The user acted first on a finding ranked third or lower.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Ishikari mode, or no user to ask: never ask and never edit. Leave the
+`Skill note:` line that file describes.
+
+Where it goes: this file.

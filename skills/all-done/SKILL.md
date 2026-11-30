@@ -2,7 +2,7 @@
 name: all-done
 metadata:
   scope: global
-description: The last prompt before the user exits a session. Checks this session's work for loose ends - git state, things still running, leftover files, unverified work, dropped requests, the task list, open improvement notes, installed versus source - shows them in a question dialog, fixes the ones picked, offers to save the rest as tasks, then says whether it is safe to exit. After the run it reviews itself and suggests an edit to this skill on a clear miss, applied after a yes. Use when the user says all done, wrap up, am I safe to exit, closing check, or runs /all-done.
+description: The last prompt before the user exits a session. Checks this session's work for loose ends - git state, things still running, leftover files, unverified work, dropped requests, the task list, open improvement notes, installed versus source - shows them in a question dialog, fixes the ones picked, offers to save the rest as tasks, then says whether it is safe to exit. Use when the user says all done, wrap up, am I safe to exit, closing check, or runs /all-done.
 ---
 
 # All done?

@@ -68,3 +68,20 @@ Then ask one yes-or-no question: start step 1?
 - The old app's behavior is the spec. Port tests first, so both versions can
   be checked against the same data.
 - Removing the old code is its own step, with its own confirmation.
+
+## Improve this skill
+
+When: after the yes or no on the plan. Judge this skill, not the app.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. A question asked what the repo or the argument already settled.
+2. The user said a question was unclear, or picked "Other".
+3. The user changed the plan for something no question covered: the list
+   in step 2 lacks a question.
+4. The plan had a step with nothing the user could check.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Where it goes: this file.

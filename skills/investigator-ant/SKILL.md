@@ -224,3 +224,24 @@ when the main session says "go on": the tech spec and the worker plans.
 11. Never reply with questions together with productSpecWritten true in part 1,
     or with plansWritten true in part 2, and never with none of questions, a
     written flag or blocker.
+
+## Improve this skill
+
+When: after the findings and plan, or after the blocker. Judge this skill,
+not the task.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. A question asked what the repo already answered.
+2. The user said a question was unclear, or asked what a word meant.
+3. The user corrected the findings or the plan.
+4. The proof said yes, and the build then hit a blocker the proof should
+   have found.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+Ishikari mode, or no user to ask: never ask and never edit. Leave the
+`Skill note:` line that file describes.
+
+Where it goes: this file.
