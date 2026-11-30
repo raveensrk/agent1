@@ -13,3 +13,4 @@ last_reviewed: 2026-11-02
 - Uninstall casks one at a time: a multi-cask `brew uninstall --cask` stops at the first failure. Use `--force` per cask, then check `brew list --cask`.
 - `--zap` removes a directory only when it is empty. Re-list each top-level harness directory after the cask uninstall.
 - Expect TCC-protected leftovers (Containers, sharedfilelist, root-owned symlinks). Collect them into one sudo list and hand it to the user at the end.
+- A step that needs `sudo` cannot run through the `!` prefix: it has no terminal, so the password prompt fails. Hand it over as a command to run in a normal terminal pane.
