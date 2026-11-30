@@ -42,12 +42,12 @@ Each option:
 - label: one-line action, imperative.
 - description: why it matters, then size - `small`, `medium` or `large`.
 
-The tool holds 4 options. With 5 items, print the fifth above the dialog; the
-user picks it through "Other".
+The tool holds 4 options and takes several picks (`multiSelect`). With 5
+items, print the fifth above the dialog; the user picks it through "Other".
 
 ## 5. Do
 
-- Do the picked item in this session.
+- Do the picked items in this session, in the order that avoids rework.
 - When done, go to step 6. Do not offer another list; the user runs `/next`
   again.
 - A pick that changes something outside the repo (push, post, send) still
