@@ -1733,7 +1733,27 @@ Commit one POSIX shell script, `docs/build.sh`, pinning tool versions where the 
   argparse's default `add_help` gives both, and gives them per subcommand; a script that parses options by hand has to handle the pair itself.
 - `<program> help` is the long help, and `-h`/`--help` the short one - the split and what each carries live in [rules/docs.md](docs.md).
   argparse gives no `help` command: add `sub.add_parser("help")`, or test `sys.argv[1:2] == ["help"]` before `parse_args`.
-- A bare call prints the main help too, unless a bare call is itself a real command (`bookmark2` with no arguments opens its window).
+
+### Bare calls
+
+A command runs only when it is the last one: the convention of `git`, `cargo` and `docker`.
+
+| Call             | The program               | What happens        |
+| ---------------- | ------------------------- | ------------------- |
+| `prg1`           | has no subcommands        | runs                |
+| `prg2`           | has subcommands           | prints help, exit 1 |
+| `prg2 sub1`      | `sub1` has no subcommands | runs                |
+| `prg2 sub2`      | `sub2` has subcommands    | prints help, exit 1 |
+| `prg2 sub2 last` | `last` has no subcommands | runs                |
+| `prg2 bogus`     | has no subcommand `bogus` | error, exit 1       |
+
+- A command with no subcommands runs on a bare call, flags or not.
+- A command with subcommands never runs on its own and has no default action: a bare call prints that command's short help and exits 1.
+  Its window, or whatever else it would start, gets a subcommand of its own: `bookmark2 open`.
+- An unknown subcommand is an error, not a help call: `prog: 'bogus' is not a command, see 'prog --help'` on stderr, exit 1.
+- A command that runs but lacks a required argument is an error too: `prog: missing FILE` on stderr, exit 1.
+- A command that deletes or overwrites asks "Are you sure?" before a bare call does it, and `--yes|-y` skips the question for scripts.
+- `-h`, `--help` and `help` stay exit 0: asking for help is a success, an unfinished command is not.
 
 ### Flags
 

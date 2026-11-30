@@ -5,3 +5,4 @@ One line per idea Optimus Prime found at the end of a task
 An idea leaves this log when the user takes it up or turns it down.
 
 - 2026-11-30: agent1.md section CLI lacks a rule that a read-only verb with one kind runs bare; would change docs/rules/agent1.md.
+- 2026-11-30 Optimus Prime: an "unused apps" scan must check running processes and login items before listing an app as unused (Stats was listed as idle while running); add to docs/rules/removal.md.
