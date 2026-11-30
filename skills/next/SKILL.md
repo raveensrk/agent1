@@ -53,11 +53,12 @@ user picks it through "Other".
 - A pick that changes something outside the repo (push, post, send) still
   follows the usual confirm rules.
 
-## 6. Review this skill
+## 6. Improve this skill
 
-Runs after the picked item is done, or when the dialog was closed with no
-pick. Not after `Nothing next`. Judge this skill, not the work. Speak only on
-a hard signal from this run:
+When: after the picked item is done, or when the dialog was closed with no
+pick. Not after `Nothing next`. Judge this skill, not the work.
+
+Signals, from this run only. No signal: say nothing. One suggestion a run.
 
 1. The user picked "Other" - the list missed the real next step.
 2. The user picked option 3 or lower - the ranking was off.
@@ -65,14 +66,14 @@ a hard signal from this run:
 4. The size label was off by a full step, e.g. `small` that ran `large`.
 5. The user corrected an item, or closed the dialog with no pick.
 
-No signal: say nothing. On a signal:
+Every suggestion takes these steps:
 
-1. Print the signal, its evidence from this run, and one exact edit to this
-   file as a diff.
-2. Ask `Apply` or `Skip` with the question tool. Skip changes nothing.
-3. Apply: edit this file and commit it in its repo. No push.
-4. Change or replace a line before adding one. Keep this file within 80
-   lines.
+1. Show what went wrong, the evidence from this run, and the exact edit as a
+   diff: which file, what changes.
+2. Ask with the question tool. Change nothing without a yes.
+3. On a yes, make the edit and commit it in this skill's repo. No push.
+4. Change or replace a line before adding one. Never record a one-off
+   preference as a rule.
 
-Any line here may be changed this way, this step included. This review
-covers this skill only; a session-wide improvement note still runs beside it.
+Where it goes: this file, kept within 80 lines. Any line may change this
+way, this step included. A session-wide improvement note still runs beside it.

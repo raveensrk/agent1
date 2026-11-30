@@ -323,12 +323,13 @@ Then report:
 - gaps left,
 - that verification results are out of scope.
 
-## 8. Review the run and improve this skill
+## 8. Improve this skill
 
-After every run, before ending, look back on how the run went. Judge the
-skill, not the requirements.
+When: after every run, before ending. Judge this skill, not the
+requirements.
 
-Look for:
+Signals, from this run only. Up to 5 suggestions, costliest problem first,
+each saying why it helps next time.
 
 - doubts the user had to answer that a rule here could have settled,
 - user corrections to items, wording, levels or links,
@@ -338,16 +339,17 @@ Look for:
 - behaviours missed in step 1 and found later,
 - steps that were slow, repeated or skipped.
 
-Then:
+Every suggestion takes these steps:
 
-1. List up to 5 suggestions, costliest problem first. Each one gives what
-   went wrong (with evidence from this run), the exact change to this
-   `SKILL.md`, to `lessons.md` or to a script, and why it helps next time.
-2. Ask the user which to apply. Change nothing without a yes.
-3. Apply the chosen ones. A rule change goes in `SKILL.md` or a script. A
-   narrow lesson (one tool quirk, one wording fix) goes in `lessons.md` as
-   one dated line.
-4. Commit the change to the agent1 repo.
+1. Show what went wrong, the evidence from this run, and the exact edit as a
+   diff: which file, what changes.
+2. Ask with the question tool. Change nothing without a yes.
+3. On a yes, make the edit and commit it in this skill's repo. No push.
+4. Change or replace a line before adding one. Never record a one-off
+   preference as a rule.
+
+Where it goes: a rule change in `SKILL.md` or a script. A narrow lesson (one
+tool quirk, one wording fix) in `lessons.md` as one dated line.
 
 Keep `lessons.md` short. When a lesson has held for 3 runs, suggest moving it
 into `SKILL.md`. When a lesson is wrong or stale, suggest deleting it.

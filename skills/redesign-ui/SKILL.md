@@ -204,20 +204,26 @@ Before any UI code:
     left in the production path.
 10. Tick every item in [references/done.md](references/done.md). Commit.
 
-## Self-improvement
+## Improve this skill
 
-This skill learns from the user as the work goes on.
+When: each time the user gives feedback as the work goes on. Afterwards,
+carry on with the task.
 
-1. Sort each piece of feedback: about this app only, or a rule for every
-   redesign of its kind.
-2. App-only feedback goes in that app's `docs/design-brief.md`.
-3. For a general rule, show the exact edit to this skill (which file, what
-   changes) and wait for a yes. Then write it, commit it in the skill's
-   repo, and carry on with the task.
-4. Put a rule in the file for its kind; only a rule true for GUI, TUI and
-   CLI goes in the shared file or here.
-5. Keep the skill short: change or replace a rule before adding one, and
-   never record a one-off preference as a rule.
+Signals: feedback that is a rule for every redesign of its kind. Feedback
+about this app only is no signal; it goes in that app's
+`docs/design-brief.md`. One suggestion per rule.
+
+Every suggestion takes these steps:
+
+1. Show what went wrong, the evidence from this run, and the exact edit as a
+   diff: which file, what changes.
+2. Ask with the question tool. Change nothing without a yes.
+3. On a yes, make the edit and commit it in this skill's repo. No push.
+4. Change or replace a line before adding one. Never record a one-off
+   preference as a rule.
+
+Where it goes: the file for the rule's kind. Only a rule true for GUI, TUI
+and CLI goes in the shared file or here.
 
 ## Rules
 
