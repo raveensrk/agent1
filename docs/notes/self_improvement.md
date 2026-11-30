@@ -11,3 +11,4 @@ An idea leaves this log when the user takes it up or turns it down.
 - 2026-11-30 Optimus Prime: measure a cold Go build with a throwaway `GOCACHE` under `~/tmp`, never `go clean -cache`, which wipes the shared build cache; would change docs/rules/working_style.md.
 - 2026-11-30 Optimus Prime: a program that can hang writes its output to a file, not through `tail`, so a hang shows its output at once; added to docs/rules/jobs.md.
 - 2026-11-30 Optimus Prime: a check that scans a new GUI or web UI app's build files for known UI libraries, with apps started before 2026-11-30 exempt, would decide the "UI libraries" rule in docs/rules/experimental.md; would add a script under harness/checks.
+- 2026-11-30 Optimus Prime: the self-review step is now written three ways in skills/next, skills/docs-to-doorstop and skills/redesign-ui; one shared wording (signals, Apply/Skip, line cap) would change those three SKILL.md files.
