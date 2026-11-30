@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import breakReminder, { type BreakState, breakEnds, isSkip, onActivity, onPrompt, skip, statusText } from "../extensions/break_reminder.ts";
 import questionGuard, { optionRow, questionBlock, questionGapBlock, QUESTION_GAP_MS, STEER, trailingQuestion } from "../extensions/question_guard.ts";
 import { editedFiles, lastReply } from "../hook.ts";
 
@@ -168,6 +169,90 @@ assert.match(held.entries[0].content, /ask_question\(/);
 assert.equal(settle(ended("Pushed."), { hasUI: true }), undefined);
 assert.equal(settle(ended("Shall I push?"), { hasUI: false }), undefined, "print mode has no one to ask");
 assert.equal(settle(ended("Shall I push?", "aborted"), { hasUI: true }), undefined);
+
+// break: 15 min of work, then a prompt is held until 15 min have passed without one
+const MIN = 60_000;
+const day = new Date(2026, 10, 30, 9, 0).getTime();
+const at = (min: number) => day + min * MIN;
+const desk: BreakState = { skips: [] };
+assert.equal(onPrompt(desk, at(0)), undefined, "the first prompt starts the work clock");
+assert.equal(onPrompt(desk, at(14)), undefined);
+assert.equal(onActivity(desk, at(14.5)), undefined, "no line before the time is up");
+assert.match(onActivity(desk, at(15)) ?? "", /Break time: 15 min of work are up\. Prompts wait until 09:29 \(14 min\)/);
+assert.equal(onActivity(desk, at(16)), undefined, "the line is printed once per work stretch");
+assert.match(onPrompt(desk, at(20)) ?? "", /open again at 09:29, in 9 min[^]*break skip/);
+assert.equal(desk.lastPrompt, at(14), "a held prompt is not counted");
+assert.equal(breakEnds(desk, at(29)), undefined);
+assert.equal(onPrompt(desk, at(29)), undefined, "15 min without a prompt is the break");
+assert.equal(desk.workStart, at(29), "and the work clock starts again");
+assert.match(statusText(desk, at(30)), /working since 09:29, break due at 09:44; 0 skipped today/);
+
+// break: time away counts whenever it was taken, and a clock set back holds nothing
+const away: BreakState = { skips: [] };
+onPrompt(away, at(0));
+onPrompt(away, at(2));
+assert.equal(onPrompt(away, at(17)), undefined, "away since minute 2");
+assert.equal(away.workStart, at(17));
+assert.equal(breakEnds({ skips: [], workStart: at(20), lastPrompt: at(40) }, at(39)), undefined);
+
+// break: a skip lifts the wait once, starts a new stretch and is counted per day
+const hurry: BreakState = { skips: [at(-24 * 60)] };
+onPrompt(hurry, at(0));
+onPrompt(hurry, at(14));
+assert.match(skip(hurry, at(10)), /nothing to skip/);
+assert.match(skip(hurry, at(16)), /skipped and logged: 1 today\. The next break is due at 09:31/);
+assert.equal(onPrompt(hurry, at(17)), undefined);
+assert.match(onPrompt(hurry, at(31.5)) ?? "", /On a break/);
+assert.ok(isSkip(" /Break  skip ") && isSkip("break skip") && !isSkip("break skip please"));
+
+// break: the hook holds a prompt with decision block, prints the line once, and takes the skip
+const breakFile = join(dir, ".local/state/agent1/break.json");
+const prompt = (text: string) => run(["break"], { hook_event_name: "UserPromptSubmit", prompt: text }, dir).stdout;
+assert.equal(prompt("hello"), "", "the first prompt goes through");
+const worked = (start: number, last: number) =>
+	writeFileSync(breakFile, JSON.stringify({ skips: [], workStart: Date.now() - start * MIN, lastPrompt: Date.now() - last * MIN }));
+worked(16, 1);
+assert.match(JSON.parse(run(["nudge"], { session_id: "b", hook_event_name: "PostToolUse", tool_name: "Read" }, dir).stdout).systemMessage, /Break time/);
+assert.equal(run(["break"], { hook_event_name: "Stop" }, dir).stdout, "", "the line was already printed");
+const heldPrompt = JSON.parse(prompt("carry on"));
+assert.equal(heldPrompt.decision, "block");
+assert.match(heldPrompt.reason, /in 14 min/);
+assert.match(run(["break", "status"], {}, dir).stdout, /on a break until/);
+assert.match(JSON.parse(prompt("break skip")).reason, /skipped and logged: 1 today/);
+assert.equal(prompt("carry on"), "", "the skip opened prompts");
+worked(16, 1);
+assert.match(JSON.parse(run(["break"], { hook_event_name: "Stop" }, dir).stdout).systemMessage, /Break time/);
+assert.match(run(["break", "skip"], {}, dir).stdout, /skipped and logged/);
+assert.equal(run(["break", "nap"], {}, dir).status, 1);
+
+// break: the pi side holds typed input only, and /break skip opens it
+const piHooks: Record<string, any> = {};
+let breakCommand: any;
+let piNow = at(0);
+const piFile = join(dir, "pi_break.json");
+breakReminder(
+	{ on: (name: string, handler: any) => (piHooks[name] = handler), registerCommand: (_name: string, command: any) => (breakCommand = command) } as never,
+	() => piNow,
+	piFile,
+);
+const notes: string[] = [];
+const desktop = { hasUI: true, ui: { notify: (text: string) => notes.push(text) } };
+const typed = { text: "go", source: "interactive" };
+assert.equal(piHooks.input(typed, desktop), undefined);
+piNow = at(14);
+assert.equal(piHooks.input(typed, desktop), undefined);
+piNow = at(16);
+piHooks.tool_result({}, desktop);
+assert.match(notes.at(-1) ?? "", /Break time[^]*\/break skip/);
+assert.deepEqual(piHooks.input(typed, desktop), { action: "handled" });
+assert.match(notes.at(-1) ?? "", /run \/break skip/);
+assert.equal(piHooks.input(typed, { hasUI: false }), undefined, "print mode has no one at the desk");
+assert.equal(piHooks.input({ ...typed, source: "extension" }, desktop), undefined);
+await breakCommand.handler("skip", desktop);
+assert.match(notes.at(-1) ?? "", /skipped and logged/);
+assert.equal(piHooks.input(typed, desktop), undefined);
+await breakCommand.handler("", desktop);
+assert.match(notes.at(-1) ?? "", /^break: working since/);
 
 // rules: the SessionStart context carries docs/rules/README.md
 const rules = JSON.parse(run(["rules"], {}).stdout);

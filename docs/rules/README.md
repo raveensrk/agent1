@@ -48,6 +48,8 @@ At session start, Read these files
 
 Read when the task touches it:
 
+- [break.md](break.md) - the 15 minute break clock: what holds a prompt, the
+  skip, and what an agent never does to get past it.
 - [external.md](external.md) - probing external systems, live accounts,
   credentials on disk.
 - [agent1.md](agent1.md), section CLI - help shape, bare calls, short flags, one help table.

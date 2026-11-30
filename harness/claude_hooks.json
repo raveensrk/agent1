@@ -1,5 +1,5 @@
 {
-  "description": "agent1 harness: the pi extensions' guards, lint, nudge and rules, through harness/hook.ts",
+  "description": "agent1 harness: the pi extensions' guards, lint, nudge, break clock and rules, through harness/hook.ts",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,17 @@
           {
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" rules",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" break",
             "timeout": 10
           }
         ]
@@ -57,6 +68,11 @@
           {
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" question",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" break",
             "timeout": 10
           }
         ]

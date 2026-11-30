@@ -24,29 +24,38 @@
  *                                 NUDGE_AT failures in a row; also settles
  *                                 shared_tree_guard after the call, and
  *                                 restarts the question gap at the answer
+ *   break      UserPromptSubmit, Stop  break_reminder: after WORK_MS of
+ *                                 work a prompt is held until BREAK_MS have
+ *                                 passed without one; the prompt "break
+ *                                 skip" lifts that once and is logged. Stop
+ *                                 and nudge print the reminder line
+ *   break      skip|status        the same skip, and the clock, from a shell
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
  * Per-session state (lint nudges, question blocks, last question, failure streak, trees seen) is in
- * ~/.local/state/agent1/sessions/<session_id>.json.
+ * ~/.local/state/agent1/sessions/<session_id>.json. The break clock is one
+ * file for every session, ~/.local/state/agent1/break.json.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
  * and harness/extensions/telegraph.md under ~/repos/agent1, and the switch in
  * ~/.local/state/agent1/telegraph.json; lint runs ~/repos/agent1/harness/lint.py.
- * Writes the session state above and, for telegraph on|off, the switch. HOME
+ * Writes the session state and the break clock above and, for telegraph on|off, the switch. HOME
  * locates every path; no other environment variable.
  *
  * Exit: 0 allow, with the hook's JSON on stdout when it has something to say;
  * 2 block (guard), stderr the reason; 1 usage error.
  *
  * Usage: node --experimental-strip-types harness/hook.ts <command> < event.json
+ *        harness/hook.ts break skip|status
  *        harness/hook.ts -h | --help | help
  * Example: node --experimental-strip-types harness/hook.ts telegraph status
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isSkip, onActivity, onPrompt, readState, skip, statusText, step } from "./extensions/break_reminder.ts";
 import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
@@ -68,6 +77,7 @@ type Event = {
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
 	last_assistant_message?: string;
+	prompt?: string;
 	agent_transcript_path?: string;
 	stop_hook_active?: boolean;
 };
@@ -261,8 +271,34 @@ function nudge(event: Event): number {
 	const answered = !failed && event.tool_name === QUESTION_TOOL && Boolean(event.session_id);
 	if (answered) state.asked = Date.now();
 	if (state.streak !== before || settled || answered) saveState(event, state);
-	if (failed && state.streak === NUDGE_AT) {
-		process.stdout.write(`${JSON.stringify({ systemMessage: nudgeText(event.tool_name ?? "a tool") })}\n`);
+	const lines = [
+		failed && state.streak === NUDGE_AT ? nudgeText(event.tool_name ?? "a tool") : undefined,
+		step((clock) => onActivity(clock, Date.now())),
+	].filter(Boolean);
+	if (lines.length > 0) process.stdout.write(`${JSON.stringify({ systemMessage: lines.join("\n") })}\n`);
+	return 0;
+}
+
+/** Hold a prompt sent during a break; print the reminder line at Stop. */
+function breakHook(event: Event): number {
+	const now = Date.now();
+	if (event.hook_event_name !== "UserPromptSubmit") {
+		const line = step((clock) => onActivity(clock, now));
+		if (line) process.stdout.write(`${JSON.stringify({ systemMessage: line })}\n`);
+		return 0;
+	}
+	// "break skip" is a command to the hook, never a prompt for the agent.
+	const reason = isSkip(event.prompt ?? "") ? step((clock) => skip(clock, now)) : step((clock) => onPrompt(clock, now));
+	if (reason) process.stdout.write(`${JSON.stringify({ decision: "block", reason })}\n`);
+	return 0;
+}
+
+function breakCommand(word: string): number {
+	if (word === "skip") process.stdout.write(`${step((clock) => skip(clock, Date.now()))}\n`);
+	else if (word === "status") process.stdout.write(`${statusText(readState(), Date.now())}\n`);
+	else {
+		process.stderr.write("usage: hook.ts break skip|status\n");
+		return 1;
 	}
 	return 0;
 }
@@ -293,7 +329,7 @@ function telegraph(word: string): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|question|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n       hook.ts -h|--help|help\n";
+	"usage: hook.ts guard|lint|question|nudge|break|rules < event.json\n       hook.ts telegraph on|off|status\n       hook.ts break skip|status\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -312,6 +348,7 @@ async function main(argv: string[]): Promise<number> {
 		return 0;
 	}
 	if (command === "telegraph") return telegraph(arg.trim().toLowerCase());
+	if (command === "break") return arg ? breakCommand(arg.trim().toLowerCase()) : breakHook(readStdin());
 	if (command === "rules") return rules();
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
