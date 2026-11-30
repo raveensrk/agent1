@@ -20,7 +20,6 @@ const BLOCKED = [
 	"wget https://example.com",
 	"timeout 30 curl https://example.com",
 	// an unbounded test run: 300s + 194s in one session
-	"emacs -Q --batch -l tests/todo_tests.el -f ert-run-tests-batch-and-exit",
 	"cd ~/repos/Main_Quest && swift test",
 	"python3 -m pytest tests/",
 	"cargo test",
@@ -79,7 +78,7 @@ const ALLOWED = [
 	"curl -m 20 https://example.com",
 	"wget --timeout=60 https://example.com",
 	// bounded test runs, and things that merely contain the word test
-	"timeout 180 emacs -Q --batch -l tests/todo_tests.el -f ert-run-tests-batch-and-exit",
+	"timeout 180 python3 -m pytest tests/",
 	"timeout 900 swift test",
 	"scripts/test",
 	"~/.agents/skills/todo/scripts/test",
@@ -160,7 +159,7 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 // each block cites its own evidence: a pytest block once cited the grep and curl numbers
 {
 	const pytest = commandBlock("python3 -m pytest tests/") ?? "";
-	assert.match(pytest, /ert test run/);
+	assert.match(pytest, /test run hung/);
 	assert.doesNotMatch(pytest, /grep|curl/);
 	const grep = commandBlock("grep -rn foo .") ?? "";
 	assert.match(grep, /111s/);

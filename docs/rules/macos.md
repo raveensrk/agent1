@@ -25,9 +25,8 @@ last_reviewed: 2026-11-02
   (for example `dockutil --remove Sync2`), not hand edits to
   `com.apple.dock.plist`. It is in `~/dot/packages/macos.sh`.
 
-- A hung process names its own wait: `sample <pid> 2` prints its stack. For an
-  Emacs daemon that is normally `select-safe-coding-system-interactively` ->
-  `completing-read`, a prompt nobody can answer, so bound the run instead.
+- A hung process names its own wait: `sample <pid> 2` prints its stack. When
+  that is a prompt nobody can answer, bound the run instead.
 
 ## Apps from `~/repos`
 

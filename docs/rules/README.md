@@ -42,7 +42,7 @@ At session start, Read these files
 - [Scripts](scripts.md) - executable, line-1 shebang, installed interpreter
 - [agent2 AGENTS.md](~/repos/agent2/AGENTS.md) - only if the file exists
 - [Working Style](working_style.md)
-- [Tools](tools.md) - repo layout, tool configs, the tool list, org-mode
+- [Tools](tools.md) - repo layout, tool configs, the tool list
 - [browser.md](browser.md) - maximize first, browser order, one-tab rule, window
   frames.
 

@@ -26,7 +26,7 @@ const FETCHERS = new Set(["curl", "wget"]);
 const TIMEOUT_FLAG = /(^|\s)--(max-time|connect-timeout|timeout)(=\S+)?(\s|$)|(^|\s)-m(\s|$|\d)/;
 
 // A test suite run with no shell bound. Measured 2026-10-03: one
-// `emacs -Q --batch ... ert-run-tests-batch-and-exit` hung on a daemon waiting
+// batch test run hung on a daemon waiting
 // for a keypress, burned the full 300s tool timeout, and cost another 194s when
 // it was aborted - the same suite finishes in 5s when it is healthy.
 const RUNNERS = [
@@ -36,7 +36,6 @@ const RUNNERS = [
 	/\bgo\s+test\b/,
 	/\bnpm\s+(run\s+)?test\b/,
 	/\byarn\s+test\b/,
-	/\bert-run-tests/,
 ];
 const SHELL_BOUND = /(^|\s)timeout\s+\d+/;
 
@@ -266,7 +265,7 @@ export function guardHit(command: string): Hit | null {
 		return {
 			name: `unbounded test run (${runner})`,
 			measured:
-				"Measured 2026-10-03: one unbounded ert test run hung for the full 300s tool timeout plus 194s to abort; healthy, it takes 5s.",
+				"Measured 2026-10-03: one unbounded test run hung for the full 300s tool timeout plus 194s to abort; healthy, it takes 5s.",
 			fix: [
 				"Bound it, and state the ETA before starting it (docs/rules/jobs.md):",
 				"  timeout 180 bun test",

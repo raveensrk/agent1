@@ -2,9 +2,6 @@ __pycache__/
 *.pyc
 .DS_Store
 /policies/ai_policy.html
-# Emacs auto-save and lock files
-\#*#
-.#*
 /dev_tools.txt
 /books/
 /dist
