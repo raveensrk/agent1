@@ -20,6 +20,8 @@ ______________________________________________________________________
 
 Grill me and ask clarifying questions until you understand the task before starting a task.
 
+A request that changes what a saved number or saved data means always gets a question first, however clear it sounds. Example: "let each id be unique" was built on a guess as letter ids (`r3`), when it meant one plain number for every record in the file.
+
 ______________________________________________________________________
 
 Ask one question at a time. When a decision is needed, ask it as an MCQ and mark the option you recommend with "(recommended)".
