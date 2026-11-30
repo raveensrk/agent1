@@ -262,14 +262,20 @@ export function guardHit(command: string): Hit | null {
 	}
 	const runner = unboundedRunner(command);
 	if (runner) {
+		// The fix shows the command that was typed, bounded: an example for
+		// another runner (bun, swift) sent a pytest caller the wrong way.
+		const typed = command.trim();
+		const own = typed.includes("\n") || typed.length > 200 ? [] : [`  timeout 180 ${typed}`];
 		return {
 			name: `unbounded test run (${runner})`,
 			measured:
 				"Measured 2026-10-03: one unbounded test run hung for the full 300s tool timeout plus 194s to abort; healthy, it takes 5s.",
 			fix: [
 				"Bound it, and state the ETA before starting it (docs/rules/jobs.md):",
+				...own,
 				"  timeout 180 bun test",
 				"  timeout 900 swift test",
+				"  timeout 60 python3 harness/tests/test_lint.py   # agent1 tests need no pytest",
 			].join("\n"),
 		};
 	}
