@@ -17,11 +17,32 @@
  *
  * pi without a UI (print and JSON mode) has no one to ask, so nothing is
  * enforced there and the rule's plain-text fallback applies.
+ *
+ * The same rule spaces questions out (docs/rules/working_style.md): one call
+ * to the question tool per QUESTION_GAP_MS, counted from the last question's
+ * answer. Claude Code refuses the call at PreToolUse, through harness/hook.ts;
+ * pi refuses it inside `ask_question`.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** Blocks in a row before the guard lets a reply through, so it cannot loop. */
 export const MAX_QUESTION_BLOCKS = 2;
+
+/** The least time between two calls to the question tool: 5 min. */
+export const QUESTION_GAP_MS = 300_000;
+
+/** Why a question asked at `now` is refused, `last` being the one before; undefined when it may be asked. */
+export function questionGapBlock(last: number | undefined, now: number): string | undefined {
+	const since = now - (last ?? Number.NEGATIVE_INFINITY);
+	// A clock set back must not lock the tool, so a `last` in the future does not count.
+	if (since < 0 || since >= QUESTION_GAP_MS) return undefined;
+	const left = Math.ceil((QUESTION_GAP_MS - since) / 1000);
+	return (
+		`Blocked: one question per ${QUESTION_GAP_MS / 60_000} min, and the last was ${Math.floor(since / 1000)} s ago.\n` +
+		`Take the recommended option, say that you assumed it, and go on with work that does not need the answer. ` +
+		`The question tool opens again in ${left} s.`
+	);
+}
 
 /** The self-improvement line may follow the reply proper; it is never the ending. */
 const TRAILER = /^Optimus Prime:/;
@@ -80,10 +101,11 @@ function lastAssistantText(messages: unknown[]): string {
 	return "";
 }
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI, now: () => number = Date.now) {
 	// pi-subagents marks a child session with this variable.
 	const child = Boolean(process.env.PI_SUBAGENT_CHILD);
 	let blocks = 0;
+	let asked: number | undefined;
 
 	pi.registerTool({
 		name: "ask_question",
@@ -121,11 +143,15 @@ export default function (pi: ExtensionAPI) {
 		async execute(_id: string, params: { question: string; options: Option[] }, _signal: unknown, _update: unknown, ctx: any) {
 			const say = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 			if (!ctx.hasUI) return say("No user to ask in this mode. State what you assumed and go on.");
+			const gap = questionGapBlock(asked, now());
+			if (gap) return say(gap);
 			const rows = (params.options ?? []).map(optionRow);
 			const pick = await ctx.ui.select(params.question, [...rows, OTHER]);
+			asked = now();
 			if (pick === undefined) return say("The user dismissed the question. Do not ask it again; stop and wait.");
 			if (pick !== OTHER) return say(`User picked: ${params.options[rows.indexOf(pick)].label}`);
 			const typed = await ctx.ui.input(params.question, "Your answer");
+			asked = now();
 			return say(typed?.trim() ? `User wrote: ${typed.trim()}` : "The user gave no answer. Do not ask it again; stop and wait.");
 		},
 	} as never);

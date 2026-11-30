@@ -7,7 +7,9 @@
  * functions - so a rule lives in one place and both harnesses enforce it.
  *
  *   guard      PreToolUse         command_guard on Bash, edit_guard on Edit,
- *                                 shared_tree_guard on Bash, Edit and Write;
+ *                                 shared_tree_guard on Bash, Edit and Write,
+ *                                 question_guard's gap on AskUserQuestion:
+ *                                 one question per QUESTION_GAP_MS;
  *                                 exit 2 blocks, stderr is the reason
  *   lint       Stop               harness lint over the files this session
  *                                 edited, read from the transcript; at most
@@ -20,12 +22,13 @@
  *                                 the open decision for its parent
  *   nudge      PostToolUse(Failure)  failure_nudge: a line to the user after
  *                                 NUDGE_AT failures in a row; also settles
- *                                 shared_tree_guard after the call
+ *                                 shared_tree_guard after the call, and
+ *                                 restarts the question gap at the answer
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
- * Per-session state (lint nudges, question blocks, failure streak, trees seen) is in
+ * Per-session state (lint nudges, question blocks, last question, failure streak, trees seen) is in
  * ~/.local/state/agent1/sessions/<session_id>.json.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
@@ -48,7 +51,7 @@ import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
-import { MAX_QUESTION_BLOCKS, questionBlock, STEER } from "./extensions/question_guard.ts";
+import { MAX_QUESTION_BLOCKS, questionBlock, questionGapBlock, STEER } from "./extensions/question_guard.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
@@ -69,8 +72,9 @@ type Event = {
 	stop_hook_active?: boolean;
 };
 
-type State = { reported: string[]; continuations: number; streak: number; trees: Trees; questions: number };
+type State = { reported: string[]; continuations: number; streak: number; trees: Trees; questions: number; asked?: number };
 const TREE_TOOLS = new Set(["Bash", "Edit", "Write"]);
+const QUESTION_TOOL = "AskUserQuestion";
 
 function readStdin(): Event {
 	try {
@@ -110,7 +114,20 @@ function sharedTree(event: Event): number {
 
 /** Refuse a Bash command or an Edit the same way pi does. */
 function guard(event: Event): number {
-	return guardCall(event) || sharedTree(event);
+	return guardCall(event) || sharedTree(event) || questionGap(event);
+}
+
+/** Refuse a question asked too soon after the last one. */
+function questionGap(event: Event): number {
+	if (event.tool_name !== QUESTION_TOOL || !event.session_id) return 0;
+	const state = loadState(event);
+	const reason = questionGapBlock(state.asked, Date.now());
+	if (!reason) {
+		saveState(event, { ...state, asked: Date.now() });
+		return 0;
+	}
+	process.stderr.write(`${reason}\n`);
+	return BLOCK;
 }
 
 function guardCall(event: Event): number {
@@ -240,7 +257,10 @@ function nudge(event: Event): number {
 	const settled =
 		TREE_TOOLS.has(event.tool_name ?? "") &&
 		sharedTreeSettle(state.trees, event.tool_name ?? "", event.tool_input ?? {}, event.cwd ?? process.cwd());
-	if (state.streak !== before || settled) saveState(event, state);
+	// The gap runs from the answer, so a slow answer does not use it up.
+	const answered = !failed && event.tool_name === QUESTION_TOOL && Boolean(event.session_id);
+	if (answered) state.asked = Date.now();
+	if (state.streak !== before || settled || answered) saveState(event, state);
 	if (failed && state.streak === NUDGE_AT) {
 		process.stdout.write(`${JSON.stringify({ systemMessage: nudgeText(event.tool_name ?? "a tool") })}\n`);
 	}

@@ -7,11 +7,11 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import questionGuard, { optionRow, questionBlock, STEER, trailingQuestion } from "../extensions/question_guard.ts";
+import questionGuard, { optionRow, questionBlock, questionGapBlock, QUESTION_GAP_MS, STEER, trailingQuestion } from "../extensions/question_guard.ts";
 import { editedFiles, lastReply } from "../hook.ts";
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hook.ts");
@@ -118,6 +118,25 @@ writeFileSync(parent, `${said("Done.")}\n`);
 const fromFile = { session_id: "q", hook_event_name: "SubagentStop", transcript_path: parent, agent_transcript_path: log };
 assert.equal(JSON.parse(run(["question"], fromFile, dir).stdout).decision, "block");
 
+// question gap: a second question inside QUESTION_GAP_MS is refused, and the gap restarts at the answer
+assert.equal(questionGapBlock(undefined, 0), undefined);
+assert.match(questionGapBlock(0, 60_000) ?? "", /one question per 5 min, and the last was 60 s ago[^]*again in 240 s/);
+assert.equal(questionGapBlock(0, QUESTION_GAP_MS), undefined);
+assert.equal(questionGapBlock(60_000, 0), undefined, "a clock set back must not lock the tool");
+const gapEvent = { session_id: "gap", tool_name: "AskUserQuestion", tool_input: {} };
+const gapState = join(dir, ".local/state/agent1/sessions/gap.json");
+const setAsked = (asked: number) => writeFileSync(gapState, JSON.stringify({ ...JSON.parse(readFileSync(gapState, "utf8")), asked }));
+assert.equal(run(["guard"], gapEvent, dir).status, 0, "the first question is asked");
+const early = run(["guard"], gapEvent, dir);
+assert.equal(early.status, 2);
+assert.match(early.stderr, /one question per 5 min/);
+setAsked(Date.now() - QUESTION_GAP_MS);
+assert.equal(run(["guard"], gapEvent, dir).status, 0, "the gap is over");
+setAsked(Date.now() - QUESTION_GAP_MS);
+run(["nudge"], { ...gapEvent, hook_event_name: "PostToolUse" }, dir);
+assert.equal(run(["guard"], gapEvent, dir).status, 2, "the answer restarts the gap");
+assert.equal(run(["guard"], { tool_name: "AskUserQuestion" }, dir).status, 0, "no session, no state to hold the gap");
+
 // question: pi is steered to its own tool, and a select row carries the description
 assert.match(questionBlock("Which one?", STEER.pi) ?? "", /ask_question\(/);
 assert.equal(optionRow({ label: "Yes", description: "push now" }), "Yes - push now");
@@ -126,12 +145,16 @@ assert.equal(optionRow({ label: "No" }), "No");
 // question: the pi side, driven through a stand-in for pi's extension API
 let askTool: any;
 let settle: any;
-questionGuard({ registerTool: (tool: any) => (askTool = tool), on: (_name: string, handler: any) => (settle = handler) } as never);
+let clock = 0;
+questionGuard({ registerTool: (tool: any) => (askTool = tool), on: (_name: string, handler: any) => (settle = handler) } as never, () => clock);
 const ui = (pick?: string, typed?: string) => ({ hasUI: true, ui: { select: async () => pick, input: async () => typed } });
 const answer = async (ctx: unknown) =>
 	(await askTool.execute("id", { question: "Push?", options: [{ label: "Yes", description: "now" }, { label: "No" }] }, null, null, ctx)).content[0].text;
 assert.equal(await answer(ui("Yes - now")), "User picked: Yes");
+assert.match(await answer(ui("Yes - now")), /one question per 5 min/, "pi holds the same gap");
+clock += QUESTION_GAP_MS;
 assert.equal(await answer(ui("Type something else", " later ")), "User wrote: later");
+clock += QUESTION_GAP_MS;
 assert.match(await answer(ui()), /dismissed/);
 assert.match(await answer({ hasUI: false }), /No user to ask/);
 const ended = (text: string, outcome = "completed") => ({
