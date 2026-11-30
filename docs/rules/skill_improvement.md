@@ -67,7 +67,30 @@ A skill that promises to change nothing promises it for the work it looks
 at: the code it scores, the session it reviews, the store page it reads.
 Editing its own `SKILL.md` after a yes is not part of that promise.
 
-## Changing this file
+## Improve this rule
 
-A suggestion may edit this file. It then changes every skill, so the diff in
-step 1 says so.
+This rule improves itself the same way a skill does.
+
+When: each time a suggestion made under this file gets its yes or no. Judge
+this file, not the skill. Signals, from that suggestion only. No signal: say
+nothing. One suggestion a session.
+
+1. The user said no because the suggestion was a one-off, vague or already
+   covered: the steps let a bad suggestion through.
+2. The user asked what the diff meant, or what would change: step 1 was not
+   clear enough.
+3. A skill spoke with no signal, or stayed silent on a clear one.
+4. A `Skill note:` line was lost, or reached the user in a shape that could
+   not be acted on.
+5. The user gave a rule for every skill's self-review that is not written
+   here.
+
+How: the steps above, with two additions.
+
+- The diff is shown in full, old lines and new lines, never a summary of it.
+- This file changes every skill, so the question says that in plain words,
+  and names how many skills it reaches.
+
+Where it goes: this file. A change to what the step must contain also goes in
+[skill_improve_step.py](../../harness/checks/skill_improve_step.py), with its
+test.
