@@ -8,3 +8,5 @@ An idea leaves this log when the user takes it up or turns it down.
 - 2026-11-30 Optimus Prime: an "unused apps" scan must check running processes and login items before listing an app as unused (Stats was listed as idle while running); add to docs/rules/removal.md.
 - 2026-11-30 Optimus Prime: GNU `stat` is first on PATH here, so BSD `stat -f %z` fails; add to docs/rules/macos.md: use `wc -c < file` or `/usr/bin/stat -f`.
 - 2026-11-30 Optimus Prime: `! <command>` has no TTY, so never suggest it for a `sudo` command; add to docs/rules/removal.md: hand sudo steps over as a command to run in a real terminal pane.
+- 2026-11-30 Optimus Prime: measure a cold Go build with a throwaway `GOCACHE` under `~/tmp`, never `go clean -cache`, which wipes the shared build cache; would change docs/rules/working_style.md.
+- 2026-11-30 Optimus Prime: a program that can hang writes its output to a file, not through `tail`, so a hang shows its output at once; added to docs/rules/jobs.md.
