@@ -13,7 +13,7 @@ by registering this repo with [install.py](../install.py).
 - [janitor-ant](janitor-ant/SKILL.md) - Cleans only the code a change added or touched, with no change in behaviour: by hand after a yes, or as Ishikari's janitor ant.
 - [judge-ant](judge-ant/SKILL.md) - Scores code 0-10 against a spec's behaviours and invariants, id by id, with gaps and bugs: by hand, or as Ishikari's judge and juror ants.
 - [maintain](maintain/SKILL.md) - Maintains a project: dead code, bloat, redundancy, large blocks and helper scripts, planned first, applied one verified step at a time.
-- [next](next/SKILL.md) - Asks "What next?" after a task, lists up to 5 next steps best first, and does the one the user picks.
+- [next](next/SKILL.md) - Asks "What next?" after a task, lists up to 5 next steps best first, does the one the user picks, then suggests an edit to itself on a clear miss.
 - [port-app](port-app/SKILL.md) - Plans a port of an app to a new language or toolkit by asking very simple questions, then writing the plan.
 - [redesign-ui](redesign-ui/SKILL.md) - Redesigns a GUI, TUI or CLI in four gated phases: brief, SVG mockups, contract, then build and verify. Improves itself from feedback.
 - [relayout](relayout/SKILL.md) - Checks a repo's layout and keeps a good
