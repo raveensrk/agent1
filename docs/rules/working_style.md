@@ -65,6 +65,8 @@ ______________________________________________________________________
 
 When a command fails because a dependency is missing, stop and ask: install it, or use an alternative. Never silently substitute a different tool or runner.
 
+An "Unknown skill" error is retried with the exact name from the skills list before falling back to the CLI. A skill carries rules its CLI help does not: task-router-2 was called as `agents:task-router-2`, then used from `--help` alone, and its data repo got a commit its skill forbids.
+
 ______________________________________________________________________
 
 Read the exact region before an edit when this session has not shown that text - one guessed `oldText` aborts the whole batch and costs a retry.
