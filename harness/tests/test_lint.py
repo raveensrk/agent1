@@ -1296,6 +1296,28 @@ def test_skill_improve_step_is_quiet_on_a_good_skill_and_on_other_repos():
     assert run_skill_improve_step("build-box", "## 1. Look first\n").strip() == ""
 
 
+def test_skill_improve_step_checks_only_new_skills_in_other_repos():
+    # In a repo outside agent1 and agent2, a skill made before the rule is left
+    # alone; one made after it, or not committed yet, is held to it.
+    check = os.path.join(CHECKS, "skill_improve_step.py")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "build-box")
+        old, new = (os.path.join(root, "skills", n, "SKILL.md") for n in ("old", "new"))
+        for path in (old, new):
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as fh:
+                fh.write("---\nname: x\ndescription: Use when testing.\n---\n\n# x\n")
+        env = dict(os.environ, GIT_AUTHOR_DATE="2026-11-01T12:00:00", GIT_COMMITTER_DATE="2026-11-01T12:00:00")
+        git = ["git", "-C", root, "-c", "user.name=demo", "-c", "user.email=demo@example.com", "-c", "core.hooksPath=/dev/null"]
+        subprocess.run(git[:3] + ["init", "-q"], check=True)
+        subprocess.run(git + ["add", old], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "old skill"], check=True, env=env)
+        proc = subprocess.run([sys.executable, check, old, new], capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
+        assert "new/SKILL.md:1: no 'Improve this skill' step" in proc.stdout, proc.stdout
+        assert "old/SKILL.md" not in proc.stdout, proc.stdout
+
+
 if __name__ == "__main__":
     failures = 0
     for name, func in sorted(globals().items()):

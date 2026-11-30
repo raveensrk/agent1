@@ -68,8 +68,9 @@ Read when the task touches it:
   and the walker. Loaded only when `~/repos` exists.
 - [removal.md](removal.md) - plan first, Trash by default, casks one at a time,
   TCC leftovers.
-- [skill_improvement.md](skill_improvement.md) - the steps a skill follows to
-  suggest and apply an edit to itself.
+- [skill_improvement.md](skill_improvement.md) - creating or editing a skill:
+  every new skill gets an `Improve this skill` step, and the steps a skill
+  follows to suggest and apply an edit to itself.
 
 
 ## CLI programs

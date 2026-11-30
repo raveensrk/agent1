@@ -10,9 +10,24 @@ what counts as a signal and where a change goes. This file says how every
 suggestion is handled.
 
 [skill_improve_step.py](../../harness/checks/skill_improve_step.py) decides
-which skills carry the step: each `SKILL.md` in agent1 and agent2, archived
-ones left out. It also keeps the step out of the description, which loads
-into every session.
+which skills carry the step: each `SKILL.md` in agent1 and agent2, and each
+new one in any repo. Archived ones are left out. It also keeps the step out
+of the description, which loads into every session.
+
+## A new skill
+
+Every skill created from 2026-12-01 on, in any repo and for any harness, is
+self-improving from its first commit:
+
+- Write its `Improve this skill` step with the skill, not later: When, 3 to 5
+  signals that fit this skill, the link to this file, and Where it goes.
+- A signal is something seen in one run that says the skill was wrong: a
+  correction, a rejected result, a step that failed. Never "anything to
+  improve".
+- Outside agent1, link this file as
+  `~/repos/agent1/docs/rules/skill_improvement.md`.
+- A skill made before that date in another repo gets the step when it is next
+  edited, after a yes.
 
 ## When a skill speaks
 
