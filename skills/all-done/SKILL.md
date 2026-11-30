@@ -66,8 +66,9 @@ rest are picked by number through "Other".
 ## 5. Keep the rest
 
 Loose ends still open: ask once whether to save them as tasks. On a yes, add
-one task each with the task-router-2 skill, with enough detail to act on
-without this chat. On a no, they stay listed as `left open`.
+one task each with the task-router-2 skill, loaded first and followed, with
+enough detail to act on without this chat. Its data repo is left uncommitted:
+that is its rule, not a loose end. On a no, they stay listed as `left open`.
 
 ## 6. Verdict
 
