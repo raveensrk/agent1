@@ -24,7 +24,7 @@ ______________________________________________________________________
 
 Ask one question at a time. When a decision is needed, ask it as an MCQ and mark the option you recommend with "(recommended)".
 
-A hook allows one AskUserQuestion per 60 s. After a question, do work that does not need the answer before asking the next; a call inside the gap is refused.
+A hook allows one AskUserQuestion per 5 min. After a question, do work that does not need the answer before asking the next; a call inside the gap is refused.
 
 ______________________________________________________________________
 
