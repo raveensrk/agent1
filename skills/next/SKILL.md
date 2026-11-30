@@ -66,14 +66,9 @@ Signals, from this run only. No signal: say nothing. One suggestion a run.
 4. The size label was off by a full step, e.g. `small` that ran `large`.
 5. The user corrected an item, or closed the dialog with no pick.
 
-Every suggestion takes these steps:
-
-1. Show what went wrong, the evidence from this run, and the exact edit as a
-   diff: which file, what changes.
-2. Ask with the question tool. Change nothing without a yes.
-3. On a yes, make the edit and commit it in this skill's repo. No push.
-4. Change or replace a line before adding one. Never record a one-off
-   preference as a rule.
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
 
 Where it goes: this file, kept within 80 lines. Any line may change this
 way, this step included. A session-wide improvement note still runs beside it.

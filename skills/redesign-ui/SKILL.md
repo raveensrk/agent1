@@ -213,14 +213,9 @@ Signals: feedback that is a rule for every redesign of its kind. Feedback
 about this app only is no signal; it goes in that app's
 `docs/design-brief.md`. One suggestion per rule.
 
-Every suggestion takes these steps:
-
-1. Show what went wrong, the evidence from this run, and the exact edit as a
-   diff: which file, what changes.
-2. Ask with the question tool. Change nothing without a yes.
-3. On a yes, make the edit and commit it in this skill's repo. No push.
-4. Change or replace a line before adding one. Never record a one-off
-   preference as a rule.
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
 
 Where it goes: the file for the rule's kind. Only a rule true for GUI, TUI
 and CLI goes in the shared file or here.
