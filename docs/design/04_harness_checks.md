@@ -115,6 +115,16 @@ One hard tool error is noise; two in a row is a pattern. When the streak reaches
 two, the user gets one line offering to learn from the failure. It stays quiet
 until a success resets the streak, and it runs only in interactive sessions.
 
+## The break clock
+
+The harness also holds the user to a rhythm: 15 minutes of work, then prompts
+wait until 15 minutes have passed without one. A hook has no timer, so the
+clock is worked out from the times of the prompts, in one state file shared by
+every session and both harnesses. The reminder is one line at the first hook
+event after the time is up; a running agent is never stopped; `break skip`
+lifts the wait once and is logged. The rule is in
+[break.md](../rules/break.md).
+
 ## Scores (pi only)
 
 Two pi-only signals score the agent's own output with Jev, a TypeSafe

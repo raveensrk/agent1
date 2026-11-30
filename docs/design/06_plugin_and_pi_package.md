@@ -47,9 +47,10 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 | `PreToolUse` on Bash and Edit       | `guard`             | command guard, edit guard        |
 | `PostToolUse`, `PostToolUseFailure` | `nudge`             | failure nudge                    |
 | `Stop`                              | `lint`              | harness lint                     |
+| `UserPromptSubmit`, `Stop`          | `break`             | break reminder                   |
 
-A fifth command, `telegraph on|off|status`, flips the shared voice switch from a
-shell. The rule lives in the extension; the entry point only translates the
+A further command, `telegraph on|off|status`, flips the shared voice switch from
+a shell, and `break skip|status` does the same for the break clock. The rule lives in the extension; the entry point only translates the
 event, so changing a rule changes it in both harnesses.
 
 The entry point's contract: exit 0 allows, with the hook's JSON on stdout when

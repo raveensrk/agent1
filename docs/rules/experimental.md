@@ -68,7 +68,7 @@ I go on?".
 - A reply never ends with a question, and holds none in its body. State what
   was done and what was assumed; if an answer is needed, ask it with the tool.
 - The limits in [working_style.md](working_style.md) still hold: one question
-  per call, as an MCQ with the recommended option marked, one call per 60 s.
+  per call, as an MCQ with the recommended option marked, one call per 5 min.
 - [question_guard.ts](../../harness/extensions/question_guard.ts) decides the
   ending: a reply whose last line ends with "?" is handed back, in Claude
   Code and in pi. A question further up is yours to catch.

@@ -28,6 +28,7 @@ In pi:
 | Command                           | What it does                                                     |
 | --------------------------------- | ---------------------------------------------------------------- |
 | `/telegraph on`, `off`            | Turn the short telegraph voice on or off                         |
+| `/break`, `/break skip`           | Show the break clock, or skip the break that is owed (logged)    |
 | `/voice-score`, `/voice-score -0` | Score the last run's (or every run's) voice and tokens           |
 | `/voice-score on`, `off`          | Score every run automatically                                    |
 | `/call-score`, `on`, `off`        | Score the last run's tool calls, or every run's                  |
@@ -38,6 +39,11 @@ In Claude Code the telegraph switch is a shell command, shared with pi:
 ```bash
 node --experimental-strip-types ~/repos/agent1/harness/hook.ts telegraph on
 ```
+
+The break clock is the same: `hook.ts break status` shows it and
+`hook.ts break skip` skips the break that is owed. During a break, a prompt of
+exactly `break skip` does it without leaving Claude Code. See
+[the break rule](../rules/break.md).
 
 ## Skills
 
