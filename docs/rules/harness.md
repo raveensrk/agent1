@@ -13,11 +13,10 @@ The grid, the commands and the check contract live in
   [harness/checks](../../harness/checks), run by [lint.py](../../harness/lint.py), and
   keep the prose rule only if it says something the check cannot.
 - Deterministic first, and pick the shape the rule needs: decidable after the
-  work, a check; a falsifier pinned to a tool, like `mdformat --check` (the
-  pinned pair lives in
-  [mdformat_check.py](../../harness/checks/mdformat_check.py)); judgement stays
-  prose, never faked with a regex, and Jev only when the answer is a label or a
-  score with a threshold. Convert with the
+  work, a check, like
+  [markdown_list_indent.py](../../harness/checks/markdown_list_indent.py);
+  judgement stays prose, never faked with a regex, and Jev only when the answer
+  is a label or a score with a threshold. Convert with the
   [determinize](../../skills/determinize/SKILL.md) skill.
 - A skill is discovered by its frontmatter, so a sweep that eats it is silent:
   [skill_frontmatter.py](../../harness/checks/skill_frontmatter.py) wants `name`

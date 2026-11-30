@@ -53,11 +53,11 @@ don't name one.
 **Verify:**
 
 - In a scratch clone of the target repo, with `MY_APPS_DIR` set to a temp folder, test:
-  - fast-forward, merge, pull-rebase and manual rebase
-  - already up to date, a non-default branch, and an amend
-  - a commit that doesn't touch the app
-  - an install while the app is running: it stays open, and the new build lands after you quit it
-  - a helper restart, if the repo has a helper
+    - fast-forward, merge, pull-rebase and manual rebase
+    - already up to date, a non-default branch, and an amend
+    - a commit that doesn't touch the app
+    - an install while the app is running: it stays open, and the new build lands after you quit it
+    - a helper restart, if the repo has a helper
 - Confirm `codesign --verify` passes on the installed bundle.
 - Confirm other repos' hook setup is unchanged.
 - After migration, confirm no copy of the target's apps remains outside `My_Apps`, apart from ones left for the waiter or skipped as uncertain.

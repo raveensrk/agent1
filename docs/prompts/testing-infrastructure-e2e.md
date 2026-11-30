@@ -45,20 +45,20 @@ Don't start Phase 2 until I approve.
 - **One command per platform.** One entry point (for example `./test` or
   `make test`) covers every app on that platform. Exit code is non-zero on
   any failure.
-  - Bare, it runs the fast layers (unit, integration, CLI e2e).
-  - A flag runs the full suite, slow layers (TUI, GUI) included. CI runs that.
-  - Flags select a layer, an app, a single test, or only the tests related to
-    the files changed.
+    - Bare, it runs the fast layers (unit, integration, CLI e2e).
+    - A flag runs the full suite, slow layers (TUI, GUI) included. CI runs that.
+    - Flags select a layer, an app, a single test, or only the tests related to
+      the files changed.
 - **Development speed first.** Tests must not get in the way of day-to-day
   work.
-  - Unit tests finish in seconds. The default command and the full suite stay
-    within their approved budgets; flag anything that pushes one over.
-  - No slow test runs in a git hook or blocks a commit unless I ask for it.
-  - Every run prints its slowest tests with their times.
-  - Low upkeep: tests assert behavior, not implementation details, so a
-    refactor doesn't break them. Use snapshots and goldens sparingly, and keep
-    them one command to update. A new feature adds tests; it doesn't force
-    rewrites of old ones.
+    - Unit tests finish in seconds. The default command and the full suite stay
+      within their approved budgets; flag anything that pushes one over.
+    - No slow test runs in a git hook or blocks a commit unless I ask for it.
+    - Every run prints its slowest tests with their times.
+    - Low upkeep: tests assert behavior, not implementation details, so a
+      refactor doesn't break them. Use snapshots and goldens sparingly, and keep
+      them one command to update. A new feature adds tests; it doesn't force
+      rewrites of old ones.
 - **Isolation.** Every test runs in a fresh temp directory with its own `HOME`,
   `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and app config. No test
   reads or writes my real data, config, keychain or git repos. Before and

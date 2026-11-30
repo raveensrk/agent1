@@ -70,11 +70,11 @@ Interview before designing anything.
 1. Read the codebase: what the app does, its current UI, its stack, what the
    backend can do.
 2. Ask a few questions at a time (Claude Code: `AskUserQuestion`), about:
-   1. Who uses it.
-   2. The main tasks and workflows.
-   3. Pain points with the current UI.
-   4. How people would use multiple windows and tabs.
-   5. Designs they like or dislike, and apps they find modern.
+    1. Who uses it.
+    2. The main tasks and workflows.
+    3. Pain points with the current UI.
+    4. How people would use multiple windows and tabs.
+    5. Designs they like or dislike, and apps they find modern.
 3. Challenge assumptions. Point out contradictions.
 4. Write a short brief to `docs/design-brief.md`: goals, users, key screens,
    window and tab model, constraints, stack decisions, guiding Laws of UX.
@@ -91,24 +91,24 @@ Interview before designing anything.
    approval.
 4. Draw on the same layout grid and spacing scale as the final app.
 5. The mockups also show:
-   1. The visible keyboard focus state.
-   2. The in-app help screen.
-   3. A window with several tabs open.
-   4. Two windows side by side.
-   5. One screen on macOS and on Linux, so window controls, menu bar and
-      shortcut labels differ visibly.
+    1. The visible keyboard focus state.
+    2. The in-app help screen.
+    3. A window with several tabs open.
+    4. Two windows side by side.
+    5. One screen on macOS and on Linux, so window controls, menu bar and
+       shortcut labels differ visibly.
 6. Write `docs/keyboard-map.md`: per screen, the tab order, focus groups and
    shortcuts, in macOS and Linux versions.
 7. Write `docs/motion-spec.md`: every animation, with what moves, trigger,
    duration and easing. Key animations also get a before/after frame
    sequence in the mockups.
 8. Each round:
-   1. Show the mockups.
-   2. Say what changed and why, with the Laws of UX behind it.
-   3. Check alignment and component use across every screen. Name each
-      intentional exception.
-   4. Ask for specific feedback: layout, hierarchy, comfort, modern look,
-      color, typography, animation, keyboard flow.
+    1. Show the mockups.
+    2. Say what changed and why, with the Laws of UX behind it.
+    3. Check alignment and component use across every screen. Name each
+       intentional exception.
+    4. Ask for specific feedback: layout, hierarchy, comfort, modern look,
+       color, typography, animation, keyboard flow.
 9. Iterate until the user says they are satisfied. Gate 2. Commit.
 
 ## Phase 3: Implementation

@@ -31,7 +31,7 @@ The metro map (design/metro.clj, which writes design/ishikari-metro.svg) shows t
 Evidence: logging pattern at skills/ishikari/scripts/ishikari-finish.js:77-113 and ishikari-build.js:160-180; plan agent labels at ishikari-plan.js:155,191,227,262; the test stand-in already swallows 'logbook-clerk:now' (tests/test_workflows.mjs:19); metro.py is a 140-line stdlib Python script writing plain \<text class="h" x y font-size> elements that xml.etree can parse; ishikari.py log append accepts run, who, event, task, detail, score (design/index.md Rules); investigation report ~/.ishikari/agent1-997906a8/plans/20261118-225807-5c22/investigation_report.md (D1-D4, F1-F10).
 
 - Proof: The metro map matches the scripts, and every plan-stage ant writes the logbook
-  - Tests: "tests/test_ishikari.py test_metro_map" "tests/test_workflows.mjs plan: the investigator gets its one logbook entry, the escalation is logged, and a recheck logs neither twice"
+    - Tests: "tests/test_ishikari.py test_metro_map" "tests/test_workflows.mjs plan: the investigator gets its one logbook entry, the escalation is logged, and a recheck logs neither twice"
 
 ## A trivial task takes a fast path with no planning or build ants
 
@@ -47,7 +47,7 @@ The investigator judges each task once its report is written, and a trivial task
 Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishikari-plan.js and assets/prompts/investigator.md; the logbook accepts any who and event (ishikari.py log append); the user chose the design on 2026-11-19 (trivial rule, investigator decides, user confirms, main session does the work, escalation carries the investigator's notes and why).
 
 - Proof: A trivial task takes a fast path with no planning or build ants
-  - Tests: "tests/test_workflows.mjs plan: the investigator gets its one logbook entry, the escalation is logged, and a recheck logs neither twice" "tests/test_ishikari.py test_metro_map"
+    - Tests: "tests/test_workflows.mjs plan: the investigator gets its one logbook entry, the escalation is logged, and a recheck logs neither twice" "tests/test_ishikari.py test_metro_map"
 
 ## A read-only retrospective ant reviews each full run and reports ranked improvements to the flow
 
@@ -56,7 +56,7 @@ Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishik
 - Read only: its one write is \<state>/plans/\<run>/retrospective.md. Findings are ranked costliest first, each with category (bug, error, inefficiency, gap, missing, improvement), evidence, impact, change and where.
 - The main session saves every workflow result to the plans folder, and the final report shows the summary and top 3 findings.
 - Proof: A read-only retrospective ant reviews each full run and reports ranked improvements to the flow
-  - Tests: "tests/test_workflows.mjs retro: one read-only ant writes only retrospective.md and returns ranked findings" "tests/test_workflows.mjs retro: a dead or shapeless retrospective ant is an error, never a silent pass" "tests/test_ishikari.py test_metro_map"
+    - Tests: "tests/test_workflows.mjs retro: one read-only ant writes only retrospective.md and returns ranked findings" "tests/test_workflows.mjs retro: a dead or shapeless retrospective ant is an error, never a silent pass" "tests/test_ishikari.py test_metro_map"
 
 ## Nothing unchecked reaches main, no ant reply is trusted blindly, and no failure is silent
 
@@ -68,7 +68,7 @@ Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishik
 - Tool and scripts: unsafe paths, branch names and commands are refused; stage results are saved with ishikari.py save; each run has its own copy of the scripts; a dead logbook clerk is retried and what it lost comes back as logLost.
 - The retrospective's read-only promise is checked with a before and after digest of the repo's refs, worktrees and status.
 - Proof: Nothing unchecked reaches main, no ant reply is trusted blindly, and no failure is silent
-  - Tests: "tests/test_workflows.mjs finish: main moves to the checked commit, never to a branch name, and a retry sees it already moved" "tests/test_workflows.mjs finish: a docs update that is not accepted is put back, its branch kept, and main moves without it" "tests/test_workflows.mjs finish: a later round uses its own upkeep branches and counts earlier landed tasks as in main" "tests/test_workflows.mjs build: an ant call that throws is a dead ant, never a lost stage" "tests/test_workflows.mjs build: clash fixes run one at a time, and tasks built on a fixed task take it in and are checked again" "tests/test_workflows.mjs every script refuses paths, branches and commands the ants' shell cannot carry" "tests/test_ishikari.py test_hardening"
+    - Tests: "tests/test_workflows.mjs finish: main moves to the checked commit, never to a branch name, and a retry sees it already moved" "tests/test_workflows.mjs finish: a docs update that is not accepted is put back, its branch kept, and main moves without it" "tests/test_workflows.mjs finish: a later round uses its own upkeep branches and counts earlier landed tasks as in main" "tests/test_workflows.mjs build: an ant call that throws is a dead ant, never a lost stage" "tests/test_workflows.mjs build: clash fixes run one at a time, and tasks built on a fixed task take it in and are checked again" "tests/test_workflows.mjs every script refuses paths, branches and commands the ants' shell cannot carry" "tests/test_ishikari.py test_hardening"
 
 ## The metro map is one open ring, read clockwise
 
@@ -76,7 +76,7 @@ Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishik
 - Loops and spurs bend inside the ring; the fast path is a chord straight across to MAIN. Station names sit outside the ring; the title and the key sit in the middle; the three parts are named in the corners.
 - A station's position code is its place in the list (s6), shown beside its name; spurs name their target by it.
 - Proof: The metro map is one open ring, read clockwise
-  - Tests: "tests/test_ishikari.py test_metro_map"
+    - Tests: "tests/test_ishikari.py test_metro_map"
 
 ## The investigator does all the planning; the plan stage only checks
 
@@ -88,7 +88,7 @@ Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishik
 - The no-Agent-tool fallback is removed: without the Agent tool Ishikari stops at the start.
 - The map shows the two specs and the worker plans as one file station, Specs + worker plans: everything the investigator writes.
 - Proof: The investigator does all the planning; the plan stage only checks
-  - Tests: "tests/test_workflows.mjs plan: a good plan list passes, with each plan file and the commands" "tests/test_workflows.mjs plan: plans that would clash or leave the repo come back as problems, never as an error or a pass" "tests/test_workflows.mjs plan: bad arguments are an error" "tests/test_ishikari.py test_metro_map"
+    - Tests: "tests/test_workflows.mjs plan: a good plan list passes, with each plan file and the commands" "tests/test_workflows.mjs plan: plans that would clash or leave the repo come back as problems, never as an error or a pass" "tests/test_workflows.mjs plan: bad arguments are an error" "tests/test_ishikari.py test_metro_map"
 
 ## The investigator writes a product spec and a tech spec; every spec id has a worker
 
@@ -100,7 +100,7 @@ Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishik
 - The trivial verdict comes after the product spec; a trivial task is built from it alone.
 - Detectives check a task against its plan and the tech spec. The judge and jurors score the merged code against the product spec, id by id.
 - Proof: The investigator writes a product spec and a tech spec; every spec id has a worker
-  - Tests: "tests/test_workflows.mjs plan: every behaviour and invariant needs a worker, and no plan may claim an unknown one" "tests/test_workflows.mjs build: workers and detectives get the tech spec, and workers the product spec for their ids" "tests/test_workflows.mjs finish: the judge and jurors score against the product spec, id by id" "tests/test_ishikari.py test_metro_map"
+    - Tests: "tests/test_workflows.mjs plan: every behaviour and invariant needs a worker, and no plan may claim an unknown one" "tests/test_workflows.mjs build: workers and detectives get the tech spec, and workers the product spec for their ids" "tests/test_workflows.mjs finish: the judge and jurors score against the product spec, id by id" "tests/test_ishikari.py test_metro_map"
 
 ## Plans are thin slices of the specs; a one-worker run has no plan file
 
@@ -108,7 +108,7 @@ Evidence: plan Review and the live investigator at skills/ishikari/scripts/ishik
 - A run with one worker has no plan file: the plan check returns its plan with file null, and the worker and detective are told the task is the whole of the two specs.
 - The specs stay the shared source: one place for the interfaces between parallel workers and the full list of behaviours and invariants.
 - Proof: Plans are thin slices of the specs; a one-worker run has no plan file
-  - Tests: "tests/test_workflows.mjs plan: a good plan list passes, with each plan file and the commands" "tests/test_workflows.mjs build: workers and detectives get the tech spec, and workers the product spec for their ids"
+    - Tests: "tests/test_workflows.mjs plan: a good plan list passes, with each plan file and the commands" "tests/test_workflows.mjs build: workers and detectives get the tech spec, and workers the product spec for their ids"
 
 ## Ant Eater shows what each ant, station, stage and task of a run cost, with no AI
 
@@ -132,7 +132,7 @@ Ant Eater (scripts/anteater.py) is a local web page, on 127.0.0.1, that shows li
 Evidence: usage per message at ~/.claude/projects/\<p>/\<session>/subagents/workflows/\<wf>/agent-*.jsonl and label and phase in agent-*.meta.json (read 2026-11-20); workflow records carry workflowName and args.env.run (wf_a1f92fc9-0f4.json); researchers carry parentAgentId and spawnDepth 2; one message id appears twice with the same usage (msg_011ChCVnW8L3wgeorcjUJdsV); Claude Code 2.1.329 builds rate_limits.five_hour {used_percentage, resets_at} into the status line JSON (strings of the binary); the shell has CLAUDE_CODE_SESSION_ID; the user chose every rule above on 2026-11-20.
 
 - Proof: Ant Eater shows what each ant, station, stage and task of a run cost, with no AI
-  - Tests: "tests/test_anteater.py test_counts" "tests/test_anteater.py test_label_guard" "tests/test_anteater.py test_ishikari_hooks" "tests/test_anteater.py test_limit" "tests/test_anteater.py test_server_and_help"
+    - Tests: "tests/test_anteater.py test_counts" "tests/test_anteater.py test_label_guard" "tests/test_anteater.py test_ishikari_hooks" "tests/test_anteater.py test_limit" "tests/test_anteater.py test_server_and_help"
 
 ## The investigator is a skill: it plans for Ishikari, or answers in the session on its own
 
@@ -147,7 +147,7 @@ The investigator's instructions move from assets/prompts/investigator.md into a 
 Evidence: the docs ant already loads a skill from inside an ant (skills/ishikari/SKILL.md, step "docs ant runs /docs"); the investigator prompt is one file, skills/ishikari/assets/prompts/investigator.md (130 lines).
 
 - Proof: The investigator is a skill: it plans for Ishikari, or answers in the session on its own
-  - Tests: "tests/test_ishikari.py test_investigator_skill" "tests/test_workflows.mjs plan: a good plan list passes, with each plan file and the commands"
+    - Tests: "tests/test_ishikari.py test_investigator_skill" "tests/test_workflows.mjs plan: a good plan list passes, with each plan file and the commands"
 
 ## The janitor is a skill: it cleans a change's lines by hand or as Ishikari's ant
 
@@ -161,7 +161,7 @@ What to clean moves from the janitor ant's prompt in scripts/ishikari-finish.js 
 Evidence: the docs ant already loads /docs from inside an ant (scripts/ishikari-finish.js docsChain); the investigator skill did the same.
 
 - Proof: The janitor is a skill: it cleans a change's lines by hand or as Ishikari's ant
-  - Tests: "tests/test_workflows.mjs finish: the janitor cleans, tests, commits and lands its cleanup alone, judge after it"
+    - Tests: "tests/test_workflows.mjs finish: the janitor cleans, tests, commits and lands its cleanup alone, judge after it"
 
 ## The judge is a skill: it scores code against a spec by hand, or as Ishikari's judge and juror ants
 
@@ -176,7 +176,7 @@ The scoring rules move from the judge and juror prompts in scripts/ishikari-fini
 Evidence: the investigator and janitor skills load skills the same way from inside ants.
 
 - Proof: The judge is a skill: it scores code against a spec by hand, or as Ishikari's judge and juror ants
-  - Tests: "tests/test_workflows.mjs finish: many tasks, one juror per task, at most parallel at once, judge sees their reports"
+    - Tests: "tests/test_workflows.mjs finish: many tasks, one juror per task, at most parallel at once, judge sees their reports"
 
 ## The detective is a skill: it checks a change against its ask, by hand or as Ishikari's detective ants
 
@@ -190,7 +190,7 @@ The detective's checking rules go into a skill, skills/detective-ant/SKILL.md, l
 Evidence: the investigator, janitor and judge skills load skills the same way from inside ants.
 
 - Proof: The detective is a skill: it checks a change against its ask, by hand or as Ishikari's detective ants
-  - Tests: "tests/test_workflows.mjs finish: a low judge score gets one fix round, then a second score"
+    - Tests: "tests/test_workflows.mjs finish: a low judge score gets one fix round, then a second score"
 
 ## The retrospective is a skill: it reviews this session by hand, or an Ishikari run as its ant
 
@@ -204,7 +204,7 @@ What to look for and how to rank it go into a skill, skills/retrospective-ant/SK
 Evidence: the investigator, janitor, judge and detective skills load skills the same way from inside ants.
 
 - Proof: The retrospective is a skill: it reviews this session by hand, or an Ishikari run as its ant
-  - Tests: "tests/test_workflows.mjs retro: one read-only ant writes only retrospective.md and returns ranked findings"
+    - Tests: "tests/test_workflows.mjs retro: one read-only ant writes only retrospective.md and returns ranked findings"
 
 ## The ant skills' fixed steps run as code, not by an agent
 
@@ -217,4 +217,4 @@ scripts/ant.py does the ant skills' fixed steps in normal mode, with no model, p
 - janitor-ant, judge-ant, detective-ant and retrospective-ant call it; detective-ant fails exactly when bugs is not empty.
 - The Which mode section is the same in all five ant skills; a test fails when one drifts.
 - Proof: The ant skills' fixed steps run as code, not by an agent
-  - Tests: "tests/test_ant.py test_tests_verdicts" "tests/test_ant.py test_scope" "tests/test_ant.py test_session" "tests/test_ant.py test_skills_share_mode_rules_and_point_to_ant"
+    - Tests: "tests/test_ant.py test_tests_verdicts" "tests/test_ant.py test_scope" "tests/test_ant.py test_session" "tests/test_ant.py test_skills_share_mode_rules_and_point_to_ant"

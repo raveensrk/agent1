@@ -1203,90 +1203,20 @@ def test_skill_frontmatter_is_quiet_on_a_good_skill():
         assert proc.stdout.strip() == "", proc.stdout
 
 
-def mdformat_bin():
-    """The pinned mdformat, or None when this machine has no pipx install."""
-    override = os.environ.get("MDFORMAT_BIN")
-    if override:
-        return override if os.path.exists(override) else None
-    pinned = os.path.expanduser("~/.local/bin/mdformat")
-    if os.path.exists(pinned):
-        return pinned
-    return None
-
-
-def test_mdformat_check_flags_an_unformatted_file_and_steers():
-    # The motivating case: a blank-line mess in a repo that pinned the tool. The
-    # message must carry the command that fixes it, or the next attempt
-    # reformats nothing.
-    bin_path = mdformat_bin()
-    if not bin_path:
-        return  # no pinned mdformat on this machine
-    check = os.path.join(CHECKS, "mdformat_check.py")
+def test_markdown_list_indent_wants_steps_of_four_and_one_space():
+    check = os.path.join(CHECKS, "markdown_list_indent.py")
     with tempfile.TemporaryDirectory() as tmp:
-        open(os.path.join(tmp, ".mdformat.toml"), "w").write("number = true\n")
-        doc = os.path.join(tmp, "prose.md")
+        doc = os.path.join(tmp, "list.md")
         with open(doc, "w") as fh:
-            fh.write("# Title\n\nProse.\n\n\n\nMore prose.\n")
-        env = dict(os.environ, MDFORMAT_BIN=bin_path)
-        proc = subprocess.run([sys.executable, check, doc], capture_output=True, text=True, env=env)
+            fh.write("---\nx:\n  - y\n---\n")             # 1-4 frontmatter
+            fh.write("- a\n    - b\n        1. c\n")       # 5-7 good
+            fh.write("  - two\n-   wide\n1.  num\n")       # 8-10 bad
+            fh.write("```\n  - code\n```\n---\n* * *\n")  # 11-15 skipped
+        proc = subprocess.run([sys.executable, check, doc], capture_output=True, text=True)
         assert proc.returncode == 0, proc.stderr
-        assert doc in proc.stdout, proc.stdout
-        assert "fix: " in proc.stdout, proc.stdout
-
-
-def test_mdformat_check_skips_a_repo_that_did_not_pin_the_tool():
-    # mdformat's output is config-dependent, so without .mdformat.toml there is
-    # no pinned invocation and nothing to enforce. The file is left alone.
-    bin_path = mdformat_bin()
-    if not bin_path:
-        return
-    check = os.path.join(CHECKS, "mdformat_check.py")
-    with tempfile.TemporaryDirectory() as tmp:
-        doc = os.path.join(tmp, "prose.md")
-        with open(doc, "w") as fh:
-            fh.write("# Title\n\nProse.\n\n\n\nMore prose.\n")
-        env = dict(os.environ, MDFORMAT_BIN=bin_path)
-        proc = subprocess.run([sys.executable, check, doc], capture_output=True, text=True, env=env)
-        assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "", proc.stdout
-
-
-def test_mdformat_check_is_quiet_on_a_clean_file():
-    bin_path = mdformat_bin()
-    if not bin_path:
-        return
-    check = os.path.join(CHECKS, "mdformat_check.py")
-    with tempfile.TemporaryDirectory() as tmp:
-        open(os.path.join(tmp, ".mdformat.toml"), "w").write("number = true\n")
-        doc = os.path.join(tmp, "prose.md")
-        with open(doc, "w") as fh:
-            fh.write("# Title\n\nProse.\n\nMore prose.\n")
-        subprocess.run([bin_path, doc], check=True, capture_output=True)
-        env = dict(os.environ, MDFORMAT_BIN=bin_path)
-        proc = subprocess.run([sys.executable, check, doc], capture_output=True, text=True, env=env)
-        assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "", proc.stdout
-
-
-def test_mdformat_check_refuses_a_binary_without_the_plugin():
-    # Without mdformat-frontmatter, mdformat rewrites SKILL.md frontmatter into
-    # a setext heading. That is a broken tool, not a finding, so: exit 2 and a
-    # steering message, never a finding on stdout.
-    check = os.path.join(CHECKS, "mdformat_check.py")
-    with tempfile.TemporaryDirectory() as tmp:
-        open(os.path.join(tmp, ".mdformat.toml"), "w").write("number = true\n")
-        fake = os.path.join(tmp, "mdformat")
-        with open(fake, "w") as fh:
-            fh.write("#!/bin/sh\necho 'mdformat 1.0.0'\nexit 0\n")
-        os.chmod(fake, 0o755)
-        doc = os.path.join(tmp, "prose.md")
-        with open(doc, "w") as fh:
-            fh.write("# Title\n")
-        env = dict(os.environ, MDFORMAT_BIN=fake)
-        proc = subprocess.run([sys.executable, check, doc], capture_output=True, text=True, env=env)
-        assert proc.returncode == 2, (proc.returncode, proc.stdout, proc.stderr)
-        assert "mdformat-frontmatter" in proc.stderr, proc.stderr
-        assert proc.stdout.strip() == "", proc.stdout
+        flagged = [line.split(":")[1] for line in proc.stdout.splitlines()]
+        assert flagged == ["8", "9", "10"], proc.stdout
+        assert "fix:" in proc.stdout, proc.stdout
 
 
 def test_app_install_dir_flags_installs_outside_my_apps_and_the_dock():

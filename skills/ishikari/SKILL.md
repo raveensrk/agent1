@@ -146,14 +146,14 @@ a changed base or a clash; each loop has its own 3 rounds.
   checkout. That checkout must be on the main branch with no uncommitted
   tracked changes.
 - Setup stops with a message:
-  - `no main branch in <repo>: ...; pass --main <branch>` or
-    `main branch <m> does not exist in <top>; pass --main <branch>`: ask the
-    user which branch, rerun with `--main`;
-  - `<top> is on <x>, not the main branch <m>; check out <m> first`,
-    `<top> has uncommitted changes; commit or stash them first` or
-    `not a git repo: <repo>`: show the message and stop;
-  - `the <what> path ... has a space or a character ...` or `main branch name ... is not safe`: the path or name cannot go into the ants' shell
-    commands. Show the message and stop; the user moves or renames it.
+    - `no main branch in <repo>: ...; pass --main <branch>` or
+      `main branch <m> does not exist in <top>; pass --main <branch>`: ask the
+      user which branch, rerun with `--main`;
+    - `<top> is on <x>, not the main branch <m>; check out <m> first`,
+      `<top> has uncommitted changes; commit or stash them first` or
+      `not a git repo: <repo>`: show the message and stop;
+    - `the <what> path ... has a space or a character ...` or `main branch name ... is not safe`: the path or name cannot go into the ants' shell
+      commands. Show the message and stop; the user moves or renames it.
 - A setup that stops has no run: no retrospective.
 
 ## 2. Plan
@@ -194,13 +194,13 @@ it, say so and stop; there is no other way to plan.
    skipped). Never start a new investigator for an answer. This holds in both
    of its parts: it may ask again while it designs.
 3. Guard the talk; the investigator is an ant, so its replies are checked:
-   - a reply that is not the JSON: ask once more for only the JSON;
-   - a question it already asked: do not ask it again; tell it to take its
-     recommended answer and go on;
-   - no reply, a second non-JSON reply, or a reply with none of questions, a
-     written flag or blocker: stop it with TaskStop, show what happened, and
-     go to the retrospective (section 5);
-   - TaskStop fails: note it for the report and carry on.
+    - a reply that is not the JSON: ask once more for only the JSON;
+    - a question it already asked: do not ask it again; tell it to take its
+      recommended answer and go on;
+    - no reply, a second non-JSON reply, or a reply with none of questions, a
+      written flag or blocker: stop it with TaskStop, show what happened, and
+      go to the retrospective (section 5);
+    - TaskStop fails: note it for the report and carry on.
 4. `blocker` set, at any point: stop the investigator with TaskStop, show the
    reason, and go to the retrospective (section 5).
 5. `productSpecWritten` (part 1 is done): check that
@@ -212,8 +212,8 @@ it, say so and stop; there is no other way to plan.
    take the command from its next reply; refused again, treat it as no reply
    (2a.3).
    Then:
-   - `trivial: true`: go to 2b;
-   - else send it `go on` and continue at 2c.
+    - `trivial: true`: go to 2b;
+    - else send it `go on` and continue at 2c.
 
 ### 2b. Fast path (trivial task)
 
@@ -223,17 +223,17 @@ The investigator judged the task trivial (`trivialWhy`). It waits, alive.
    the investigator `go on` and continue at 2c.
 2. Yes: you do the work, the one exception to "never edit code yourself".
    Read the product spec first: build its behaviours, keep its invariants.
-   - `git -C <env.repo> worktree add -b ishikari/<env.run>/fast <env.state>/worktrees/<env.run>-fast <env.main>`; edit and commit there.
-   - No test command at all: escalate (step 3); a fast path never lands
-     untested.
-   - In the worktree run the test command, then the check command when set.
-   - Both pass: check that `git -C <env.repo> branch --show-current` is
-     `env.main` and `git -C <env.repo> status --porcelain --untracked-files=no` prints nothing; then
-     `git -C <env.repo> merge --ff-only ishikari/<env.run>/fast`, remove the
-     worktree (`git -C <env.repo> worktree remove --force <env.state>/worktrees/<env.run>-fast`)
-     and delete the branch (`git -C <env.repo> branch -D ishikari/<env.run>/fast`). Wrong branch, local changes or a refused
-     fast-forward (main moved on): never force it; escalate (step 3).
-   - Log it: pipe `[{"run": env.run, "who": "main session", "event": "fast path landed", "detail": "<sha>: <trivialWhy>"}]` into `python3 <env.tool> log append <env.state>`.
+    - `git -C <env.repo> worktree add -b ishikari/<env.run>/fast <env.state>/worktrees/<env.run>-fast <env.main>`; edit and commit there.
+    - No test command at all: escalate (step 3); a fast path never lands
+      untested.
+    - In the worktree run the test command, then the check command when set.
+    - Both pass: check that `git -C <env.repo> branch --show-current` is
+      `env.main` and `git -C <env.repo> status --porcelain --untracked-files=no` prints nothing; then
+      `git -C <env.repo> merge --ff-only ishikari/<env.run>/fast`, remove the
+      worktree (`git -C <env.repo> worktree remove --force <env.state>/worktrees/<env.run>-fast`)
+      and delete the branch (`git -C <env.repo> branch -D ishikari/<env.run>/fast`). Wrong branch, local changes or a refused
+      fast-forward (main moved on): never force it; escalate (step 3).
+    - Log it: pipe `[{"run": env.run, "who": "main session", "event": "fast path landed", "detail": "<sha>: <trivialWhy>"}]` into `python3 <env.tool> log append <env.state>`.
 3. Escalate when the work turns out bigger (more than 2 files, a design
    choice, more than one task) or a test or the check fails and a small fix
    does not clear it: remove the worktree (`git -C <env.repo> worktree remove --force <env.state>/worktrees/<env.run>-fast`),
@@ -315,33 +315,33 @@ The investigator judged the task trivial (`trivialWhy`). It waits, alive.
   cleanup, judge fix or docs update, so the rest of upkeep was skipped. Main
   still moved only to the last checked commit. Report it.
 - How finish works, so its results read right:
-  - it reuses build's trial merge (`together.sha`) when the approved set
-    matches it or only adds tasks, main is an ancestor of it and `git cherry`
-    finds every reused task's commits in it; else it merges from main;
-  - the merger ant then checks its own merge with `git cherry`; a task the
-    merger called merged but git finds missing comes back as a merge bug;
-  - upkeep order: janitor, judge (with its fix round), docs ant. Work an ant
-    lands counts only with its checks passed and its new commit named;
-    anything else is put back on the scratch copy, and main moves to the last
-    checked commit, never to a branch name;
-  - after the cleanup, the judge ant scores the whole run 0-10 against the
-    product spec, id by id: does each behaviour hold, does each invariant
-    hold. Detectives check tasks against the plan and the tech spec; the
-    judge does not score those. With 3+ tasks it first
-    sends one juror ant per task (one at a time, or `parallel` at once) and decides from their reports;
-    the score is its own call, not an average. Below 7: one fix round
-    (worker, then a detective that lands the fix), then a second score. At 7 or
-    more the same round still runs, only for the gaps the judge lists as
-    `bugs` (wrong behaviour, never a missing test alone). Still below 7: main moves
-    anyway and `verdict.flagged` is true;
-  - last, the docs ant runs `/docs` in update mode on the final code (or updates
-    the documentation directly if `/docs` is unavailable), in its
-    own worktree; it lands only if the docs' own `build.sh check` (when
-    present) and the tests pass and it changed docs only. No `docs/design/`
-    (or old book): it runs `/docs` in create mode and writes `docs/design/` from scratch,
-    taking the user's answers from `docs_brief.md`; it never asks. Dropped: its
-    branch `ishikari/<run>/_docs` is kept, `docs.reason` says why, main still
-    moves.
+    - it reuses build's trial merge (`together.sha`) when the approved set
+      matches it or only adds tasks, main is an ancestor of it and `git cherry`
+      finds every reused task's commits in it; else it merges from main;
+    - the merger ant then checks its own merge with `git cherry`; a task the
+      merger called merged but git finds missing comes back as a merge bug;
+    - upkeep order: janitor, judge (with its fix round), docs ant. Work an ant
+      lands counts only with its checks passed and its new commit named;
+      anything else is put back on the scratch copy, and main moves to the last
+      checked commit, never to a branch name;
+    - after the cleanup, the judge ant scores the whole run 0-10 against the
+      product spec, id by id: does each behaviour hold, does each invariant
+      hold. Detectives check tasks against the plan and the tech spec; the
+      judge does not score those. With 3+ tasks it first
+      sends one juror ant per task (one at a time, or `parallel` at once) and decides from their reports;
+      the score is its own call, not an average. Below 7: one fix round
+      (worker, then a detective that lands the fix), then a second score. At 7 or
+      more the same round still runs, only for the gaps the judge lists as
+      `bugs` (wrong behaviour, never a missing test alone). Still below 7: main moves
+      anyway and `verdict.flagged` is true;
+    - last, the docs ant runs `/docs` in update mode on the final code (or updates
+      the documentation directly if `/docs` is unavailable), in its
+      own worktree; it lands only if the docs' own `build.sh check` (when
+      present) and the tests pass and it changed docs only. No `docs/design/`
+      (or old book): it runs `/docs` in create mode and writes `docs/design/` from scratch,
+      taking the user's answers from `docs_brief.md`; it never asks. Dropped: its
+      branch `ishikari/<run>/_docs` is kept, `docs.reason` says why, main still
+      moves.
 - Report once, at the end: what landed on main, each task's notes and nits,
   each dropped task with why and its bugs, the check, the judge's `verdict` (score,
   gaps; say FLAGGED when `flagged`), the cleanup: `landed`, or dropped with its

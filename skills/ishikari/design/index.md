@@ -106,22 +106,22 @@ its job. The build script runs that workflow in place of a worker ant.
    ant, so it starts the detective as soon as the worker returns. It checks
    the task and plans every fix; it never changes code.
 
-   - **Checks:** the task's own work against its plan, and against
-     `tech_spec.md`: a name or interface that differs from the tech spec is a
-     bug. It runs the tests in the task's worktree.
-   - **Pass:** no bugs. The task waits for the combined test. Style points go
-     to the final report as notes.
-   - **Fail:** it returns each bug, with how to see it, its cause and a fix
-     plan. A worker ant builds the plan, and the detective re-checks every
-     open bug by its id and plans the next fix for any still open. The build
-     script keeps the bugs and hands them on; the logbook only records them.
-   - **Memory:** each re-check sees every earlier round's cause, plan and
-     outcome, so it never repeats a failed idea.
-   - **Tasks built on others** are checked only once those are final. A
-     changed base is merged in first; a failed base blocks the task.
-   - **Give up:** a bug still open after its last try drops the task, and tasks
-     built on it drop too; the final report lists them.
-   - An ant that crashes is retried once and never counts as a bug.
+    - **Checks:** the task's own work against its plan, and against
+      `tech_spec.md`: a name or interface that differs from the tech spec is a
+      bug. It runs the tests in the task's worktree.
+    - **Pass:** no bugs. The task waits for the combined test. Style points go
+      to the final report as notes.
+    - **Fail:** it returns each bug, with how to see it, its cause and a fix
+      plan. A worker ant builds the plan, and the detective re-checks every
+      open bug by its id and plans the next fix for any still open. The build
+      script keeps the bugs and hands them on; the logbook only records them.
+    - **Memory:** each re-check sees every earlier round's cause, plan and
+      outcome, so it never repeats a failed idea.
+    - **Tasks built on others** are checked only once those are final. A
+      changed base is merged in first; a failed base blocks the task.
+    - **Give up:** a bug still open after its last try drops the task, and tasks
+      built on it drop too; the final report lists them.
+    - An ant that crashes is retried once and never counts as a bug.
 
 7. **Combined test, by the Integrator Ant.** Tasks are built and inspected
    alone, so two can pass alone and still break when combined. When every

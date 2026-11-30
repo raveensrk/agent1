@@ -177,7 +177,7 @@ Each motion has one job. A motion is used where it fits that job, and nowhere el
 Evidence: the mockups use plain CSS keyframes and transitions, which Safari and Chrome both run.
 
 - Proof (draft): The motion catalogue
-  - Tests: a window check reads each motion's duration and easing from the app's motion tokens
+    - Tests: a window check reads each motion's duration and easing from the app's motion tokens
 
 #### The progress bar and spinners must be smooth
 
@@ -207,7 +207,7 @@ Evidence: the mockups use plain CSS keyframes and transitions, which Safari and 
 Every GUI app does this: a hard requirement.
 
 - Proof (draft): About shows the app's version and commit
-  - Tests: clojure -M:test (demo.version-test), clojure -M:check-version (demo.version-check), run in demo/cljfx
+    - Tests: clojure -M:test (demo.version-test), clojure -M:check-version (demo.version-check), run in demo/cljfx
 
 #### A reference shows one way to build it
 
@@ -337,7 +337,7 @@ macOS changes no text while it is typed: what is typed is what is kept.
 Evidence: WebKit's writingsuggestions attribute (<https://webkit.org/blog/15865/webkit-features-in-safari-18-0/>), spiked in Playwright WebKit (Safari 27.2) on 2026-11-15: writingSuggestions "false", spellcheck false; a textarea's spellcheck is on by default, so it is set on each box. diet_tracker's app/src/lib/TimePicker.svelte already sets autocomplete="off" and spellcheck="false".
 
 - Proof (draft): Text boxes turn off macOS autocomplete
-  - Tests: window check: every input and textarea in each window and sheet has the attributes below
+    - Tests: window check: every input and textarea in each window and sheet has the attributes below
 
 #### Delete asks first
 
@@ -598,7 +598,7 @@ Hold means 500 ms without moving more than 10 px.
 Evidence: demo/web (ClojureScript + Replicant, pointer events), checked on Playwright's Pixel 7 profile with touch events: tap, hold and swipe-left logged right, no page errors.
 
 - Proof (draft): Each component kind has one gesture map
-  - Tests: demo/web/e2e "gesture map"
+    - Tests: demo/web/e2e "gesture map"
 
 #### Scrolling stays smooth and native
 
@@ -1175,7 +1175,7 @@ Part of the [GUI requirements](#gui), which say what holds for all of it: the to
 ### Date pickers
 
 - Proof: Date pickers
-  - Tests: clojure -M:test (demo.date-picker-test), clojure -M:check-date-picker (demo.date-picker-check), run in demo/cljfx
+    - Tests: clojure -M:test (demo.date-picker-test), clojure -M:check-date-picker (demo.date-picker-check), run in demo/cljfx
 
 #### A reference shows one way to build them
 
@@ -1252,7 +1252,7 @@ Evidence: JavaFX 27.0.1, in demo/cljfx/deps.edn, ships javafx/scene/control/Date
 ### Scroll areas and scroll bars
 
 - Proof: Scroll areas and scroll bars
-  - Tests: clojure -M:test (demo.scroll-test), clojure -M:check-scroll (demo.scroll-check), run in demo/cljfx
+    - Tests: clojure -M:test (demo.scroll-test), clojure -M:check-scroll (demo.scroll-check), run in demo/cljfx
 
 #### A reference shows one way to build them
 

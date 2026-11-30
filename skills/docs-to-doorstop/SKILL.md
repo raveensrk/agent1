@@ -27,16 +27,16 @@ Read these when a rule here is unclear. Do not guess past them.
   4.7 is HWE. Annex B defines the information items 17-00 Requirement,
   17-54 Requirement Attribute and 08-60 Verification Measure.
 - Doorstop docs, `develop` branch:
-  - Items and fields:
-    <https://github.com/doorstop-dev/doorstop/blob/develop/docs/reference/item.md>
-  - Documents and `.doorstop.yml`:
-    <https://github.com/doorstop-dev/doorstop/blob/develop/docs/reference/document.md>
-  - Creating documents and items:
-    <https://github.com/doorstop-dev/doorstop/blob/develop/docs/cli/creation.md>
-  - Validation and its messages:
-    <https://github.com/doorstop-dev/doorstop/blob/develop/docs/cli/validation.md>
-  - Publishing:
-    <https://github.com/doorstop-dev/doorstop/blob/develop/docs/cli/publishing.md>
+    - Items and fields:
+      <https://github.com/doorstop-dev/doorstop/blob/develop/docs/reference/item.md>
+    - Documents and `.doorstop.yml`:
+      <https://github.com/doorstop-dev/doorstop/blob/develop/docs/reference/document.md>
+    - Creating documents and items:
+      <https://github.com/doorstop-dev/doorstop/blob/develop/docs/cli/creation.md>
+    - Validation and its messages:
+      <https://github.com/doorstop-dev/doorstop/blob/develop/docs/cli/validation.md>
+    - Publishing:
+      <https://github.com/doorstop-dev/doorstop/blob/develop/docs/cli/publishing.md>
 - Diagrams: D2 <https://d2lang.com/>, Mermaid <https://mermaid.js.org/>,
   SVG SMIL animation
   <https://developer.mozilla.org/en-US/docs/Web/SVG/Element/animate>.

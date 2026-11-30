@@ -24,10 +24,10 @@ working.
   choose its language and toolkit; tell me those choices and why when I approve
   building it.
 - **One repo.** All apps and the core live in the same repo, even when they use different programming languages. Layout at the repo root:
-  - `core/`: shared logic with one public API.
-  - `core/bindings/<lang>/`: one binding per language, shared by every app in that language.
-  - `apps/<name>/`: one folder per app, named for the app, not the platform (for example `cli`, `tui`, `macos-swift`, `macos-clojure`, `linux-gtk`). A cross-platform app has one folder.
-  - `apps.rec`: a GNU recfile with one record per app: name, language, toolkit, platforms, mandatory or optional. The test command reads it.
+    - `core/`: shared logic with one public API.
+    - `core/bindings/<lang>/`: one binding per language, shared by every app in that language.
+    - `apps/<name>/`: one folder per app, named for the app, not the platform (for example `cli`, `tui`, `macos-swift`, `macos-clojure`, `linux-gtk`). A cross-platform app has one folder.
+    - `apps.rec`: a GNU recfile with one record per app: name, language, toolkit, platforms, mandatory or optional. The test command reads it.
 - **Existing apps.** If the repo already contains apps, ask me what to do with each one before starting.
 - **Never duplicate.** No copy of any code, test helper, build script, config or doc; keep one copy and share it. Code used by more than one app lives in `core`; code used by more than one app in the same language lives in that language's binding. Keep each app thin.
 - **Approval.** Wait for my approval after the feature list, the stack choices and the existing-app questions. Don't start work until I approve.

@@ -90,16 +90,16 @@ scope, ask before moving anything.
   way; never stash.
 - Branch first: `git switch -c relayout/<YYYY-MM-DD>`.
 - One group of related moves at a time:
-  1. `mkdir -p` the new parent, then `git mv`.
-  2. Fix every reference: imports, namespaces, module paths, Markdown links,
-     `Makefile`, scripts, hooks, CI, `.gitignore`. Find them with
-     `rg -F '<old path>'`.
-  3. Prove none is left: `rg -F '<old path>'` prints nothing.
-  4. Run the tests and the build related to the moved files. Both must pass
-     before the next group. A group that breaks either is undone with
-     `git reset --hard HEAD`, not patched around. That is safe here: the
-     tree started clean and each good group is committed.
-  5. Commit the group: `refactor(layout): <what moved>`.
+    1. `mkdir -p` the new parent, then `git mv`.
+    2. Fix every reference: imports, namespaces, module paths, Markdown links,
+       `Makefile`, scripts, hooks, CI, `.gitignore`. Find them with
+       `rg -F '<old path>'`.
+    3. Prove none is left: `rg -F '<old path>'` prints nothing.
+    4. Run the tests and the build related to the moved files. Both must pass
+       before the next group. A group that breaks either is undone with
+       `git reset --hard HEAD`, not patched around. That is safe here: the
+       tree started clean and each good group is committed.
+    5. Commit the group: `refactor(layout): <what moved>`.
 - A picked fix runs after the group it belongs to, in its own commit, with
   the same tests.
 - Last: write the new layout into the repo's `AGENTS.md` Layout section, one

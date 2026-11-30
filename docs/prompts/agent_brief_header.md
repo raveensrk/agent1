@@ -31,7 +31,7 @@ them.
   the change, never the full suite.
 - Syntax and help checks are fine: `bash -n`, `python3 -m py_compile`,
   `x -h`.
-- Run `~/.local/bin/mdformat` on changed Markdown; check that relative links
+- Run `harness/lint.py` on changed Markdown; check that relative links
   and heading anchors resolve.
 
 ## Asking and reporting

@@ -44,14 +44,14 @@ Cite the exact law or guideline section on every finding and every plan choice.
    tasks, platforms, input (mouse, keyboard-only, scripts), constraints.
    Ask in batches of at most 4 questions.
 2. Write a brief, text only, no sketches:
-   - Goal and users.
-   - Top tasks, most frequent first, with the shortest path for each.
-   - Per surface: structure (screens, or commands and flags), defaults,
-     feedback and errors, help, keyboard, accessibility.
-   - CLI: command names, flags, `--help`, `--json`, exit codes, stdout vs
-     stderr, TTY detection, `NO_COLOR`, confirmation for destructive steps.
-   - Each choice tagged with its law or guideline.
-   - Open questions.
+    - Goal and users.
+    - Top tasks, most frequent first, with the shortest path for each.
+    - Per surface: structure (screens, or commands and flags), defaults,
+      feedback and errors, help, keyboard, accessibility.
+    - CLI: command names, flags, `--help`, `--json`, exit codes, stdout vs
+      stderr, TTY detection, `NO_COLOR`, confirmation for destructive steps.
+    - Each choice tagged with its law or guideline.
+    - Open questions.
 3. Show the brief. Write it to a file only when the user asks.
 
 ## 2b. Review mode
@@ -59,14 +59,14 @@ Cite the exact law or guideline section on every finding and every plan choice.
 1. Read the UI code: views, layouts, styles, strings, help text, argument
    parsing, error paths, output formatting. Code only - do not launch the app.
 2. Judge each surface against the sources. Look for:
-   - Friction: steps, targets, choices beyond what the task needs.
-   - Feedback: missing progress, silent failure, slow paths with no signal.
-   - Consistency: names, spacing, colors, flags, verbs that differ for the
-     same thing.
-   - Errors: messages that do not say what went wrong and how to fix it.
-   - CLI specifics: help, exit codes, stdout/stderr, machine output, TTY,
-     color, destructive confirmation, signals.
-   - Polish: alignment, copy, empty states, defaults.
+    - Friction: steps, targets, choices beyond what the task needs.
+    - Feedback: missing progress, silent failure, slow paths with no signal.
+    - Consistency: names, spacing, colors, flags, verbs that differ for the
+      same thing.
+    - Errors: messages that do not say what went wrong and how to fix it.
+    - CLI specifics: help, exit codes, stdout/stderr, machine output, TTY,
+      color, destructive confirmation, signals.
+    - Polish: alignment, copy, empty states, defaults.
 3. The user may like the UI as it is. Flag only what earns a change. A clean
    surface gets "no findings", not invented nits.
 

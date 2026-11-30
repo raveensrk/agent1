@@ -63,10 +63,10 @@ Dark theme
 
 - Prompt -> Design mockup with SVG (Animated if needed) -> Review and Approve -> Design mockup with code -> Review and Approve -> Next
 - Ask questions like,
-  - Is this good?
-  - How can we improve this?
-  - Did we miss anything?
-  - Review and uncover any gaps
+    - Is this good?
+    - How can we improve this?
+    - Did we miss anything?
+    - Review and uncover any gaps
 
 ### Import @file
 
@@ -105,17 +105,17 @@ Read the [Requirements](~/repos/agent1/docs/rules/agent1.md) throughly and repor
 
 - Critic this project/repo/app.
 - Categories
-  - Requirements
-  - Documentation
-  - Data
-  - Design
-  - Testing and Verification (Usually my AI agent gets stuck here running long tests, I dont know why.)
-  - Performance
-  - Development (I want my project to be able to develop, and test fast)
-  - Structure
-  - Gaps if any
-  - Simplicity and Ease of Use
-  - Conclusion
+    - Requirements
+    - Documentation
+    - Data
+    - Design
+    - Testing and Verification (Usually my AI agent gets stuck here running long tests, I dont know why.)
+    - Performance
+    - Development (I want my project to be able to develop, and test fast)
+    - Structure
+    - Gaps if any
+    - Simplicity and Ease of Use
+    - Conclusion
 
 ### Critic this project fast and suggest me a quick improvement or fix.
 
@@ -139,37 +139,37 @@ Scrub what AI agent harnesses leave on this Mac: sessions, caches, telemetry,
 logs and memories. Keep configs and logins unless I pick a bigger tier.
 
 1. Scan. Look in each harness's folders and list what exists, with size:
-   - Claude Code: `~/.claude`, `~/.claude.json`, `~/.claude.json.tmp.\*`
-   - Claude Desktop: `~/Library/Application Support/Claude`,
-     `~/Library/Caches/com.anthropic.claudefordesktop\*`,
-     `~/Library/Caches/claude-cli-nodejs`
-   - Codex: `~/.codex`, `~/Library/Caches/com.openai.codex`; CodexBar:
-     `~/.codexbar`, `com.steipete.codexbar`
-   - ChatGPT Desktop: `~/Library/Application Support/ChatGPT`, `com.openai.chat`
-   - Cursor: `~/.cursor`, `~/Library/Application Support/Cursor`
-   - VS Code: `~/.vscode`, `~/Library/Application Support/Code`
-   - Gemini CLI: `~/.gemini`; Grok CLI: `~/.grok`; Pi: `~/.pi`
-   - opencode: `~/.config/opencode`, `~/.local/share/opencode`,
-     `~/.local/state/opencode`, `~/.cache/opencode`, `~/.opencode`
-   - Ollama: `~/.ollama`; Hermes: `~/.hermes`; OpenClaw: `~/.openclaw`
-   - Shared: `~/.cache/huggingface`, `~/.cache/puppeteer`
-   - Any other AI app in `/Applications`, plus its bundle id's leftovers in
-     `~/Library` (Preferences, Caches, WebKit, Saved Application State,
-     Application Scripts, Containers, HTTPStorages, Group Containers).
+    - Claude Code: `~/.claude`, `~/.claude.json`, `~/.claude.json.tmp.\*`
+    - Claude Desktop: `~/Library/Application Support/Claude`,
+      `~/Library/Caches/com.anthropic.claudefordesktop\*`,
+      `~/Library/Caches/claude-cli-nodejs`
+    - Codex: `~/.codex`, `~/Library/Caches/com.openai.codex`; CodexBar:
+      `~/.codexbar`, `com.steipete.codexbar`
+    - ChatGPT Desktop: `~/Library/Application Support/ChatGPT`, `com.openai.chat`
+    - Cursor: `~/.cursor`, `~/Library/Application Support/Cursor`
+    - VS Code: `~/.vscode`, `~/Library/Application Support/Code`
+    - Gemini CLI: `~/.gemini`; Grok CLI: `~/.grok`; Pi: `~/.pi`
+    - opencode: `~/.config/opencode`, `~/.local/share/opencode`,
+      `~/.local/state/opencode`, `~/.cache/opencode`, `~/.opencode`
+    - Ollama: `~/.ollama`; Hermes: `~/.hermes`; OpenClaw: `~/.openclaw`
+    - Shared: `~/.cache/huggingface`, `~/.cache/puppeteer`
+    - Any other AI app in `/Applications`, plus its bundle id's leftovers in
+      `~/Library` (Preferences, Caches, WebKit, Saved Application State,
+      Application Scripts, Containers, HTTPStorages, Group Containers).
 2. Sort every path into cache, history, data, auth or config, and mark it
    delete or keep:
-   - Delete: session transcripts, history logs, file-history, plans,
-     telemetry, backups, caches, shell snapshots, paste caches, crash and
-     sentry dirs, Chromium storage (Cache, GPUCache, IndexedDB, Local
-     Storage, …), memory/log/state sqlite databases, installation ids, and
-     temp litter.
-   - Keep: settings and config files, `AGENTS.md`, rules, hooks, skills,
-     plugins, extensions, automations, `auth.json`, OAuth/identity files and
-     Claude Desktop's `Cookies` (keeps me signed in), and Codex's
-     `chrome-native-hosts\*.json` (deleting it breaks the browser extension).
-   - Keep and flag for me to review: Ollama model weights (huge, a re-download),
-     opencode `repos` (may hold unpushed work), and Hermes/OpenClaw agent
-     installs, tools and workspaces.
+    - Delete: session transcripts, history logs, file-history, plans,
+      telemetry, backups, caches, shell snapshots, paste caches, crash and
+      sentry dirs, Chromium storage (Cache, GPUCache, IndexedDB, Local
+      Storage, …), memory/log/state sqlite databases, installation ids, and
+      temp litter.
+    - Keep: settings and config files, `AGENTS.md`, rules, hooks, skills,
+      plugins, extensions, automations, `auth.json`, OAuth/identity files and
+      Claude Desktop's `Cookies` (keeps me signed in), and Codex's
+      `chrome-native-hosts\*.json` (deleting it breaks the browser extension).
+    - Keep and flag for me to review: Ollama model weights (huge, a re-download),
+      opencode `repos` (may hold unpushed work), and Hermes/OpenClaw agent
+      installs, tools and workspaces.
 3. Show the plan as a numbered table: harness, path, category, size, delete or
    keep, and why. Total the space it frees. Then stop and wait for my yes.
 4. Before deleting, check that no harness is running (`pgrep -x claude codex opencode pi Claude ChatGPT Cursor ollama`). Deleting a live sqlite or its

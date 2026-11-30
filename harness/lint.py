@@ -26,8 +26,7 @@ Usage:
 
 Reads the files it checks, git state, and the checks in harness/checks/,
 ~/repos/agent2/harness/checks/ and the checked repo's scripts/checks/. Writes
-nothing. No environment variables of its own; mdformat_check reads
-MDFORMAT_BIN.
+nothing. No environment variables.
 
 Exit: 0 clean, 1 findings, 2 a check failed.
 """

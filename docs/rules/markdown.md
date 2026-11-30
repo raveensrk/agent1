@@ -23,6 +23,9 @@ last_reviewed: 2026-11-02
    definition lists, figure captions. Fill a gap with a Pandoc Lua filter,
    not with a new syntax or a new dialect. A file GitHub renders, such as a
    README, still reads cleanly as GFM: prefer syntax both dialects share.
+7. Indent nested list items 4 spaces per level, with one space after the
+   marker: `- a`, then `    - b`. Checked by
+   [markdown_list_indent.py](../../harness/checks/markdown_list_indent.py).
 
 Do : `[File Name](/path/to/file_name.md)`
 Don't : `/path/to/file_name.md`
