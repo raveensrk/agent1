@@ -22,7 +22,8 @@
  *                                 NUDGE_AT failures in a row; also settles
  *                                 shared_tree_guard after the call
  *   errors     Stop               error_menu: the turn's failed calls and
- *                                 error signs, each offered once per session,
+ *                                 error signs, and the session's failed MCP
+ *                                 servers and hooks, each offered once per session,
  *                                 handed back to be judged and asked as a
  *                                 menu of fixes; an unattended run logs them
  *                                 instead and is never held

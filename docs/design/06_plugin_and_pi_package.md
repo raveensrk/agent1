@@ -50,7 +50,8 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 | `Stop`, `SubagentStop`              | `question`          | question guard                   |
 | `Stop`                              | `errors`            | error menu (Claude Code only)    |
 
-`errors` scans the turn's tool output for failed calls and error signs. On a
+`errors` scans the turn's tool output for failed calls and error signs, and the
+session for an MCP server that did not connect or a hook that failed. On a
 hit it hands them back to the model, which judges them and asks about each real
 one as a menu: fix now, add a task, ignore always or skip. Each error is offered
 once per session; `error-ignore "<phrase>"` adds a line to

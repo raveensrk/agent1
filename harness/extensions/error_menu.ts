@@ -4,7 +4,8 @@
  * Two halves, as the user picked them. A cheap text scan decides whether the
  * turn hit anything at all: a failed tool call, or an error sign in the output
  * of a command or an MCP tool (a command that exits 0 can still print
- * "fatal:"). Only on a hit is the model woken, and it does the judging a regex
+ * "fatal:"), or a failure outside any call: an MCP server that did not
+ * connect, or a hook that exited non-zero, at startup or later. Only on a hit is the model woken, and it does the judging a regex
  * cannot: which of the hits changed the outcome or needs a fix. For those it
  * prints one table and asks one question each - fix now, add a task, ignore
  * always or skip. A clean turn costs nothing.
@@ -50,7 +51,37 @@ const SIGNS = [
 export type Hit = { key: string; tool: string; call: string; lines: string[] };
 
 type Block = { type?: string; id?: string; name?: string; input?: Record<string, unknown>; text?: string; tool_use_id?: string; content?: unknown; is_error?: boolean };
-type Entry = { type?: string; isMeta?: boolean; isSidechain?: boolean; message?: { content?: unknown } };
+type Attachment = {
+	type?: string;
+	failedMcpServers?: { name?: string; errorCode?: string; error?: string }[];
+	hookName?: string;
+	command?: string;
+	stderr?: string;
+	exitCode?: number;
+};
+type Entry = { type?: string; isMeta?: boolean; isSidechain?: boolean; message?: { content?: unknown }; attachment?: Attachment };
+
+/**
+ * A failure Claude Code records outside any tool call, as it writes them
+ * (measured with a failing SessionStart hook and a missing MCP binary,
+ * 2026-12-01): `failedMcpServers` on a deferred_tools_delta attachment, and a
+ * hook_non_blocking_error attachment.
+ */
+function sessionHits(attachment: Attachment): Hit[] {
+	const found: Hit[] = [];
+	for (const server of attachment.failedMcpServers ?? []) {
+		const name = server?.name ?? "unknown";
+		const line = (server?.error ?? server?.errorCode ?? "failed to connect").slice(0, MAX_LINE);
+		found.push({ key: `mcp:${name}:${server?.errorCode ?? ""}`, tool: "MCP server", call: `${name} failed to connect`, lines: [line] });
+	}
+	if (attachment.type === "hook_non_blocking_error") {
+		const name = attachment.hookName ?? "hook";
+		const line = (attachment.stderr || `exit ${attachment.exitCode ?? "?"}`).split("\n").map((part) => part.trim()).find(Boolean) ?? "failed";
+		const hit = { tool: `${name} hook`, call: callText("hook", { command: attachment.command ?? "" }), lines: [line.slice(0, MAX_LINE)] };
+		found.push({ key: hitKey(hit.tool, `${hit.call} ${line}`), ...hit });
+	}
+	return found;
+}
 
 /** The lines of a tool's output that carry an error sign. */
 export function signLines(text: string): string[] {
@@ -78,21 +109,29 @@ function hitKey(tool: string, line: string): string {
 }
 
 /**
- * Every tool result since the user's last prompt that failed or shows a sign.
- * A prompt is a user entry that is not a tool result and not harness-made.
+ * Every tool result since the user's last prompt that failed or shows a sign,
+ * after every session failure so far: those belong to no turn, so they wait
+ * for the first stop that sees them. A prompt is a user entry that is not a
+ * tool result and not harness-made.
  */
 export function turnHits(transcript: string): Hit[] {
 	const calls = new Map<string, { tool: string; input?: Record<string, unknown> }>();
+	const session = new Map<string, Hit>();
 	let hits = new Map<string, Hit>();
 	for (const line of transcript.split("\n")) {
-		if (!line.includes('"user"') && !line.includes('"tool_use"')) continue;
+		if (!line.includes('"user"') && !line.includes('"tool_use"') && !line.includes('"attachment"')) continue;
 		let entry: Entry;
 		try {
 			entry = JSON.parse(line);
 		} catch {
 			continue;
 		}
-		if (entry.isSidechain || (entry.type !== "user" && entry.type !== "assistant")) continue;
+		if (entry.isSidechain) continue;
+		if (entry.type === "attachment") {
+			for (const hit of sessionHits(entry.attachment ?? {})) if (!session.has(hit.key)) session.set(hit.key, hit);
+			continue;
+		}
+		if (entry.type !== "user" && entry.type !== "assistant") continue;
 		const content = entry.message?.content;
 		const blocks: Block[] = Array.isArray(content) ? content : [];
 		if (entry.type === "assistant") {
@@ -115,7 +154,7 @@ export function turnHits(transcript: string): Hit[] {
 			if (!hits.has(key)) hits.set(key, { key, tool: call.tool, call: callText(call.tool, call.input), lines: lines.slice(0, 3) });
 		}
 	}
-	return [...hits.values()];
+	return [...session.values(), ...hits.values()];
 }
 
 /** The phrases in the ignore file's text. */
@@ -138,7 +177,7 @@ export function errorBlock(hits: Hit[], ignoreCommand: string): string {
 	const list = shown.map((hit, i) => `${i + 1}. ${hit.tool}: ${hit.call}\n${hit.lines.map((line) => `     ${line}`).join("\n")}`).join("\n");
 	const more = hits.length > shown.length ? `\n(${hits.length - shown.length} more not shown)` : "";
 	return (
-		`Error check: a text scan found ${hits.length} possible error(s) in this turn's tool output. Some may be expected or harmless.\n` +
+		`Error check: a text scan found ${hits.length} possible error(s) in this turn's tool output or in the session's startup. Some may be expected or harmless.\n` +
 		`${list}${more}\n\n` +
 		"Judge each one. Real means it changed the outcome or still needs a fix. Not real: an expected probe result " +
 		"(a 404 that answered the question), or one already worked around with nothing left to fix.\n" +

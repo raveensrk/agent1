@@ -190,6 +190,22 @@ assert.deepEqual(hits.map((hit) => [hit.tool, hit.lines[0]]), [
 ]);
 assert.equal(hits[0].call, "gh api repos/x/pages", "the same error twice is one hit, at its first call");
 
+// errors: a server that did not connect and a hook that failed are hits in any turn, once each
+const attach = (attachment: unknown) => JSON.stringify({ type: "attachment", attachment });
+const startup = [
+	attach({ type: "deferred_tools_delta", failedMcpServers: [{ name: "cua", errorCode: "ENOENT", error: "ENOENT: no such file, posix_spawn '/x/cua'" }] }),
+	attach({ type: "hook_non_blocking_error", hookName: "SessionStart:startup", hookEvent: "SessionStart", stderr: "Failed with non-blocking status code: boom", exitCode: 1, command: "boot.sh" }),
+	attach({ type: "hook_success", hookName: "SessionStart:startup", stderr: "", exitCode: 0, command: "fine.sh" }),
+	attach({ type: "deferred_tools_delta", failedMcpServers: [{ name: "cua", errorCode: "ENOENT", error: "ENOENT again" }] }),
+	prompt("first"),
+	prompt("second"),
+].join("\n");
+assert.deepEqual(turnHits(startup).map((hit) => [hit.tool, hit.call, hit.lines[0]]), [
+	["MCP server", "cua failed to connect", "ENOENT: no such file, posix_spawn '/x/cua'"],
+	["SessionStart:startup hook", "boot.sh", "Failed with non-blocking status code: boom"],
+]);
+assert.deepEqual(turnHits(`${startup}\n${turn}`).map((hit) => hit.tool), ["MCP server", "SessionStart:startup hook", "Bash", "Read"]);
+
 // errors: seen keys and ignore phrases drop a hit; the block names the menu call and the ignore command
 assert.deepEqual(ignorePhrases("# note\n\nNot Found \n"), ["not found"]);
 assert.deepEqual(freshHits(hits, [hits[1].key], []).map((hit) => hit.tool), ["Bash"]);
