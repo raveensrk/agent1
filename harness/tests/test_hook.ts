@@ -7,11 +7,12 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import questionGuard, { optionRow, questionBlock, STEER, trailingQuestion } from "../extensions/question_guard.ts";
+import { errorBlock, freshHits, ignorePhrases, signLines, turnHits } from "../extensions/error_menu.ts";
 import { editedFiles, lastReply } from "../hook.ts";
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hook.ts");
@@ -149,6 +150,82 @@ assert.equal(settle(ended("Shall I push?", "aborted"), { hasUI: true }), undefin
 // rules: the SessionStart context carries docs/rules/README.md
 const rules = JSON.parse(run(["rules"], {}).stdout);
 assert.match(rules.hookSpecificOutput.additionalContext, /docs\/rules\/README\.md/);
+
+// errors: a sign is a short message line, not any line that mentions an error
+assert.deepEqual(signLines("ok\ngh: Not Found (HTTP 404)\nfatal: not a git repository\nconst error = 1;"), [
+	"gh: Not Found (HTTP 404)",
+	"fatal: not a git repository",
+]);
+assert.deepEqual(signLines(`fatal: ${"x".repeat(400)}`), [], "a very long line is data");
+
+// errors: only this turn's results count; a failed call, a sign in exit-0 output, never a file's own text
+const use = (id: string, name: string, input: unknown) =>
+	JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+const got = (id: string, content: string, is_error = false) =>
+	JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error }] } });
+const prompt = (text: string) => JSON.stringify({ type: "user", message: { content: text } });
+const meta = JSON.stringify({ type: "user", isMeta: true, message: { content: [{ type: "text", text: "skill text" }] } });
+const turn = [
+	prompt("first"),
+	use("a", "Bash", { command: "old" }),
+	got("a", "fatal: from the turn before"),
+	prompt("second"),
+	use("b", "Bash", { command: "gh api repos/x/pages" }),
+	got("b", "gh: Not Found (HTTP 404)"),
+	meta,
+	use("c", "Read", { file_path: "/x.ts" }),
+	got("c", "fatal: quoted from a file"),
+	use("d", "Read", { file_path: "/missing" }),
+	got("d", "File does not exist.", true),
+	use("e", "Bash", { command: "rm x" }),
+	got("e", "The user doesn't want to proceed with this tool use.", true),
+	use("f", "Bash", { command: "gh api repos/y/pages" }),
+	got("f", "gh: Not Found (HTTP 404)"),
+	"not json",
+].join("\n");
+const hits = turnHits(turn);
+assert.deepEqual(hits.map((hit) => [hit.tool, hit.lines[0]]), [
+	["Bash", "gh: Not Found (HTTP 404)"],
+	["Read", "File does not exist."],
+]);
+assert.equal(hits[0].call, "gh api repos/x/pages", "the same error twice is one hit, at its first call");
+
+// errors: seen keys and ignore phrases drop a hit; the block names the menu call and the ignore command
+assert.deepEqual(ignorePhrases("# note\n\nNot Found \n"), ["not found"]);
+assert.deepEqual(freshHits(hits, [hits[1].key], []).map((hit) => hit.tool), ["Bash"]);
+assert.deepEqual(freshHits(hits, [], ["not found"]).map((hit) => hit.tool), ["Read"]);
+const menu = errorBlock(hits, "IGNORE");
+assert.match(menu, /AskUserQuestion\(/);
+assert.match(menu, /Fix now.*Add a task.*Ignore always.*Skip/s);
+assert.match(menu, /IGNORE "</);
+
+// errors: Stop is blocked once per error per session, never on a stop that follows a block
+const runErrors = (event: unknown, attended: string) =>
+	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "errors"], {
+		input: JSON.stringify(event),
+		encoding: "utf8",
+		env: { ...process.env, HOME: dir, CLAUDE_CODE_SESSION_ATTENDED: attended },
+	});
+const errLog = join(dir, "errors.jsonl");
+writeFileSync(errLog, `${turn}\n`);
+const stopped = { session_id: "e1", transcript_path: errLog, cwd: dir };
+assert.equal(runErrors({ ...stopped, stop_hook_active: true }, "1").stdout, "");
+const offered = JSON.parse(runErrors(stopped, "1").stdout);
+assert.equal(offered.decision, "block");
+assert.match(offered.reason, /HTTP 404/);
+assert.equal(runErrors(stopped, "1").stdout, "", "an error is offered once per session");
+
+// errors: an unattended run is never held; its hits go to the log
+assert.equal(runErrors({ ...stopped, session_id: "e2" }, "0").stdout, "");
+const logged = readFileSync(join(dir, ".local/state/agent1/errors.log"), "utf8").trim().split("\n").map((row) => JSON.parse(row));
+assert.deepEqual(logged.map((row) => [row.session, row.tool]), [["e2", "Bash"], ["e2", "Read"]]);
+
+// errors: an ignored phrase is dropped for good; error-ignore adds it once and lists the file
+assert.equal(run(["error-ignore"], {}, dir).status, 1);
+run(["error-ignore", "Not Found"], {}, dir);
+assert.match(run(["error-ignore", "not found"], {}, dir).stdout, /error_ignore\.txt:\nNot Found\n$/, "a phrase is stored once");
+run(["error-ignore", "does not exist"], {}, dir);
+assert.equal(runErrors({ ...stopped, session_id: "e3" }, "1").stdout, "");
 
 rmSync(dir, { recursive: true, force: true });
 console.log("ok - hook");

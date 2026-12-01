@@ -47,15 +47,25 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 | `PreToolUse` on Bash and Edit       | `guard`             | command guard, edit guard        |
 | `PostToolUse`, `PostToolUseFailure` | `nudge`             | failure nudge                    |
 | `Stop`                              | `lint`              | harness lint                     |
+| `Stop`, `SubagentStop`              | `question`          | question guard                   |
+| `Stop`                              | `errors`            | error menu (Claude Code only)    |
 
-A fifth command, `telegraph on|off|status`, flips the shared voice switch from a
-shell. The rule lives in the extension; the entry point only translates the
+`errors` scans the turn's tool output for failed calls and error signs. On a
+hit it hands them back to the model, which judges them and asks about each real
+one as a menu: fix now, add a task, ignore always or skip. Each error is offered
+once per session; `error-ignore "<phrase>"` adds a line to
+`~/.local/state/agent1/error_ignore.txt`, which drops it for good.
+
+Two more commands run from a shell: `telegraph on|off|status` flips the shared
+voice switch, and `error-ignore "<phrase>"|list` edits or prints that file. The rule lives in the extension; the entry point only translates the
 event, so changing a rule changes it in both harnesses.
 
 The entry point's contract: exit 0 allows, with the hook's JSON on stdout when
 it has something to say; exit 2 blocks (guard), stderr is the reason; exit 1 is
-a usage error. `HOME` locates every path; it reads no other environment
-variable. For the Stop hook it finds the edited files by reading the
+a usage error. `HOME` locates every path. The only other variable it reads is
+`CLAUDE_CODE_SESSION_ATTENDED`: Claude Code sets it to `0` when no one is
+watching, and `errors` then writes to `~/.local/state/agent1/errors.log`
+instead of holding the run. For the Stop hook it finds the edited files by reading the
 transcript for Edit, Write and NotebookEdit tool calls. Each hook costs about
 0.1 s of startup (measured 2026-10-08). Claude's own `/telegraph` command is
 archived.

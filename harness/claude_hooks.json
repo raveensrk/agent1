@@ -58,6 +58,11 @@
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" question",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" errors",
+            "timeout": 10
           }
         ]
       }

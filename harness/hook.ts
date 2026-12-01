@@ -21,18 +21,29 @@
  *   nudge      PostToolUse(Failure)  failure_nudge: a line to the user after
  *                                 NUDGE_AT failures in a row; also settles
  *                                 shared_tree_guard after the call
+ *   errors     Stop               error_menu: the turn's failed calls and
+ *                                 error signs, each offered once per session,
+ *                                 handed back to be judged and asked as a
+ *                                 menu of fixes; an unattended run logs them
+ *                                 instead and is never held
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
+ *   error-ignore <phrase>|list    add a phrase to the errors ignore file, or
+ *                                 print the file
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
  * Per-session state (lint nudges, question blocks, failure streak, trees seen) is in
- * ~/.local/state/agent1/sessions/<session_id>.json.
+ * ~/.local/state/agent1/sessions/<session_id>.json; the errors already
+ * offered are beside it in <session_id>.errors.json, a file of their own
+ * because the Stop hooks run at once and would overwrite each other.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
  * and harness/extensions/telegraph.md under ~/repos/agent1, and the switch in
  * ~/.local/state/agent1/telegraph.json; lint runs ~/repos/agent1/harness/lint.py.
- * Writes the session state above and, for telegraph on|off, the switch. HOME
- * locates every path; no other environment variable.
+ * Writes the session state above and, for telegraph on|off, the switch; errors
+ * reads ~/.local/state/agent1/error_ignore.txt and writes errors.log there.
+ * HOME locates every path. CLAUDE_CODE_SESSION_ATTENDED=0, which Claude Code
+ * sets for a run with no one watching, turns the errors menu into a log line.
  *
  * Exit: 0 allow, with the hook's JSON on stdout when it has something to say;
  * 2 block (guard), stderr the reason; 1 usage error.
@@ -41,11 +52,12 @@
  *        harness/hook.ts -h | --help | help
  * Example: node --experimental-strip-types harness/hook.ts telegraph status
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
+import { errorBlock, freshHits, IGNORE_PATH, ignorePhrases, LOG_PATH, turnHits } from "./extensions/error_menu.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
 import { MAX_QUESTION_BLOCKS, questionBlock, STEER } from "./extensions/question_guard.ts";
@@ -231,6 +243,56 @@ function question(event: Event): number {
 	return 0;
 }
 
+function readOr(path: string, fallback: string): string {
+	try {
+		return readFileSync(path, "utf8");
+	} catch {
+		return fallback;
+	}
+}
+
+const IGNORE_COMMAND = `node --experimental-strip-types ${join(homedir(), "repos/agent1/harness/hook.ts")} error-ignore`;
+
+/** Hand the turn's new errors back to be judged and asked as a menu; log them when no one is watching. */
+function errors(event: Event): number {
+	// stop_hook_active: this stop follows a block, so its errors were handed over at the stop before.
+	if (event.stop_hook_active || !event.transcript_path) return 0;
+	const transcript = readOr(event.transcript_path, "");
+	if (!transcript) return 0;
+	const seenPath = statePath(event).replace(/\.json$/, ".errors.json");
+	let seen: string[] = [];
+	try {
+		seen = JSON.parse(readFileSync(seenPath, "utf8"));
+	} catch {}
+	const hits = freshHits(turnHits(transcript), seen, ignorePhrases(readOr(IGNORE_PATH, "")));
+	if (hits.length === 0) return 0;
+	mkdirSync(STATE_DIR, { recursive: true });
+	writeFileSync(seenPath, `${JSON.stringify([...seen, ...hits.map((hit) => hit.key)])}\n`);
+	if (process.env.CLAUDE_CODE_SESSION_ATTENDED === "0") {
+		const at = new Date().toISOString();
+		const rows = hits.map((hit) => JSON.stringify({ at, session: event.session_id, cwd: event.cwd, tool: hit.tool, call: hit.call, lines: hit.lines }));
+		appendFileSync(LOG_PATH, `${rows.join("\n")}\n`);
+		return 0;
+	}
+	process.stdout.write(`${JSON.stringify({ decision: "block", reason: errorBlock(hits, IGNORE_COMMAND) })}\n`);
+	return 0;
+}
+
+/** Add a phrase to the ignore file, or print the file. */
+function errorIgnore(phrase: string): number {
+	if (!phrase) {
+		process.stderr.write('usage: hook.ts error-ignore "<phrase>"|list\n');
+		return 1;
+	}
+	if (phrase !== "list") {
+		mkdirSync(dirname(IGNORE_PATH), { recursive: true });
+		const file = readOr(IGNORE_PATH, "");
+		if (!ignorePhrases(file).includes(phrase.toLowerCase())) appendFileSync(IGNORE_PATH, `${file && !file.endsWith("\n") ? "\n" : ""}${phrase}\n`);
+	}
+	process.stdout.write(`${IGNORE_PATH}:\n${readOr(IGNORE_PATH, "")}`);
+	return 0;
+}
+
 /** Count failures in a row; tell the user once when the streak hits NUDGE_AT. */
 function nudge(event: Event): number {
 	const state = loadState(event);
@@ -273,7 +335,8 @@ function telegraph(word: string): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|question|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n       hook.ts -h|--help|help\n";
+	"usage: hook.ts guard|lint|question|errors|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n" +
+	'       hook.ts error-ignore "<phrase>"|list\n       hook.ts -h|--help|help\n';
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -292,6 +355,8 @@ async function main(argv: string[]): Promise<number> {
 		return 0;
 	}
 	if (command === "telegraph") return telegraph(arg.trim().toLowerCase());
+	if (command === "error-ignore") return errorIgnore(arg.trim());
+	if (command === "errors") return errors(readStdin());
 	if (command === "rules") return rules();
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
