@@ -47,6 +47,8 @@ ______________________________________________________________________
 
 Verify a library call in a scratch buffer or a one-liner before using it in code.
 
+A Vim mapping, picker or popup is driven once in a Rex pane with the real vimrc before it is called done; headless tests (`vim -u NONE -Es`) do not load the user's maps or plugins. On 01 Dec 2026 three bugs passed 25 headless tests and showed only in the real Vim: `v` remapped to block select, a wrong fzf check, insert mode lost after a pick.
+
 ______________________________________________________________________
 
 A bulk or destructive change prints a per-file plan first, then applies, and a formatter or rewriter is proven on copies before it sweeps: run it on one or two representative files in `~/tmp`, diff the result, then apply it across the tree. The sweep that skipped that step rewrote 15 `SKILL.md` frontmatter blocks on 04 Oct 2026.

@@ -22,3 +22,9 @@ An idea leaves this log when the user takes it up or turns it down.
 - 2026-12-01 Optimus Prime: I asked the user whether the phone was ready though devicectl could tell me; poll the device state with Monitor, a habit for docs/rules/working_style.md.
 - 2026-12-01 Optimus Prime: the 103-character socket limit bit twice in one session; make probe.Listen fail with 'path too long, set MYGUI_PROBE_DIR' in my_gui_framework probe/probe.go.
 - 2026-12-01 Optimus Prime: a long grilling ends with decisions only in chat; a grill now ends by offering to save them; added to docs/rules/working_style.md.
+- 2026-12-01 Optimus Prime: the transclude syntax lived in two places (Pandoc filter in ~/tmp, Vim plugin); moved the filter to ~/dot/config/pandoc/filters/transclude.lua. Done.
+- 2026-12-01 Optimus Prime: ~/dot/install.sh had no step linking Pandoc filters into the user data directory; added ~/dot/lib/pandoc.sh. Done.
+- 2026-12-01 Optimus Prime: Vim plugin and Pandoc filter had no shared test and drifted in one session; added ~/dot/tests/test_md_transclude.py. Done.
+- 2026-12-01 Optimus Prime: ~/dot/AGENTS.md says tests run with `python3 -m pytest tests/`, but Homebrew python3 (3.15) has no pytest; fix the line in ~/dot/AGENTS.md or add pytest to ~/dot/packages/macos.sh. Open.
+- 2026-12-01 Optimus Prime: the Vim plugin parsed Markdown by regex and trailed Pandoc; ~/dot/config/vim/plugin/md_transclude.vim now calls the filter on yank, one parser for both. Done.
+- 2026-12-01 Optimus Prime: headless tests passed while three bugs showed only in a real Vim (`v` remap, fzf check, insert mode); a Vim mapping or picker is driven once in a Rex pane with the real vimrc; added to docs/rules/working_style.md.
