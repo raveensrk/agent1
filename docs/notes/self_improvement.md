@@ -15,3 +15,10 @@ An idea leaves this log when the user takes it up or turns it down.
 - 2026-12-01 Optimus Prime: an "Unknown skill" error is retried with the exact name from the skills list before falling back to the CLI, so the skill's rules are read (task-router-2 was called as agents:task-router-2, then used without its rules: its data repo got committed); added to docs/rules/working_style.md.
 - 2026-11-30 Optimus Prime: shared_tree_guard warns once per tree per session, so it stayed silent when a second session began editing ~/repos/agent1 an hour after its first notice there; re-arm the warning once the session's own call leaves the tree clean; would change harness/extensions/shared_tree_guard.ts.
 - 2026-12-01 Optimus Prime: `~/.claude/CLAUDE.md` and `~/AGENTS.md` point to `~/repos/agent1/common.md`, which does not exist; repoint both to `~/repos/agent1/docs/rules/README.md`.
+- 2026-12-01 Optimus Prime: port-app skill allows four questions a call, working_style.md allows one a call per 60 s; make the skill say one (agent1/skills/port-app/SKILL.md).
+- 2026-12-01 Optimus Prime: `mgprobe` rejects a host's own `Handle` commands such as `ios`, so the spike used `nc -U`; pass unknown commands through in `cmd/mgprobe/main.go` of my_gui_framework.
+- 2026-12-01 Optimus Prime: a check that asks the app also wakes it, hiding a dead wake path; add "verify wakes without asking" to the terminal rule in my_gui_framework `AGENTS.md`.
+- 2026-12-01 Optimus Prime: I committed before reading a run's result and shipped a failing out_pass.txt in my_gui_framework; chain the commit on the script's exit status, a habit for docs/rules/git.md.
+- 2026-12-01 Optimus Prime: I asked the user whether the phone was ready though devicectl could tell me; poll the device state with Monitor, a habit for docs/rules/working_style.md.
+- 2026-12-01 Optimus Prime: the 103-character socket limit bit twice in one session; make probe.Listen fail with 'path too long, set MYGUI_PROBE_DIR' in my_gui_framework probe/probe.go.
+- 2026-12-01 Optimus Prime: a long grilling ends with decisions only in chat; a grill now ends by offering to save them; added to docs/rules/working_style.md.

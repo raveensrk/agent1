@@ -20,6 +20,8 @@ ______________________________________________________________________
 
 Grill me and ask clarifying questions until you understand the task before starting a task.
 
+A grilling of more than three questions ends by offering to save the decisions, through the question tool: as a task note, or in the project's requirements file. Decisions left only in chat are lost with the session. On 01 Dec 2026 a 20-question design grilling ended with nothing saved.
+
 A request that changes what a saved number or saved data means always gets a question first, however clear it sounds. Example: "let each id be unique" was built on a guess as letter ids (`r3`), when it meant one plain number for every record in the file.
 
 ______________________________________________________________________
