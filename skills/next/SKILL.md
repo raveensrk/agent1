@@ -20,7 +20,8 @@ Run only when the user types `/next`. Never on your own.
 Count these kinds, nothing else:
 
 1. Unfinished - left half done, skipped, or not verified.
-2. Risk - bug, edge case, missing test the work exposed.
+2. Risk - bug, edge case, missing test the work exposed. First of
+   these: anything shipped that no check could verify.
 3. Follow-up - natural next work the task turned up.
 4. Ship - commit, push, open PR, update docs.
 
