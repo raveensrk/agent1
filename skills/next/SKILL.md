@@ -22,7 +22,8 @@ Count these kinds, nothing else:
 1. Unfinished - left half done, skipped, or not verified.
 2. Risk - bug, edge case, missing test the work exposed. First of
    these: anything shipped that no check could verify.
-3. Follow-up - natural next work the task turned up.
+3. Follow-up - natural next work the task turned up. When it is a step
+   toward something the user is waiting for, name that thing in the label.
 4. Ship - commit, push, open PR, update docs.
 
 No fresh ideas unrelated to this session's work.
