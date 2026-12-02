@@ -68,6 +68,9 @@ Read when the task touches it:
   and the walker. Loaded only when `~/repos` exists.
 - [removal.md](removal.md) - plan first, Trash by default, casks one at a time,
   TCC leftovers.
+- [independent_check.md](independent_check.md) - a subagent changed saved
+  data: the parent judges it with a check the subagent did not write, run
+  on a copy of real data.
 - [skill_improvement.md](skill_improvement.md) - creating or editing a skill:
   every new skill gets an `Improve this skill` step, and the steps a skill
   follows to suggest and apply an edit to itself.
