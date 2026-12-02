@@ -33,8 +33,9 @@ Run all eight. Each ends as `ok` or as loose ends.
    later and not done.
 6. Task list - tasks in task-router-2 the session finished but did not mark
    done.
-7. Open improvement notes - suggestions the session made that got no yes or
-   no.
+7. Waiting ideas - `~/repos/agent1/skills/ideas/ideas.py count` above 0.
+   The fix is the [ideas skill](../ideas/SKILL.md): it opens the review in
+   its own tab. Never explain an idea here.
 8. Installed versus source - a tool changed but not reinstalled, docs that no
    longer match the code.
 

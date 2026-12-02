@@ -30,41 +30,30 @@ one way to improve agent1: a rule that was missing, wrong or ignored, a step
 done by hand that a script or check could do, a mistake that cost a turn, a
 question that should not have been needed.
 
-- When one is found, end the reply with five numbered lines under the
-  heading `Optimus Prime: an idea to improve my rules`:
-    1. `What happened:` what took place in this session.
-    2. `The problem:` why that is a risk or a cost.
-    3. `Example:` one picture from everyday life.
-    4. `My idea:` the change, in one or two sentences.
-    5. `What I need from you:` yes or no; nothing changes until a yes.
-- Write those lines for someone new to the topic: everyday words, short
-  sentences, one thought per line. No file paths, commit ids or tool names;
-  say "helper", not "subagent". Telegraph voice does not apply to them.
-- The yes or no is then asked with the question tool, as every question is.
-- Append one dated line to
-  [notes/self_improvement.md](../notes/self_improvement.md):
-  `Optimus Prime: <the improvement, and the file it would change>`. The log
-  line stays short and technical; the paths belong there.
-- Report only: change nothing until the user says yes.
-- Nothing worth improving, or the same idea already in the log: say nothing.
+- When one is found, save it as a file and say nothing about it in the
+  reply. The work chat stays about the work.
+- Make the file with
+  `~/repos/agent1/skills/ideas/ideas.py new --title "<a few plain words>"`,
+  then fill every section of the template it writes. The review happens
+  later, in a chat that never saw this session, so the file must stand
+  alone: what happened, the problem, an everyday example, the idea, the
+  evidence, and the exact change proposed.
+- Write it for someone new to the topic: everyday words, short sentences,
+  one thought per line. Say "helper", not "subagent". Paths, commands and
+  numbers belong under Evidence and Proposed change.
+- The file goes to the private ideas folder (`ideas.py dir`), so it may
+  name the real project. Commit it there. If that folder cannot be made,
+  append one dated line to
+  [notes/self_improvement.md](../notes/self_improvement.md) instead.
+- Report only: change nothing until the user says yes. The yes is given in
+  a review, run by the [ideas skill](../../skills/ideas/SKILL.md) when the
+  user asks for it. The status line shows how many ideas wait.
+- Nothing worth improving, or the same idea already saved: do nothing.
+  `ideas.py list --all` shows what is saved, declined ones included.
 
-The format to match:
-
-```text
-Optimus Prime: an idea to improve my rules
-
-1. What happened: three helpers changed your data files today. Each one
-   said "all tests pass".
-2. The problem: a helper tests its own work. Its tests can be wrong the
-   same way its code is.
-3. Example: a student marks their own exam with their own answer key. A
-   wrong key still gives 100.
-4. My idea: a new rule. I check a helper's data change with a separate
-   tool, on a copy of your file.
-5. What I need from you: yes or no. Nothing changes until you say yes.
-```
-
-Asked for on 2026-12-02: the one-line form was too dense to follow.
+Until 2026-12-02 the idea was one line at the end of the reply. It buried
+the answer, came at the wrong moment, was too dense to follow and scrolled
+away.
 
 ## Tests for simple fixes
 

@@ -9,6 +9,7 @@ by registering this repo with [install.py](../install.py).
 - [detective-ant](detective-ant/SKILL.md) - Checks a change against its task, issue or plan and finds real bugs, each with a cause and fix plan: by hand, or as Ishikari's detective ants.
 - [docs-to-doorstop](docs-to-doorstop/SKILL.md) - Turns a folder of docs and specs into a full ASPICE 4.0 V-model Doorstop tree (SYS, HWE, SWE), asking every doubt first and proving it with a checker.
 - [docs](docs/SKILL.md) - Creates or updates `docs/design/`, run by hand after a task: a book-style design doc complete enough to rebuild the repo from.
+- [ideas](ideas/SKILL.md) - Reviews Optimus Prime's saved improvement ideas apart from any work chat: a list, one idea at a time in plain words, then yes, no or later.
 - [investigator-ant](investigator-ant/SKILL.md) - Investigates a task, proves it can be built, then plans it: in the session by hand, or as specs and plans for Ishikari.
 - [ishikari](ishikari/SKILL.md) - Runs the Ishikari ant workflow on a task: review, plan, parallel build, check, fix, test together and merge, stopping only to ask.
 - [janitor-ant](janitor-ant/SKILL.md) - Cleans only the code a change added or touched, with no change in behaviour: by hand after a yes, or as Ishikari's janitor ant.
