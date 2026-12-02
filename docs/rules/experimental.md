@@ -44,12 +44,31 @@ question that should not have been needed.
     - Title: a few plain words that say what would get better.
     - Project: the repo the change would be made in, such as `agent1`.
     - Kind: one tag in use already: `rule`, `skill`, `bug` or `feature`.
-- The note is the whole idea, since the session that works on it later
-  never saw this one. Its headings, in this order: `## What happened`,
-  `## The problem`, `## Example` (one picture from everyday life),
-  `## My idea`, `## Evidence` (commands, output, numbers, dates),
-  `## Proposed change` (the file and the exact text), `## Where it came
-  from` (the date and the project being worked on).
+- The note is the whole idea and the whole brief. The session that works
+  on it later never saw this one, and must be able to start from the note
+  and the repo alone, asking nothing. Its headings, in this order:
+    1. `## What happened`
+    2. `## The problem`
+    3. `## Example` - one picture from everyday life.
+    4. `## My idea`
+    5. `## Evidence` - commands, output, numbers, dates.
+    6. `## Start here` - what a new session reads and runs first: the
+       repo, each file with its full path and the heading or line that
+       matters, and the state today as a command with its result and the
+       date it was run.
+    7. `## Plan` - the steps, in order, small enough to do one at a time.
+    8. `## Proposed change` - the file and the exact text to add or
+       replace, as it would be written.
+    9. `## Acceptance` - how to tell it is done: the check to run and the
+       result that means yes.
+    10. `## Rules that apply` - what the change must respect: the lint or
+        test to run, the commit style, made-up names in a public repo,
+        what must not be touched.
+    11. `## Open questions` - what only the user can decide, or `none`.
+    12. `## Where it came from` - the date and the project worked on.
+- Before adding it, read the note as a stranger would. Anything a new
+  session would have to ask, look up in this chat or guess is missing:
+  add it. A claim about a file is checked now, not remembered.
 - Write the note for someone new to the topic: everyday words, short
   sentences, one thought per line. Say "helper", not "subagent". Paths
   and commands belong under Evidence and Proposed change.
