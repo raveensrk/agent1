@@ -23,3 +23,16 @@ macOS commands:
 Do not use `-new-window`, `open -na`, or `open -a Firefox URL`. Those can spawn a window.
 
 A window's frame is not the app's to set on this machine: AeroSpace and Rectangle manage windows, so an accessibility frame shows the tile, not what the code asked for. Verify geometry with `screencapture -o -l <windowid>` and check for a running tiler before blaming AppKit.
+
+A headless screenshot of a page follows the same order: Firefox first.
+Google Chrome may be absent, and the Playwright tool needs it too. Give
+Firefox its own profile folder so a running Firefox is left alone:
+
+```sh
+/Applications/Firefox.app/Contents/MacOS/firefox --headless --no-remote \
+	--profile ~/tmp/ffprofile --window-size=1600,1200 \
+	--screenshot ~/tmp/page.png file:///home/demo/page.html
+```
+
+On 02 Dec 2026 a Chrome path and then Playwright both failed on a Mac with
+no Chrome, and the page went unchecked until Firefox was tried.
