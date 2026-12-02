@@ -20,6 +20,8 @@ The tool beside this file does the listing and the state changes:
 ## 1. Where to run
 
 - Called with `review`: you are already in the review chat. Go to step 2.
+  Do not rename the Rex session: the tab shares it with the work chat that
+  opened it.
 - Called any other way, inside a Rex terminal (`$REX_BLOCK` is set): run
   `ideas.py open`. It opens a new tab named `ideas` with its own chat.
   Tell the user the tab is open and stop; the review happens there.
