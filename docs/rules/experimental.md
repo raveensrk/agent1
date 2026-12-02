@@ -30,30 +30,48 @@ one way to improve agent1: a rule that was missing, wrong or ignored, a step
 done by hand that a script or check could do, a mistake that cost a turn, a
 question that should not have been needed.
 
-- When one is found, save it as a file and say nothing about it in the
+- When one is found, add it as a task and say nothing about it in the
   reply. The work chat stays about the work.
-- Make the file with
-  `~/repos/agent1/skills/ideas/ideas.py new --title "<a few plain words>"`,
-  then fill every section of the template it writes. The review happens
-  later, in a chat that never saw this session, so the file must stand
-  alone: what happened, the problem, an everyday example, the idea, the
-  evidence, and the exact change proposed.
-- Write it for someone new to the topic: everyday words, short sentences,
-  one thought per line. Say "helper", not "subagent". Paths, commands and
-  numbers belong under Evidence and Proposed change.
-- The file goes to the private ideas folder (`ideas.py dir`), so it may
-  name the real project. Commit it there. If that folder cannot be made,
-  append one dated line to
-  [notes/self_improvement.md](../notes/self_improvement.md) instead.
-- Report only: change nothing until the user says yes. The yes is given in
-  a review, run by the [ideas skill](../../skills/ideas/SKILL.md) when the
-  user asks for it. The status line shows how many ideas wait.
-- Nothing worth improving, or the same idea already saved: do nothing.
-  `ideas.py list --all` shows what is saved, declined ones included.
+- Add it with the task router, into the ideas file, with no due date and
+  no priority:
+
+  ```sh
+  task-router-2 add "<title>" --file ~/repos/agent2/tasks.rec \
+    --project <repo> --tag ai_agent_self_improvement_idea --tag <kind> \
+    --note-file <file under ~/tmp>
+  ```
+
+    - Title: a few plain words that say what would get better.
+    - Project: the repo the change would be made in, such as `agent1`.
+    - Kind: one tag in use already: `rule`, `skill`, `bug` or `feature`.
+- The note is the whole idea, since the session that works on it later
+  never saw this one. Its headings, in this order: `## What happened`,
+  `## The problem`, `## Example` (one picture from everyday life),
+  `## My idea`, `## Evidence` (commands, output, numbers, dates),
+  `## Proposed change` (the file and the exact text), `## Where it came
+  from` (the date and the project being worked on).
+- Write the note for someone new to the topic: everyday words, short
+  sentences, one thought per line. Say "helper", not "subagent". Paths
+  and commands belong under Evidence and Proposed change.
+- The ideas file is private, so the note may name the real project. An
+  approved rule that lands in a public repo uses made-up names.
+- Report only: change nothing until the user says yes. The user works the
+  ideas one at a time, when they choose:
+  `task-router-2 list --tag ai_agent_self_improvement_idea`.
+- Asked to work on one: first explain it in five numbered lines - what
+  happened, the problem, an example, my idea, what I need from you - then
+  ask with the question tool. Yes: make the change, then
+  `task-router-2 done <ref> --evidence "<what changed>"`. No:
+  `task-router-2 obsolete <ref> --reason "<the user's reason>"`. Later:
+  `task-router-2 postpone <ref> +1w`.
+- Nothing worth improving, or the same idea already there: do nothing.
+  `task-router-2 search <words>` finds it, closed ones too.
+- The ideas file missing or not listed in the task router's config: say so
+  in one line and add nothing.
 
 Until 2026-12-02 the idea was one line at the end of the reply. It buried
 the answer, came at the wrong moment, was too dense to follow and scrolled
-away.
+away. The status line shows how many ideas are open.
 
 ## Tests for simple fixes
 

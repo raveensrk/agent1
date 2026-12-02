@@ -4,9 +4,9 @@ One line per idea Optimus Prime found at the end of a task
 ([experimental.md](../rules/experimental.md), Self improvement). Newest last.
 An idea leaves this log when the user takes it up or turns it down.
 
-Closed on 2026-12-02. An idea is now a file of its own in the private ideas
-folder, reviewed with the [ideas skill](../../skills/ideas/SKILL.md); the 15
-entries still open that day became files there. What follows is history.
+Closed on 2026-12-02. An idea is now a task in the task router, tagged
+`ai_agent_self_improvement_idea`, in a private task file; the 15 entries
+still open that day became tasks there. What follows is history.
 
 - 2026-11-30 Optimus Prime: an "unused apps" scan must check running processes and login items before listing an app as unused (Stats was listed as idle while running); add to docs/rules/removal.md.
 - 2026-11-30 Optimus Prime: GNU `stat` is first on PATH here, so BSD `stat -f %z` fails; add to docs/rules/macos.md: use `wc -c < file` or `/usr/bin/stat -f`.

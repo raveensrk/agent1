@@ -33,9 +33,9 @@ Run all eight. Each ends as `ok` or as loose ends.
    later and not done.
 6. Task list - tasks in task-router-2 the session finished but did not mark
    done.
-7. Waiting ideas - `~/repos/agent1/skills/ideas/ideas.py count` above 0.
-   The fix is the [ideas skill](../ideas/SKILL.md): it opens the review in
-   its own tab. Never explain an idea here.
+7. Unsaved ideas - an improvement idea the session had and did not add as
+   a task (`docs/rules/experimental.md`, Self improvement). Never explain
+   an idea here.
 8. Installed versus source - a tool changed but not reinstalled, docs that no
    longer match the code.
 
