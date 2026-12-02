@@ -30,12 +30,41 @@ one way to improve agent1: a rule that was missing, wrong or ignored, a step
 done by hand that a script or check could do, a mistake that cost a turn, a
 question that should not have been needed.
 
-- When one is found, end the reply with one line:
-  `Optimus Prime: <the improvement, and the file it would change>`.
-- Append the same line, dated, to
-  [notes/self_improvement.md](../notes/self_improvement.md).
+- When one is found, end the reply with five numbered lines under the
+  heading `Optimus Prime: an idea to improve my rules`:
+    1. `What happened:` what took place in this session.
+    2. `The problem:` why that is a risk or a cost.
+    3. `Example:` one picture from everyday life.
+    4. `My idea:` the change, in one or two sentences.
+    5. `What I need from you:` yes or no; nothing changes until a yes.
+- Write those lines for someone new to the topic: everyday words, short
+  sentences, one thought per line. No file paths, commit ids or tool names;
+  say "helper", not "subagent". Telegraph voice does not apply to them.
+- The yes or no is then asked with the question tool, as every question is.
+- Append one dated line to
+  [notes/self_improvement.md](../notes/self_improvement.md):
+  `Optimus Prime: <the improvement, and the file it would change>`. The log
+  line stays short and technical; the paths belong there.
 - Report only: change nothing until the user says yes.
 - Nothing worth improving, or the same idea already in the log: say nothing.
+
+The format to match:
+
+```text
+Optimus Prime: an idea to improve my rules
+
+1. What happened: three helpers changed your data files today. Each one
+   said "all tests pass".
+2. The problem: a helper tests its own work. Its tests can be wrong the
+   same way its code is.
+3. Example: a student marks their own exam with their own answer key. A
+   wrong key still gives 100.
+4. My idea: a new rule. I check a helper's data change with a separate
+   tool, on a copy of your file.
+5. What I need from you: yes or no. Nothing changes until you say yes.
+```
+
+Asked for on 2026-12-02: the one-line form was too dense to follow.
 
 ## Tests for simple fixes
 
