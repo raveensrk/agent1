@@ -153,6 +153,13 @@ screen of a GUI or web UI app.
 - Why: agents can test the screen exactly, we control every line that draws
   it, and speed. The three weigh the same; when they disagree, ask me.
 - A new GUI or web UI app that seems to need a UI library: stop and ask.
+- Failed, 2026-12-02: our own GUI toolkit in Clojure on the JVM, with its
+  own window and Metal drawer through `java.lang.foreign`. All 28 widgets,
+  a gallery and the speed limits worked, but the open gallery used 378 MB
+  (117 MB Java heap in use, Java's default ceiling 4 GB). I judged that too
+  much memory for a small app. The cost comes from the JVM and Clojure, not
+  from the widgets, so a JVM toolkit is ruled out for app screens. The
+  project and its data were removed.
 
 ## Lemmax trial
 
