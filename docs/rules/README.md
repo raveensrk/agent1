@@ -71,6 +71,9 @@ Read when the task touches it:
 - [skill_improvement.md](skill_improvement.md) - creating or editing a skill:
   every new skill gets an `Improve this skill` step, and the steps a skill
   follows to suggest and apply an edit to itself.
+- [skill_install.md](skill_install.md) - a tool that ships a skill: install a
+  stub that runs the tool for its guide, the way Rex does; marker, dry run,
+  remove.
 
 
 ## CLI programs
