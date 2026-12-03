@@ -48,4 +48,7 @@ The grid, the commands and the check contract live in
   syntax. Never block without steering; the next attempt must be the right one.
 - When code needs a semantic decision (is this a refund request, is this line
   relevant), call Jev for a typed, threshold-able answer instead of asking an
-  LLM for JSON. See [typesafe-ai](~/.agents/skills/typesafe-ai/SKILL.md).
+  LLM for JSON. See the
+  [typesafe-ai skill](https://github.com/typesafe-ai/skills/blob/main/skills/typesafe-ai/SKILL.md);
+  it is not installed here. Jev is a hosted model, so what it reads leaves
+  the machine.
