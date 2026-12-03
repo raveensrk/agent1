@@ -26,6 +26,12 @@ and Claude Code afterwards. What it changes, and what it never touches, is in
 [Install and uninstall](../design/07_install_and_uninstall.md);
 `install.py -h` lists every flag.
 
+It also copies the skills listed in
+[external_skills.json](../../config/external_skills.json) from other GitHub
+repos, each at one pinned commit, into `~/.agents/skills` and
+`~/.claude/skills`. A skill already there is left alone. To add one, add an
+entry with its repo, commit and files, and read the skill before you pin it.
+
 | Harness     | How it loads this repo                                                            |
 | ----------- | --------------------------------------------------------------------------------- |
 | pi          | the clone in pi's `packages`; the package declares skills, prompts and extensions |

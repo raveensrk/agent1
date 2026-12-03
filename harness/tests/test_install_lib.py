@@ -197,6 +197,53 @@ class InstallLib(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(install_lib.CLAUDE_INSTALL, out)
 
+    SKILL = {"name": "demo-skill", "repo": "someone/skills", "commit": "abc123",
+             "path": "skills/demo-skill", "files": ["SKILL.md"]}
+
+    def run_skill(self, *args, commit="abc123"):
+        fetched = []
+        saved, install_lib.fetch = install_lib.fetch, lambda url: fetched.append(url) or b"guide\n"
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = install_lib.main(self.repo, list(args), skills=[dict(self.SKILL, commit=commit)])
+        finally:
+            install_lib.fetch = saved
+        return code, out.getvalue(), fetched
+
+    def test_skill_is_copied_once_updated_and_removed(self):
+        os.makedirs(os.path.join(self.home, ".agents"))
+        copies = [os.path.join(self.home, d, "skills", "demo-skill", "SKILL.md")
+                  for d in (".agents", ".claude")]
+        _, out, fetched = self.run_skill()
+        self.assertIn("install", out)
+        self.assertEqual(fetched, [])
+        self.assertFalse(os.path.exists(copies[0]))
+
+        _, _, fetched = self.run_skill("--apply")
+        self.assertEqual(fetched, [
+            "https://raw.githubusercontent.com/someone/skills/abc123/skills/demo-skill/SKILL.md"] * 2)
+        for copy in copies:
+            self.assertFalse(os.path.islink(os.path.dirname(copy)))
+            with open(copy) as handle:
+                self.assertEqual(handle.read(), "guide\n")
+        self.assertEqual(self.run_skill("--apply")[2], [])
+
+        self.assertIn("update ", self.run_skill(commit="def456")[1])
+        self.assertEqual(len(self.run_skill("--apply", commit="def456")[2]), 2)
+
+        self.run_skill("--uninstall", "--apply")
+        self.assertFalse(os.path.exists(copies[0]))
+        self.assertFalse(os.path.exists(copies[1]))
+
+    def test_skill_someone_else_installed_is_left_alone(self):
+        theirs = os.path.join(self.home, ".claude", "skills", "demo-skill")
+        os.makedirs(theirs)
+        _, out, fetched = self.run_skill("--apply")
+        self.assertIn("left alone", out)
+        self.assertEqual(fetched, [])
+        self.run_skill("--uninstall", "--apply")
+        self.assertTrue(os.path.isdir(theirs))
+
     def test_save_keeps_mode(self):
         os.chmod(self.pi, 0o600)
         self.run_main("--apply")

@@ -1,0 +1,11 @@
+{
+  "skills": [
+    {
+      "name": "typesafe-ai",
+      "repo": "typesafe-ai/skills",
+      "commit": "302eea662c54bca6730873fe245bec1d69ebc23d",
+      "path": "skills/typesafe-ai",
+      "files": ["SKILL.md", "LICENSE"]
+    }
+  ]
+}

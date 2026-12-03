@@ -21,6 +21,13 @@ its checkout, through each harness's own load path:
           ~/.claude/plugins/*.json, so a dry run and --check need no CLI.
   codex   not wired yet; skipped with a note while ~/.codex exists.
 
+A repo may also name skills that live in someone else's GitHub repo (`skills=`
+in `main`). Each is copied, at one pinned commit, into ~/.agents/skills/NAME
+(pi, Codex and the rest) and ~/.claude/skills/NAME (Claude Code): real files,
+never a link. A marker file beside the copy holds the commit, so a new pin
+updates it and uninstall removes only our own copies. A skill of the same name
+that carries no marker is someone else's and is left alone.
+
 A harness whose home directory is missing is skipped. `git pull` in the repo
 updates every harness on its next start.
 
@@ -46,6 +53,7 @@ import os
 import shutil
 import subprocess
 import time
+import urllib.request
 
 HOME = os.path.expanduser("~")
 TRASH = os.path.join(HOME, ".Trash")
@@ -58,6 +66,11 @@ CLAUDE_KNOWN = os.path.join(HOME, ".claude", "plugins", "known_marketplaces.json
 CLAUDE_INSTALLED = os.path.join(HOME, ".claude", "plugins", "installed_plugins.json")
 CLAUDE_INSTALL = "curl -fsSL --max-time 60 https://claude.ai/install.sh | bash"
 CODEX_HOME = os.path.join(HOME, ".codex")
+
+# Where a skill from another repo is copied: (skills folder, harness home).
+SKILL_DIRS = [("~/.agents/skills", "~/.agents"), ("~/.claude/skills", "~/.claude")]
+SKILL_MARKER = ".installed_by_install_lib"
+RAW = "https://raw.githubusercontent.com/%s/%s/%s/%s"
 
 # Directories older installers filled with links back into a repo.
 LEGACY_DIRS = [
@@ -207,6 +220,57 @@ def codex(run: Run, repo: str, remove: bool) -> None:
     run.say("skip", CODEX_HOME, "codex wiring not written yet")
 
 
+def fetch(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=60) as reply:
+        return reply.read()
+
+
+def skill(run: Run, spec: dict, remove: bool) -> None:
+    """Copy one skill from another GitHub repo, or take our copy away.
+
+    SPEC: name, repo ("owner/name"), commit (full sha), path (folder in that
+    repo) and files (names in that folder).
+    """
+    stamp = "%s@%s\n" % (spec["repo"], spec["commit"])
+    for folder, home in SKILL_DIRS:
+        dest = os.path.join(HOME, folder[2:], spec["name"])
+        if not os.path.isdir(os.path.join(HOME, home[2:])):
+            run.say("skip", dest, "%s missing" % home)
+            continue
+        marker = os.path.join(dest, SKILL_MARKER)
+        found = None
+        if os.path.isfile(marker):
+            with open(marker) as handle:
+                found = handle.read()
+        if os.path.lexists(dest) and found is None:
+            run.say("skip", dest, "not installed by this script; left alone")
+            continue
+        if remove:
+            if found is not None:
+                run.trash(dest, "skill from %s" % spec["repo"])
+            continue
+        if found == stamp:
+            run.say("ok", dest, "skill %s" % stamp.strip())
+            continue
+        run.changes += 1
+        run.say("update" if found else "install", dest, "skill %s" % stamp.strip())
+        if not run.apply:
+            continue
+        try:
+            files = {name: fetch(RAW % (spec["repo"], spec["commit"], spec["path"], name))
+                     for name in spec["files"]}
+        except OSError as error:
+            run.conflicts += 1
+            run.say("error", dest, "fetch failed: %s" % error)
+            continue
+        os.makedirs(dest, exist_ok=True)
+        for name, data in files.items():
+            with open(os.path.join(dest, name), "wb") as handle:
+                handle.write(data)
+        with open(marker, "w") as handle:
+            handle.write(stamp)
+
+
 def legacy(run: Run, repo: str) -> None:
     """Trash links an older installer made into this repo."""
     for folder in LEGACY_DIRS:
@@ -222,7 +286,7 @@ def legacy(run: Run, repo: str) -> None:
                 run.trash(path, "legacy link -> %s" % tilde(target))
 
 
-def main(repo: str, argv: list[str] | None = None) -> int:
+def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Register %s with pi, Claude Code and Codex (dry-run by default)."
                     % tilde(repo))
@@ -240,6 +304,8 @@ def main(repo: str, argv: list[str] | None = None) -> int:
 
     for step in (pi, claude, codex):
         step(run, repo, opts.uninstall)
+    for spec in skills or []:
+        skill(run, spec, opts.uninstall)
     legacy(run, repo)
 
     if run.conflicts:

@@ -19,6 +19,12 @@ For each harness, in order:
   files, so a dry run and the check need no CLI.
 - **Codex.** Skipped with a note: not wired yet.
 
+Then each skill the repo lists from another GitHub repo is copied at its pinned
+commit into `~/.agents/skills` and `~/.claude/skills`, with a marker file that
+holds the commit. A copy at that commit is left as it is, a copy at an older
+pin is updated, and a skill of the same name with no marker is someone else's
+and is never touched. Uninstall moves only the marked copies to the Trash.
+
 Then links that the older symlink installer made into this repo, from the
 harnesses' skill and command folders, are moved to the Trash.
 
