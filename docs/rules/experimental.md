@@ -187,5 +187,8 @@ formatter, by hand, in a check, in a git hook or in a script.
   [svg_lint.py](../../harness/checks/svg_lint.py), the `cargo fmt --check`
   in task-router-2's `.githooks/pre-commit`, and the Prettier line wrap in
   `~/dot/script/convert_md_to_pdf_book`.
+- Kept on purpose: editor commands that run only when I call them (Vim
+  `gq` with shfmt, Vim `:Format` with black, Neovim conform with stylua,
+  format on save off).
 - On 2027-02-03 I decide whether to bring any back (task-router-2 task
   "Decide whether to bring auto formatters back").
