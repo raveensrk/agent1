@@ -7,13 +7,14 @@ numbered chapters and sections, and Next / Previous / Up links above each one.
 The look is light, as on gnu.org.
 
 The title, author and date come from the file's YAML title block; a file
-with no title takes its file name. Level 1
-headings become chapters, level 2 sections, and so on. HTML comments in the
-Markdown are left out of the page.
+with no title takes its file name. Text before the first heading stays under
+the date, above the table of contents. Level 1 headings become chapters,
+level 2 sections, and so on. HTML comments in the Markdown are left out of
+the page.
 
-How: pandoc writes the file as Texinfo; the author and date lines and
-@contents are added under the title; GNU texi2any turns it into one HTML
-file. The Texinfo file is temporary and is removed. A picture is not written
+How: pandoc writes the file as Texinfo; the author and date lines are added
+under the title and @contents after the opening text; GNU texi2any turns it
+into one HTML file. The Texinfo file is temporary and is removed. A picture is not written
 into the page: it stays a file next to the page.
 
 Usage:
@@ -62,7 +63,7 @@ def run(cmd):
 
 
 def with_front(texi, fallback):
-    """Put the author and date lines and @contents under the @top title.
+    """Put the author and date under the @top title, @contents after the opening text.
 
     pandoc keeps the author and date in @titlepage, which only print shows;
     HTML shows what follows @top. A file with no title takes `fallback`.
@@ -78,11 +79,14 @@ def with_front(texi, fallback):
             byline.append(line[len("@author "):])
         elif line.strip() and not line.startswith("@"):
             byline.append(line)
-    front = ("@noindent\n" + "@*\n".join(byline) + "\n\n" if byline else "") + "@contents\n"
-    out, found = re.subn(r"(?m)^(@top .*\n)", lambda m: m.group(1) + "\n" + front, texi, count=1)
-    if not found:
+    top = re.search(r"(?m)^@top .*\n", texi)
+    if not top:
         die("pandoc wrote no @top line; cannot place the table of contents")
-    return out
+    # The opening text runs from @top to the first menu, chapter or the end.
+    rest = re.search(r"(?m)^@(menu|node|bye)\b", texi[top.end():])
+    end = top.end() + (rest.start() if rest else len(texi) - top.end())
+    front = "\n@noindent\n" + "@*\n".join(byline) + "\n" if byline else ""
+    return texi[:top.end()] + front + texi[top.end():end] + "@contents\n\n" + texi[end:]
 
 
 def open_page(page):
