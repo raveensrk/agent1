@@ -24,19 +24,6 @@ cd ~/repos/agent1 && make html
 This needs pandoc and writes `books/model_reviews.html`, one page of model and harness
 reviews you can send to someone.
 
-## One Markdown file
-
-```bash
-~/repos/agent1/scripts/publish_note notes.md          # writes notes.html
-~/repos/agent1/scripts/publish_note --open notes.md   # and opens it
-```
-
-[publish_note](../../scripts/publish_note) publishes one Markdown file as one
-HTML page in the GNU manual style: the gnu.org stylesheet, a table of
-contents, numbered chapters. The title, author and date come from the file's
-YAML title block. It needs pandoc 3 and GNU texi2any 7. `publish_note help`
-has every option.
-
 ______________________________________________________________________
 
 [Previous: Add a check](05_add_a_check.md) · [Next: Remove agent1](07_remove_agent1.md)
