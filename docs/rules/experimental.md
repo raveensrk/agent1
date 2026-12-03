@@ -37,7 +37,7 @@ question that should not have been needed.
 
   ```sh
   task-router-2 add "<title>" --file ~/repos/agent2/tasks.rec \
-    --project <repo> --tag ai_agent_self_improvement_idea --tag <kind> \
+    --path ~/repos/<repo> --tag ai_agent_self_improvement_idea --tag <kind> \
     --note-file <file under ~/tmp>
   ```
 
