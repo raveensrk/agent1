@@ -9,9 +9,10 @@ question, load every `@` import recursively:
 2. Import rules, whatever the harness:
     - An import is `@path` in the text, e.g.
       `@~/repos/agent1/docs/rules/README.md` or `@AGENTS.md`.
-    - Imports are for rule files only: Markdown (`.md`). An `@` path to
-      any other file type is not loaded: list it as a warning at the top
-      of the first reply, with the file that holds it.
+    - Imports are for rule files only: Markdown (`.md`) and plain text
+      (`.txt`). An `@` path to any other file type is not loaded: list it
+      as a warning at the top of the first reply, with the file that
+      holds it.
     - A relative path is relative to the file that holds the import, not
       the working directory; `~/` is the home folder.
     - An `@` inside inline code or a fenced code block is not an import.
