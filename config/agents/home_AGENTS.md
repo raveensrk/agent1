@@ -7,16 +7,16 @@ Installed by `~/repos/agent1/install.py`: edit the source in
 
 Machine-wide instructions for any agent working under `~`.
 
-Before doing anything else, read and follow
-[Common instructions](~/repos/agent1/docs/rules/README.md).
+Common instructions, read and followed before anything else:
 
-Also read:
+@~/repos/agent1/docs/rules/README.md
 
-1. [Private instructions](~/repos/agent2/AGENTS.md) - when it exists.
-2. [Repos AGENTS.md](~/repos/AGENTS.md) - tools in `~/repos` that agents
-   can use from any folder.
-3. [Dot AGENTS.md](~/dot/AGENTS.md) - tool configs and how they are
-   installed.
+Also loaded:
+
+1. Private instructions, when the file exists: @~/repos/agent2/AGENTS.md
+2. Tools in `~/repos` that agents can use from any folder:
+   @~/repos/AGENTS.md
+3. Tool configs and how they are installed: @~/dot/AGENTS.md
 
 ## Where files go
 

@@ -5,10 +5,13 @@
 Installed by `~/repos/agent1/install.py`: edit the source in
 `~/repos/agent1/config/agents/`, not this copy.
 
-Before doing anything else, read and follow
-[Common instructions](~/repos/agent1/docs/rules/README.md).
+Common instructions, read and followed before anything else:
 
-Also read [Private instructions](~/repos/agent2/AGENTS.md) when it exists.
+@~/repos/agent1/docs/rules/README.md
+
+Private instructions, when the file exists:
+
+@~/repos/agent2/AGENTS.md
 
 ## Where files go
 

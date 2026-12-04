@@ -1,13 +1,12 @@
 ## Startup reading (mandatory, before the first reply)
 
 Before you answer or run anything in a session, including a simple
-question, read every instruction file recursively:
+question, load every `@` import recursively:
 
-1. Start with this file. Use the Read tool to open every Markdown (`.md`)
-   file it links to as a Markdown link. Links to other file types
-   (scripts, code, data, folders, web pages) are not part of startup
-   reading.
-2. Load every `@` import the way Claude Code does, whatever the harness:
+1. Start with this file. Load only `@` imports, the way Claude Code does.
+   A Markdown link is not loaded at startup: open it later, when a task
+   needs it.
+2. Import rules, whatever the harness:
     - An import is `@path` in the text, any file type, e.g.
       `@~/repos/agent1/docs/rules/README.md` or `@AGENTS.md`.
     - A relative path is relative to the file that holds the import, not
@@ -18,10 +17,8 @@ question, read every instruction file recursively:
     - Claude Code inlines imports itself; when its context already shows
       a file's contents, it counts as read. Any other harness (pi, Codex)
       opens each import with its Read tool.
-3. In every file you open, find all of its `.md` links and `@` imports
-   and open those too. Keep going until no unread one is left. A link or
-   import to a missing file counts as done. A file already read is not
-   read again.
+3. Keep going until no unread import is left. An import of a missing
+   file counts as done. A file already read is not read again.
 4. Read each file in full. If a file or a hook's output is cut short
    ("Output too large", "Preview", truncated), open the full file
    before going on.
