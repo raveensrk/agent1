@@ -77,8 +77,6 @@ At session start, Read these files
 
 ## CLI programs
 
-Read the following manuals.
-
-- [Task router 2](~/repos/task-router-2/docs/manual/README.md)
-
 Use these cli programs and use when appropriate. Depend on these cli programs to Read, Write and Edit text. Try to avoid hand editing text if a cli program is available for that task.
+
+- `task-router-2`

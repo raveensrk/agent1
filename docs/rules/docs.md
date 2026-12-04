@@ -97,7 +97,7 @@ Write `docs/` like a book, all four folders:
   reasons and trade-offs. One fact lives in one place; other chapters link to
   it.
 
-The [docs skill](../../skills/docs/SKILL.md) writes and updates all four, and
+The [docs skill](../../skills/docs) writes and updates all four, and
 its publish mode makes the book. Each repo's own `docs/build.sh` renders its
 diagrams and runs the checks.
 
