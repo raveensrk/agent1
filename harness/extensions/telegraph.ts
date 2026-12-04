@@ -11,10 +11,6 @@
  * `${event.systemPrompt}\n\n${ruleSection(...)}` composes with rules_context.ts
  * in either load order.
  *
- * The Jev score line is its own command instead: /voice-score in voice_score.ts,
- * one classifier call per run asked about. Thresholds and evidence for that
- * number live in voice_score.ts.
- *
  * Config: ~/.local/state/agent1/telegraph.json {"enabled": bool}, one switch
  * for every harness - Claude Code reads it through harness/hook.ts. Absent or
  * malformed means on, because a missing switch must not silently drop a voice
@@ -89,7 +85,7 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 			ctx.ui.notify(
-				`telegraph rule: ${enabled ? "on" : "off"} - rule ${readRule() ? "found" : "MISSING"} at ${RULE_PATH}; the Jev score is /voice-score`,
+				`telegraph rule: ${enabled ? "on" : "off"} - rule ${readRule() ? "found" : "MISSING"} at ${RULE_PATH}`,
 				"info",
 			);
 		},

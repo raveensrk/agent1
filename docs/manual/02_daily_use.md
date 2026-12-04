@@ -28,9 +28,6 @@ In pi:
 | Command                           | What it does                                                     |
 | --------------------------------- | ---------------------------------------------------------------- |
 | `/telegraph on`, `off`            | Turn the short telegraph voice on or off                         |
-| `/voice-score`, `/voice-score -0` | Score the last run's (or every run's) voice and tokens           |
-| `/voice-score on`, `off`          | Score every run automatically                                    |
-| `/call-score`, `on`, `off`        | Score the last run's tool calls, or every run's                  |
 | `/<prompt name>`                  | Paste a prompt template from [the prompts](../prompts/README.md) |
 
 In Claude Code the telegraph switch is a shell command, shared with pi:

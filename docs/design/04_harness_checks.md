@@ -115,31 +115,6 @@ One hard tool error is noise; two in a row is a pattern. When the streak reaches
 two, the user gets one line offering to learn from the failure. It stays quiet
 until a success resets the streak, and it runs only in interactive sessions.
 
-## Scores (pi only)
-
-Two pi-only signals score the agent's own output with Jev, a TypeSafe
-classifier ([docs](https://docs.typesafe.ai)). Both are display only: nothing is
-corrected and nothing reaches the model's context.
-
-- **Voice score** scores a run's thinking and reply for the telegraph voice,
-  drawn as `voice think 2.8/3 reply 2.2/3`, and for token efficiency (Jev's 0-3
-  times the probability nothing was missed), drawn as `tokens think 1.4/3 reply 2.6/3`. The expanded view shows the evidence: filler count, repeated spans,
-  characters and estimated tokens. `/voice-score` scores the last run,
-  `/voice-score -0` every run of the session; automatic scoring is off until
-  `/voice-score on`. Runs come from the session branch, so a finished turn is
-  still scoreable, and a turn nobody asks about costs nothing.
-- **Call score** scores every tool call of a run for necessity times a result
-  gate, drawn as `calls 1.5/3 2.8/3 0.4/3 +9`, with repeats, subsumed reads and
-  oversized results measured from the transcript. Its bands are parked: the
-  2026-10-04 calibration found no gap to set them in, so the numbers draw dim.
-  `/call-score` scores the last run; automatic scoring is off until
-  `/call-score on`.
-
-Each scored block appends one row to a machine-local ledger under
-`~/.local/share/voice_score/`, for recalibration from real turns. Each run asked
-about costs one classifier call. The thresholds and their calibration are
-documented in the extensions themselves.
-
 ## Other pi extensions
 
 pi also gets a reminder when its own version changes (the first run only records
