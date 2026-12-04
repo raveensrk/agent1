@@ -23,54 +23,54 @@ A removal with a loose scope ("remove all traces of X") first finds every candid
 
 ## Rule files
 
-At session start, Read these files
+Loaded at session start as `@` imports:
 
-- [Experimental rules](experimental.md) - live trial rules; a keeper moves
+- @experimental.md - live trial rules; a keeper moves
   into a file here, the rest are deleted
   `task-router-2 skill install` installs it.
-- [Git](git.md) - commits and pull requests
-- [Jobs](jobs.md) - ETA rules for long-running jobs
-- [Harness](harness.md) - checks over prose, deterministic first, guards that
+- @git.md - commits and pull requests
+- @jobs.md - ETA rules for long-running jobs
+- @harness.md - checks over prose, deterministic first, guards that
   steer
-- [Markdown](markdown.md) - file links, link paths, 80 columns, aligned tables,
+- @markdown.md - file links, link paths, 80 columns, aligned tables,
   Pandoc Markdown default
-- [Parallel sessions](parallel_sessions.md) - a second session on one repo takes
+- @parallel_sessions.md - a second session on one repo takes
   its own worktree and branch
-- [Theme](theme.md) - dark by default
-- [Ruled out](ruled_out.md) - stop and ask before touching a tool on the Avoid
+- @theme.md - dark by default
+- @ruled_out.md - stop and ask before touching a tool on the Avoid
   card
-- [Scripts](scripts.md) - executable, line-1 shebang, installed interpreter
-- [SVG](svg.md) - lint every SVG you write, render it when looks matter
-- [agent2 AGENTS.md](~/repos/agent2/AGENTS.md) - only if the file exists
-- [Working Style](working_style.md)
-- [Tools](tools.md) - repo layout, tool configs, the tool list
-- [browser.md](browser.md) - maximize first, browser order, one-tab rule, window
+- @scripts.md - executable, line-1 shebang, installed interpreter
+- @svg.md - lint every SVG you write, render it when looks matter
+- @~/repos/agent2/AGENTS.md - only if the file exists
+- @working_style.md
+- @tools.md - repo layout, tool configs, the tool list
+- @browser.md - maximize first, browser order, one-tab rule, window
   frames.
-- [external.md](external.md) - probing external systems, live accounts,
+- @external.md - probing external systems, live accounts,
   credentials on disk.
-- [agent1.md](agent1.md), section CLI - bare calls, short flags, help on
+- @agent1.md, section CLI - bare calls, short flags, help on
   subcommands.
-- [agent1.md](agent1.md), section Touch and mobile - touch and mobile web UI: layout
+- agent1.md, section Touch and mobile - touch and mobile web UI: layout
   steps, tap targets, gestures, phone keyboards. Adds to section GUI.
-- [docs.md](docs.md) - writing docs: help output first, what else each
+- @docs.md - writing docs: help output first, what else each
   program shape needs.
-- [tui.md](tui.md) - writing a TUI: `?` help keybind, help page with vim
+- @tui.md - writing a TUI: `?` help keybind, help page with vim
   keys.
-- [macos.md](macos.md) - iTerm2 tabs, BSD tool traps, PlistBuddy, screenshots,
+- @macos.md - iTerm2 tabs, BSD tool traps, PlistBuddy, screenshots,
   hung processes, where apps from `~/repos` install.
-- [pi.md](pi.md) - npm `--legacy-peer-deps`, reconcile pruning, orphan checks,
+- @pi.md - npm `--legacy-peer-deps`, reconcile pruning, orphan checks,
   host dependencies.
-- [repos.md](repos.md) - no nested git repos, no symlinks to one, the allowlist
+- @repos.md - no nested git repos, no symlinks to one, the allowlist
   and the walker. Loaded only when `~/repos` exists.
-- [removal.md](removal.md) - plan first, Trash by default, casks one at a time,
+- @removal.md - plan first, Trash by default, casks one at a time,
   TCC leftovers.
-- [independent_check.md](independent_check.md) - a subagent changed saved
+- @independent_check.md - a subagent changed saved
   data: the parent judges it with a check the subagent did not write, run
   on a copy of real data.
-- [skill_improvement.md](skill_improvement.md) - creating or editing a skill:
+- @skill_improvement.md - creating or editing a skill:
   every new skill gets an `Improve this skill` step, and the steps a skill
   follows to suggest and apply an edit to itself.
-- [skill_install.md](skill_install.md) - a tool that ships a skill: install a
+- @skill_install.md - a tool that ships a skill: install a
   stub that runs the tool for its guide, the way Rex does; marker, dry run,
   remove.
 
