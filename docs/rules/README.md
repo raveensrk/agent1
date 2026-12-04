@@ -23,8 +23,7 @@ A removal with a loose scope ("remove all traces of X") first finds every candid
 
 ## Rule files
 
-Loaded at session start as `@` imports. A plain link is opened only when a
-task needs it:
+Loaded at session start as `@` imports:
 
 - @experimental.md - live trial rules; a keeper moves
   into a file here, the rest are deleted
@@ -49,9 +48,9 @@ task needs it:
   frames.
 - @external.md - probing external systems, live accounts,
   credentials on disk.
-- [agent1.md](agent1.md), section CLI - bare calls, short flags, help on
+- @agent1.md, section CLI - bare calls, short flags, help on
   subcommands.
-- [agent1.md](agent1.md), section Touch and mobile - touch and mobile web UI: layout
+- agent1.md, section Touch and mobile - touch and mobile web UI: layout
   steps, tap targets, gestures, phone keyboards. Adds to section GUI.
 - @docs.md - writing docs: help output first, what else each
   program shape needs.
