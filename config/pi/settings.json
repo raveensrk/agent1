@@ -1,8 +1,6 @@
 {
   "theme": "dark",
   "enableInstallTelemetry": false,
-  "defaultProvider": "xai",
-  "defaultModel": "grok-4.7",
   "hideThinkingBlock": false,
   "defaultTools": [
     "+codemode"
@@ -34,7 +32,6 @@
     "npm:pi-thinking-box",
     "~/repos/agent1"
   ],
-  "defaultThinkingLevel": "xhigh",
   "powerline": {
     "preset": "default",
     "placement": "above",
