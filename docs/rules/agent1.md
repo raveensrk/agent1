@@ -1727,12 +1727,13 @@ Commit one POSIX shell script, `docs/build.sh`, pinning tool versions where the 
 
 ### Help
 
-- `-h` and `--help` are a hard rule: every CLI app has both, on the main command and on every subcommand.
-  Usage line, what the app does, every option, one runnable example.
-  Exit 0, and nothing else runs - a help call never writes, never starts a daemon, never asks a question.
-  argparse's default `add_help` gives both, and gives them per subcommand; a script that parses options by hand has to handle the pair itself.
-- `<program> help` is the long help, and `-h`/`--help` the short one - the split and what each carries live in [rules/docs.md](docs.md).
-  argparse gives no `help` command: add `sub.add_parser("help")`, or test `sys.argv[1:2] == ["help"]` before `parse_args`.
+Which calls print help, and what short and long help carry, live in
+[docs.md](docs.md). For a CLI app it adds:
+
+- `-h` and `--help` work on every subcommand too, and give one runnable example.
+  A help call never writes, never starts a daemon, never asks a question.
+  argparse's default `add_help` gives both, per subcommand; a script that parses options by hand has to handle the pair itself.
+- argparse gives no `help` command: add `sub.add_parser("help")`, or test `sys.argv[1:2] == ["help"]` before `parse_args`.
 
 ### Bare calls
 
@@ -1769,7 +1770,7 @@ A command runs only when it is the last one: the convention of `git`, `cargo` an
 
 ### Checks
 
-`harness/checks/cli_help.py` decides the hard half: a runnable - options or not, per [rules/docs.md](docs.md) - must handle `-h`, `--help` and a `help` command, and the finding names the ones that are missing.
+[cli_help.py](../../harness/checks/cli_help.py) checks the help calls; see [docs.md](docs.md).
 Which letter a short flag takes, and how a subcommand's help reads, stay prose: this section.
 
 ## Privacy
@@ -1785,80 +1786,3 @@ Use invented data instead.
 | Log    | `Saved Priya Raman, phone 98765 43210` | `Saved record 42`                                    |
 | Commit | `fix: Priya's birth date parsed wrong` | `fix: birth dates with a two-digit year parse wrong` |
 | Docs   | A screenshot showing real records      | A screenshot of the example data                     |
-
-## Axioms
-
-One axiom per agent1 rule: accepted without proof, where every project starts.
-A project's corollary names one in `:FOLLOWS:`. The rule's file holds its text.
-
-### Browser and computer use
-
-[Browser and computer use](browser.md)
-
-### Docs
-
-[Docs](docs.md)
-
-### External systems and accounts
-
-[External systems and accounts](external.md)
-
-### Git
-
-[Git](git.md)
-
-### Harness
-
-[Harness](harness.md)
-
-### Jobs
-
-[Jobs](jobs.md)
-
-### macOS
-
-[macOS](macos.md)
-
-### Markdown
-
-[Markdown](markdown.md)
-
-### Parallel sessions
-
-[Parallel sessions](parallel_sessions.md)
-
-### Pi packages
-
-[Pi packages](pi.md)
-
-### Removal and uninstall
-
-[Removal and uninstall](removal.md)
-
-### Repos
-
-[Repos](repos.md)
-
-### Ruled out
-
-[Ruled out](ruled_out.md)
-
-### Scripts
-
-[Scripts](scripts.md)
-
-### Theme
-
-[Theme](theme.md)
-
-### Tools
-
-[Tools](tools.md)
-
-### TUI
-
-[TUI](tui.md)
-
-### Working style
-
-[Working style](working_style.md)
