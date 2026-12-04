@@ -12,8 +12,10 @@ question, load every `@` import recursively:
     - A relative path is relative to the file that holds the import, not
       the working directory; `~/` is the home folder.
     - An `@` inside inline code or a fenced code block is not an import.
-    - Imports nest: an imported file's own imports load too, at most 5
-      hops deep from the file you started in.
+    - Imports nest: an imported file's own imports load too, at most 10
+      hops deep from the file you started in. An import past 10 hops is
+      not loaded: list it as a warning at the top of the first reply,
+      with the chain of files that led to it.
     - Claude Code inlines imports itself; when its context already shows
       a file's contents, it counts as read. Any other harness (pi, Codex)
       opens each import with its Read tool.
