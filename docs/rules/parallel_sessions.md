@@ -19,3 +19,5 @@ A brief handed to a subagent or a parallel agent starts with
 [agent_brief_header.md](../prompts/agent_brief_header.md): its safety, git,
 test and report rules, written once. The brief adds the task below it and may
 tighten those rules, never loosen them.
+
+@../prompts/agent_brief_header.md

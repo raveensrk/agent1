@@ -9,9 +9,9 @@ Agent1 is for everyone. Public rules, written for any agent and any harness.
 This file is the entry to every rule and the index of all of them: read it at
 session start and follow it.
 
-Requirements are plain Markdown files, one per project:
-[agent1.md](agent1.md) and [ishikari.md](ishikari.md).
-Read only the section a task needs, e.g. section CLI for a CLI app.
+Rules are plain Markdown files, one per project:
+
+@agent1.md
 
 ## Confirmation
 
