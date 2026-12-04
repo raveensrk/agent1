@@ -24,8 +24,8 @@ Run all eight. Each ends as `ok` or as loose ends.
 
 1. Git state - uncommitted files, unpushed commits, leftover branches and
    worktrees, in every repo the session touched.
-2. Still running - background commands, sub-agents, servers, loops and
-   scheduled wake-ups the session started.
+2. Still running - jobs, sub-agents, servers, loops, wake-ups and tabs the
+   session started; a tab is its own only by an ID or label it recorded.
 3. Leftover files - temp files, backups and scratch copies it made.
 4. Unverified work - said done but never checked: tests not run, a view
    never looked at, a step skipped.
