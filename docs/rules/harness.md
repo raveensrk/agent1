@@ -6,8 +6,9 @@ last_reviewed: 2026-11-02
 
 The harness is everything around the model that turns a rule into a signal:
 checks, generators, hooks and guards. Prose is the fallback, not the default.
-The grid, the commands and the check contract live in
-[harness/README.md](../../harness/README.md).
+The quadrants and the check contract live in
+[Harness checks](../design/04_harness_checks.md); the commands in
+[Add a check](../manual/05_add_a_check.md).
 
 - A rule a check can decide belongs in a check, not in prose. Write it in
   [harness/checks](../../harness/checks), run by [lint.py](../../harness/lint.py), and
@@ -18,29 +19,9 @@ The grid, the commands and the check contract live in
   judgement stays prose, never faked with a regex, and Jev only when the answer
   is a label or a score with a threshold. Convert with the
   [determinize](../../skills/determinize/SKILL.md) skill.
-- A skill is discovered by its frontmatter, so a sweep that eats it is silent:
-  [skill_frontmatter.py](../../harness/checks/skill_frontmatter.py) wants `name`
-  and `description` in every `SKILL.md`, and the directory name to match it.
-- A skill learns from a run only through its own step:
-  [skill_improve_step.py](../../harness/checks/skill_improve_step.py) wants an
-  `Improve this skill` step, linked to
-  [skill_improvement.md](skill_improvement.md), in every agent1 and agent2
-  `SKILL.md` and every new skill in any repo, and none of it in the
-  description.
-- After you create or edit an `.svg`, lint it before you call it done:
-  `python3 ~/repos/agent1/harness/lint.py FILE.svg` (xmllint, then svglint;
-  no formatter, see the experimental rule "No auto formatters").
-  [svg_lint.py](../../harness/checks/svg_lint.py) also runs on every SVG the
-  session touched when the run stops; render it with `rsvg-convert` too when how
-  it looks matters.
 - Instruction files stay thin: decisions and routing, nothing else. The file
   names the decision and the program that decides it; the detail lives in an
   on-demand doc or inside the check.
-- A check that walks the filesystem confirms its root is a repo root first: the
-  dispatcher falls back to the working directory when the edited files are in no
-  repo, and a check that walked it found a file in Trash.
-- The deterministic layer is harness-agnostic: one check command, one guard
-  contract, committed in the repo. Only the wiring is per harness.
 - A mistake that happened twice means a signal is missing, not that a rule was
   too quiet. Ask "how could this be the last time?" and name the check,
   generator or hook that will catch it next time, before you touch rule text.

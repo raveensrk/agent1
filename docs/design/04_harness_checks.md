@@ -33,6 +33,9 @@ The contract:
   not dropped.
 - The dispatcher passes the candidate file paths on stdin, one per line, and
   runs the check with the repo root as its working directory.
+- The dispatcher falls back to the working directory when the edited files
+  are in no repo, so a check that walks the filesystem confirms its root is a
+  repo root first. One that did not found a file in the Trash.
 - A check prints findings as `path:line: message` and exits 0, with line 1 for
   a whole-file finding. Nothing on stdout means clean. A path may hold a colon,
   but never one followed by whitespace.
@@ -40,6 +43,9 @@ The contract:
   broken. It is reported as a check failure, never as a finding.
 - A message ends with the fix, as a command when there is one. A signal that
   does not steer sends the next attempt down the same dead end.
+
+The layer is harness-agnostic: one check command and one guard contract,
+committed in the repo. Only the wiring is per harness.
 
 Adding a check is dropping a file in the folder; nothing else changes. The
 dispatcher looks in three places: agent1's own checks, the private agent2

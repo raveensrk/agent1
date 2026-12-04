@@ -40,6 +40,7 @@ At session start, Read these files
 - [Ruled out](ruled_out.md) - stop and ask before touching a tool on the Avoid
   card
 - [Scripts](scripts.md) - executable, line-1 shebang, installed interpreter
+- [SVG](svg.md) - lint every SVG you write, render it when looks matter
 - [agent2 AGENTS.md](~/repos/agent2/AGENTS.md) - only if the file exists
 - [Working Style](working_style.md)
 - [Tools](tools.md) - repo layout, tool configs, the tool list
