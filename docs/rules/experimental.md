@@ -103,16 +103,6 @@ In every repo, never ask whether to commit. When a change is done, its checks
 pass and you judge it good, commit it yourself, following [git.md](git.md).
 Pushing is still only on request.
 
-## Email signature
-
-End every email written for me with exactly this signature, and no other
-closing:
-
-```text
-Best Regards,
-Raveen Kumar
-```
-
 ## Questions go through the question tool
 
 Every question you ask me goes through the harness's question tool

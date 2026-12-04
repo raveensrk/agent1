@@ -7,7 +7,24 @@ the repo.
 
 ## What install does
 
-For each harness, in order:
+First the harness config this repo owns, for each harness whose home folder
+exists:
+
+- **Instruction files.** The global instruction file is copied to Claude
+  Code's `CLAUDE.md` and to pi's and Codex's `AGENTS.md`; the machine-wide one
+  to `AGENTS.md` in the home folder. Both pull in one shared Startup reading
+  section through an include line, so it is written once. Private rules are
+  not copied: these files link to the private repo's `AGENTS.md`.
+- **Settings.** Claude Code's and pi's settings sources are merged key by key
+  into the live files: a dict merges per key, a list gains the items it lacks,
+  anything else is replaced, and keys the harness writes stay. A list item
+  that still names a retired path (the old dotfiles config folder) is dropped.
+- **Plugin manifests and theme.** The manifests that make `~/.agents/skills` a
+  Claude plugin are copied and registered; pi's footer theme is copied.
+- **Builds.** A Go or Rust tool is built into `~/.local/bin` when its source is
+  newer than the binary.
+
+Then, for each harness, in order:
 
 - **pi.** Skipped when pi's home folder is missing, or the repo has no `pi` key.
   Otherwise the clone's path, written with `~`, is added to `packages` in pi's
@@ -26,16 +43,20 @@ pin is updated, and a skill of the same name with no marker is someone else's
 and is never touched. Uninstall moves only the marked copies to the Trash.
 
 Then links that the older symlink installer made into this repo, from the
-harnesses' skill and command folders, are moved to the Trash.
+harnesses' skill and command folders, are moved to the Trash. Last, pi's
+timeout label patch runs.
+
+Uninstall unregisters the plugins, then moves each copied file to the Trash
+when it still matches its source; an edited copy stays and is reported. Merged
+settings keys and built tools stay.
 
 ## Rules it keeps
 
 - Idempotent: a second run changes nothing.
 - Touches only the keys this repo owns; every other key, including what a
   harness writes at runtime, is left alone.
-- Never writes through a settings file that is still a symlink: that file
-  belongs to the dotfiles installer, which must run first. Such a file is a
-  conflict, and install exits 1.
+- Never writes through a settings file that is still a symlink. Such a file
+  is a conflict, and install exits 1.
 - A `git pull` in the clone updates every harness at its next start.
 - After an apply that changed something it says to restart pi and Claude Code.
 

@@ -1,0 +1,8 @@
+{
+  "name": "agents-dir",
+  "description": "Every skill in ~/.agents/skills, the Agent Skills dir pi also reads",
+  "version": "0.1.0",
+  "author": {
+    "name": "agent1"
+  }
+}

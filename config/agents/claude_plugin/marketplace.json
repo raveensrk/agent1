@@ -1,0 +1,14 @@
+{
+  "name": "agents-dir",
+  "description": "Skills installed into ~/.agents/skills by npx skills or by hand, loaded live by Claude Code",
+  "owner": {
+    "name": "agent1"
+  },
+  "plugins": [
+    {
+      "name": "agents-dir",
+      "source": "./",
+      "description": "Every skill in ~/.agents/skills"
+    }
+  ]
+}

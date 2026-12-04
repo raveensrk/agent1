@@ -1,29 +1,42 @@
 #!/usr/bin/env python3
-"""Register this repo with pi, Claude Code and Codex. Dry-run by default.
-
-Nothing of this repo is copied or linked: each harness loads it in place.
+"""Set up every AI agent harness from this repo. Dry-run by default.
 
   pi      ~/.pi/agent/settings.json `packages` lists ~/repos/agent1, and
-          package.json `pi` declares skills/, docs/prompts/ and harness/extensions/.
+          package.json `pi` declares skills/, docs/prompts/,
+          harness/extensions/ and config/pi/extensions/.
   claude  ~/.claude/settings.json enables plugin agents@raveen-agents, a
           directory marketplace read live from .claude-plugin/.
 
+  instructions  config/agents/AGENTS.md is copied to ~/.claude/CLAUDE.md,
+          ~/.pi/agent/AGENTS.md and ~/.codex/AGENTS.md;
+          config/agents/home_AGENTS.md to ~/AGENTS.md. Both include
+          config/agents/startup_reading.md. Private rules stay in
+          ~/repos/agent2, which these files link to.
+  settings  config/claude/settings.json and config/pi/settings.json are
+          merged key by key into the live files. Entries that still name
+          the old ~/dot/config/ paths are dropped.
+  plugin  config/agents/claude_plugin is copied to ~/.agents/.claude-plugin
+          and registered, so Claude loads ~/.agents/skills.
+  theme   the powerline footer theme is copied where pi-powerline-footer
+          reads it.
+  builds  scripts/ai_model_bench_report_go is built into ~/.local/bin.
+  patch   scripts/pi_timeout_label.py patches pi's timeout label.
   skills  config/external_skills.json lists skills from other GitHub repos,
-          each pinned to one commit. They are copied into ~/.agents/skills and
-          ~/.claude/skills, and left alone when already there.
+          each pinned to one commit, copied into ~/.agents/skills and
+          ~/.claude/skills.
 
 Usage:
   ./install.py              show the plan
   ./install.py --apply      write it
   ./install.py --check      exit 1 when the harnesses drifted from the repo
-  ./uninstall.py --apply    unregister
+  ./uninstall.py --apply    unregister, and trash copies still unedited
   ./install.py -h, --help   all flags
 
-Links that the older symlink installer made into this repo are moved to the
-Trash. The mechanics live in harness/install_lib.py, shared by every repo that
+The mechanics live in harness/install_lib.py, shared by every repo that
 ships skills.
 """
 import os
+import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.realpath(__file__))
@@ -33,5 +46,48 @@ import install_lib  # noqa: E402
 # Skills copied from other GitHub repos, each pinned to one commit.
 SKILLS = os.path.join(REPO, "config", "external_skills.json")
 
+# (source, target, harness home, expand ~/)
+MERGES = [
+    ("config/pi/settings.json", "~/.pi/agent/settings.json", "~/.pi", False),
+    ("config/claude/settings.json", "~/.claude/settings.json", "~/.claude", True),
+]
+
+# (source, target, harness home)
+COPIES = [
+    ("config/agents/AGENTS.md", "~/.pi/agent/AGENTS.md", "~/.pi"),
+    ("config/agents/AGENTS.md", "~/.claude/CLAUDE.md", "~/.claude"),
+    ("config/agents/AGENTS.md", "~/.codex/AGENTS.md", "~/.codex"),
+    ("config/agents/home_AGENTS.md", "~/AGENTS.md", "~"),
+    ("config/agents/claude_plugin/marketplace.json",
+     "~/.agents/.claude-plugin/marketplace.json", "~/.claude"),
+    ("config/agents/claude_plugin/plugin.json",
+     "~/.agents/.claude-plugin/plugin.json", "~/.claude"),
+    ("config/pi/extensions/powerline-footer/theme.json",
+     "~/.pi/agent/extensions/powerline-footer/theme.json", "~/.pi"),
+]
+
+# (Go or Rust source dir, installed binary)
+BUILDS = [
+    ("scripts/ai_model_bench_report_go", "~/.local/bin/ai-model-bench-report"),
+]
+
+# Paths that moved here from the dotfiles repo.
+RETIRED = ["~/dot/config/"]
+
+
+def patch_pi(run, opts):
+    """Pi's timeout label patch; it prints its own plan. AGENT1_NO_PI_PATCH skips it."""
+    if opts.uninstall or opts.check or os.environ.get("AGENT1_NO_PI_PATCH"):
+        return
+    print("\n== pi timeout label patch", flush=True)
+    flags = ["--apply"] if run.apply else []
+    done = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "pi_timeout_label.py"),
+                           *flags], stdin=subprocess.DEVNULL)
+    if done.returncode:
+        run.conflicts += 1
+
+
 if __name__ == "__main__":
-    sys.exit(install_lib.main(REPO, sys.argv[1:], skills=install_lib.load(SKILLS)["skills"]))
+    sys.exit(install_lib.main(REPO, sys.argv[1:], skills=install_lib.load(SKILLS)["skills"],
+                              merges=MERGES, copies=COPIES, builds=BUILDS, retired=RETIRED,
+                              plugins=["~/.agents"], after=patch_pi))

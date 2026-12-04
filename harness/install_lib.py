@@ -48,11 +48,14 @@ Usage from a repo's install.py:
 from __future__ import annotations
 
 import argparse
+import filecmp
 import json
+import re
 import os
 import shutil
 import subprocess
 import time
+import tomllib
 import urllib.request
 
 HOME = os.path.expanduser("~")
@@ -119,11 +122,11 @@ class Run:
         print("%-9s %s%s" % (action, tilde(path), "  " + note if note else ""))
 
     def write(self, path: str, data: dict, note: str) -> None:
-        # A symlinked settings file is the dotfiles installer's to replace.
+        # Never write through a symlinked settings file: it points somewhere else.
         if os.path.islink(path):
             self.conflicts += 1
             return self.say("conflict", path,
-                            "symlink; run ~/dot/install.sh --apply first")
+                            "symlink; replace it with a real file, then rerun")
         self.changes += 1
         self.say("update", path, note)
         if self.apply:
@@ -286,7 +289,161 @@ def legacy(run: Run, repo: str) -> None:
                 run.trash(path, "legacy link -> %s" % tilde(target))
 
 
-def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = None) -> int:
+# --- Harness config: files a repo copies or merges into the harness homes ---
+#
+# A repo's install.py may pass these to main():
+#   merges  (source, target, harness home, expand ~/) - JSON keys laid over the
+#           live file: a dict merges key by key, a list gains the items it
+#           lacks, anything else is replaced. Keys the harness writes stay.
+#   copies  (source, target, harness home) - a real file. A line
+#           `<!-- include: NAME -->` is replaced by the file NAME beside the
+#           source, so one section can be shared by several files.
+#   builds  (Go or Rust source dir, installed binary) - rebuilt when a source
+#           file is newer than the binary.
+#   retired path prefixes; a merged list item that names one is dropped, so a
+#           hook or package moved out of an old repo leaves no dead entry.
+# A target whose harness home is missing is skipped.
+
+INCLUDE = re.compile(r"^<!-- include: (\S+) -->\n", re.M)
+
+
+def expand(value):
+    """Every "~/..." string in VALUE made absolute."""
+    if isinstance(value, str) and value.startswith("~/"):
+        return os.path.join(HOME, value[2:])
+    if isinstance(value, dict):
+        return {k: expand(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [expand(v) for v in value]
+    return value
+
+
+def merge(live, source):
+    """LIVE with SOURCE's keys laid over it; see the merge rule above."""
+    if isinstance(live, dict) and isinstance(source, dict):
+        out = dict(live)
+        for key, value in source.items():
+            out[key] = merge(live[key], value) if key in live else value
+        return out
+    if isinstance(live, list) and isinstance(source, list):
+        return live + [item for item in source if item not in live]
+    return source
+
+
+def scrub(value, retired):
+    """VALUE without list items that name a RETIRED path prefix."""
+    if isinstance(value, dict):
+        return {k: scrub(v, retired) for k, v in value.items()}
+    if isinstance(value, list):
+        return [scrub(v, retired) for v in value
+                if not any(r in json.dumps(v) for r in retired)]
+    return value
+
+
+def render(src: str) -> bytes:
+    """SRC's bytes with each include line replaced by the named file."""
+    with open(src) as handle:
+        text = handle.read()
+
+    def body(match):
+        with open(os.path.join(os.path.dirname(src), match.group(1))) as handle:
+            return handle.read()
+    return INCLUDE.sub(body, text).encode()
+
+
+def merge_step(run: Run, repo: str, src: str, dest: str, home: str, absolute: bool,
+               retired: list[str]) -> None:
+    dest, home = os.path.expanduser(dest), os.path.expanduser(home)
+    if not os.path.isdir(home):
+        return run.say("skip", dest, "%s not installed" % tilde(home))
+    source = load(os.path.join(repo, src))
+    if absolute:
+        source = expand(source)
+    live = load(dest)
+    gone = retired + [os.path.expanduser(r) for r in retired]
+    merged = merge(scrub(live, gone) if retired else live, source)
+    if merged == live:
+        return run.say("ok", dest)
+    changed = sorted(k for k in set(source) | set(live) if merged.get(k) != live.get(k))
+    run.write(dest, merged, "keys: %s" % ", ".join(changed))
+
+
+def copy_step(run: Run, repo: str, src: str, dest: str, home: str) -> None:
+    src = os.path.join(repo, src)
+    dest, home = os.path.expanduser(dest), os.path.expanduser(home)
+    if not os.path.isdir(home):
+        return run.say("skip", dest, "%s not installed" % tilde(home))
+    data = render(src)
+    if not os.path.islink(dest) and os.path.isfile(dest):
+        with open(dest, "rb") as handle:
+            if handle.read() == data:
+                return run.say("ok", dest)
+    run.changes += 1
+    run.say("copy", dest, "from %s" % tilde(src))
+    if run.apply:
+        if os.path.islink(dest):
+            os.unlink(dest)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "wb") as handle:
+            handle.write(data)
+
+
+def uncopy_step(run: Run, repo: str, src: str, dest: str) -> None:
+    """Trash DEST when it still matches its source; keep an edited copy."""
+    src, dest = os.path.join(repo, src), os.path.expanduser(dest)
+    if not os.path.isfile(dest):
+        return
+    with open(dest, "rb") as handle:
+        same = handle.read() == render(src)
+    if same:
+        run.trash(dest, "copy of %s" % tilde(src))
+    else:
+        run.say("keep", dest, "edited since install; differs from %s" % tilde(src))
+
+
+def build_sources(src: str) -> list[str]:
+    """Source files of a Go program or a Rust crate (Cargo.toml present)."""
+    if os.path.isfile(os.path.join(src, "Cargo.toml")):
+        found = [os.path.join(src, name) for name in ("Cargo.toml", "Cargo.lock")]
+        for root, _, names in os.walk(os.path.join(src, "src")):
+            found += [os.path.join(root, name) for name in names if name.endswith(".rs")]
+        return [path for path in found if os.path.isfile(path)]
+    return [os.path.join(src, name) for name in os.listdir(src)
+            if name.endswith(".go") or name in ("go.mod", "go.sum")]
+
+
+def build_step(run: Run, repo: str, src: str, dest: str) -> None:
+    """Build a Go program or Rust crate into DEST when it is missing or older than its source."""
+    src, dest = os.path.join(repo, src), os.path.expanduser(dest)
+    rust = os.path.isfile(os.path.join(src, "Cargo.toml"))
+    tool = "cargo build --release" if rust else "go build"
+    built = os.path.getmtime(dest) if os.path.isfile(dest) else 0
+    if max(os.path.getmtime(path) for path in build_sources(src)) <= built:
+        return run.say("ok", dest)
+    run.changes += 1
+    run.say("build", dest, "%s from %s" % (tool, tilde(src)))
+    if not run.apply:
+        return
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if rust:
+        with open(os.path.join(src, "Cargo.toml"), "rb") as handle:
+            name = tomllib.load(handle)["package"]["name"]
+        ok = not subprocess.run(["cargo", "build", "--release", "--locked"], cwd=src).returncode
+        if ok:
+            # Copy, then rename: replacing a running binary in place can crash it.
+            tmp = dest + ".tmp"
+            shutil.copy2(os.path.join(src, "target", "release", name), tmp)
+            os.replace(tmp, dest)
+    else:
+        ok = not subprocess.run(["go", "build", "-o", dest, "."], cwd=src).returncode
+    if not ok:
+        run.conflicts += 1
+        run.say("conflict", dest, "%s failed" % tool)
+
+
+def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = None,
+         merges: list[tuple] = (), copies: list[tuple] = (), builds: list[tuple] = (),
+         retired: list[str] = (), plugins: list[str] = (), after=None) -> int:
     parser = argparse.ArgumentParser(
         description="Register %s with pi, Claude Code and Codex (dry-run by default)."
                     % tilde(repo))
@@ -302,11 +459,27 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
     if not run.apply:
         print("dry run: nothing will change; pass --apply to write")
 
+    if opts.uninstall:
+        for folder in plugins:  # unregister first: the CLI reads the files trashed below
+            claude(run, os.path.expanduser(folder), True)
+        for src, dest, _home in copies:
+            uncopy_step(run, repo, src, dest)
+    else:
+        for src, dest, home, absolute in merges:
+            merge_step(run, repo, src, dest, home, absolute, list(retired))
+        for src, dest, home in copies:
+            copy_step(run, repo, src, dest, home)
+        for src, dest in builds:
+            build_step(run, repo, src, dest)
+        for folder in plugins:
+            claude(run, os.path.expanduser(folder), False)
     for step in (pi, claude, codex):
         step(run, repo, opts.uninstall)
     for spec in skills or []:
         skill(run, spec, opts.uninstall)
     legacy(run, repo)
+    if after:
+        after(run, opts)
 
     if run.conflicts:
         print("\n%d conflict(s); see the lines above." % run.conflicts)

@@ -10,6 +10,9 @@
   "pi": {
     "extensions": [
       "harness/extensions/*.ts",
+      "config/pi/extensions/*.ts",
+      "config/pi/extensions/session-name/index.ts",
+      "config/pi/extensions/plan_mode/index.ts",
       "!harness/extensions/model_pick.ts"
     ],
     "skills": [

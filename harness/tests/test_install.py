@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Checks for install.py: every harness file comes from this repo.
+
+    timeout 120 python3 harness/tests/test_install.py
+
+Every case runs against a throwaway home; the real one is never written.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "harness"))
+sys.path.insert(0, str(REPO / "harness" / "tests"))
+import install_lib  # noqa: E402
+from test_install_lib import FAKE_CLAUDE  # noqa: E402
+
+STARTUP = "## Startup reading (mandatory, before the first reply)"
+
+
+class Pure(unittest.TestCase):
+    def test_dict_merges_key_by_key_and_keeps_runtime_keys(self):
+        live = {"runtime": 1, "nested": {"a": 1, "b": 2}}
+        self.assertEqual(install_lib.merge(live, {"nested": {"b": 3}}),
+                         {"runtime": 1, "nested": {"a": 1, "b": 3}})
+
+    def test_list_gains_missing_items_only(self):
+        self.assertEqual(install_lib.merge({"p": ["a", "x"]}, {"p": ["a", "b"]}),
+                         {"p": ["a", "x", "b"]})
+
+    def test_scrub_drops_items_naming_a_retired_path(self):
+        live = {"packages": ["~/dot/config/pi", "npm:x"],
+                "hooks": {"Pre": [{"command": "~/dot/config/claude/q.sh"}, {"command": "keep"}]}}
+        self.assertEqual(install_lib.scrub(live, ["~/dot/config/"]),
+                         {"packages": ["npm:x"], "hooks": {"Pre": [{"command": "keep"}]}})
+
+    def test_include_line_is_replaced_by_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "part.md").write_text("## Part\n")
+            Path(tmp, "main.md").write_text("# T\n\n<!-- include: part.md -->\n\nend\n")
+            self.assertEqual(install_lib.render(os.path.join(tmp, "main.md")),
+                             b"# T\n\n## Part\n\nend\n")
+
+
+class Installer(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(os.path.realpath(tmp.name))
+        for folder in (".pi/agent", ".claude", ".Trash", ".local/bin"):
+            (self.home / folder).mkdir(parents=True)
+        # Skills someone else installed are left alone: no network fetch.
+        for folder in (".agents/skills/typesafe-ai", ".claude/skills/typesafe-ai"):
+            (self.home / folder).mkdir(parents=True)
+        # A binary newer than its source: no build.
+        binary = self.home / ".local/bin/ai-model-bench-report"
+        binary.write_text("")
+        later = time.time() + 3600
+        os.utime(binary, (later, later))
+        cli = self.home / "claude"
+        cli.write_text(FAKE_CLAUDE)
+        cli.chmod(0o755)
+        self.env = {**os.environ, "HOME": str(self.home), "CLAUDE_BIN": str(cli),
+                    "AGENT1_NO_PI_PATCH": "1"}
+
+    def run_script(self, name, *args):
+        return subprocess.run([sys.executable, str(REPO / name), *args], env=self.env,
+                              capture_output=True, text=True, timeout=60)
+
+    def test_dry_run_writes_nothing(self):
+        done = self.run_script("install.py")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
+        self.assertFalse((self.home / ".pi" / "agent" / "settings.json").exists())
+
+    def test_apply_writes_every_harness_file_then_no_drift(self):
+        live = self.home / ".pi" / "agent" / "settings.json"
+        live.write_text(json.dumps({"lastChangelogVersion": "9.9.9",
+                                    "packages": ["~/dot/config/pi", "npm:mine"]}))
+        done = self.run_script("install.py", "--apply")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+        settings = json.loads(live.read_text())
+        self.assertEqual(settings["lastChangelogVersion"], "9.9.9", "runtime key kept")
+        self.assertIn("npm:mine", settings["packages"])
+        self.assertNotIn("~/dot/config/pi", settings["packages"], "retired entry dropped")
+        claude = (self.home / ".claude" / "CLAUDE.md").read_text()
+        self.assertIn(STARTUP, claude)
+        self.assertNotIn("<!-- include:", claude)
+        self.assertEqual((self.home / ".pi" / "agent" / "AGENTS.md").read_text(), claude)
+        self.assertIn(STARTUP, (self.home / "AGENTS.md").read_text())
+        hooks = json.dumps(json.loads((self.home / ".claude" / "settings.json").read_text()))
+        self.assertIn("repos/agent1/config/claude/question_guard.sh", hooks)
+        self.assertTrue((self.home / ".agents" / ".claude-plugin" / "plugin.json").is_file())
+        links = [p for p in self.home.rglob("*") if p.is_symlink() and ".Trash" not in p.parts]
+        self.assertEqual(links, [], "the installer never makes a symlink")
+
+        again = self.run_script("install.py", "--check")
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+
+    def test_help_writes_nothing(self):
+        for arg in ("-h", "--help"):
+            with self.subTest(arg=arg):
+                done = self.run_script("install.py", arg)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertNotIn("dry run:", done.stdout)
+
+    def test_uninstall_trashes_unedited_copies_and_keeps_edited_ones(self):
+        self.assertEqual(self.run_script("install.py", "--apply").returncode, 0)
+        claude_md = self.home / ".claude" / "CLAUDE.md"
+        home_md = self.home / "AGENTS.md"
+        home_md.write_text(home_md.read_text() + "\nmy edit\n")
+        done = self.run_script("uninstall.py", "--apply")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse(claude_md.exists())
+        self.assertTrue(home_md.exists(), "an edited copy stays")
+        self.assertTrue((self.home / ".pi" / "agent" / "settings.json").is_file(),
+                        "merged keys stay")
+
+    def test_missing_harness_is_skipped(self):
+        (self.home / ".claude" / "skills" / "typesafe-ai").rmdir()
+        (self.home / ".claude" / "skills").rmdir()
+        (self.home / ".claude").rmdir()
+        done = self.run_script("install.py", "--apply")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((self.home / ".claude").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

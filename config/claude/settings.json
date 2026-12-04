@@ -1,0 +1,26 @@
+{
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/repos/agent1/config/claude/question_guard.sh",
+            "timeout": 90
+          }
+        ]
+      }
+    ]
+  },
+  "remoteControlAtStartup": true,
+  "statusLine": {
+    "type": "command",
+    "command": "~/repos/agent1/config/claude/statusline.sh"
+  }
+}
