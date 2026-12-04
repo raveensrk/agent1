@@ -46,9 +46,6 @@ At session start, Read these files
 - [Tools](tools.md) - repo layout, tool configs, the tool list
 - [browser.md](browser.md) - maximize first, browser order, one-tab rule, window
   frames.
-
-Read when the task touches it:
-
 - [external.md](external.md) - probing external systems, live accounts,
   credentials on disk.
 - [agent1.md](agent1.md), section CLI - bare calls, short flags, help on

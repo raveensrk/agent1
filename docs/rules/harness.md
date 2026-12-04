@@ -27,6 +27,3 @@ The quadrants and the check contract live in
   generator or hook that will catch it next time, before you touch rule text.
 - A refusal, block or guard always prints the exact replacement command with its
   syntax. Never block without steering; the next attempt must be the right one.
-- When code needs a semantic decision (is this a refund request, is this line
-  relevant), call Jev for a typed, threshold-able answer instead of asking an
-  LLM for JSON. See [typesafe-ai](~/.agents/skills/typesafe-ai/SKILL.md).
