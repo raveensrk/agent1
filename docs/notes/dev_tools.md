@@ -423,6 +423,14 @@ SystemRDL register generator
 
 Waveform viewer
 
+#### Wavedorm
+
+A Visual Language for Hardware Design. Waveform diagram / Hardware design diagram software.
+
+- Tags: core
+- URL: <https://wavedrom.com/>
+- Needs: [SystemVerilog](#systemverilog)
+
 ### Requirements
 
 #### doorstop
