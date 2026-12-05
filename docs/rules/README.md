@@ -50,8 +50,8 @@ Loaded at session start as `@` imports:
   credentials on disk.
 - @agent1.md, section CLI - bare calls, short flags, help on
   subcommands.
-- agent1.md, section Touch and mobile - touch and mobile web UI: layout
-  steps, tap targets, gestures, phone keyboards. Adds to section GUI.
+- [gui-design-guidelines](../../skills/gui-design-guidelines/SKILL.md) - the
+  skill for GUI and web UI apps: look, windows, components, touch, testing.
 - @docs.md - writing docs: help output first, what else each
   program shape needs.
 - @tui.md - writing a TUI: `?` help keybind, help page with vim
