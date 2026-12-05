@@ -14,11 +14,35 @@
  * expected file is missing. It never blocks.
  */
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 /** A find-link tree -J entry. */
 export type TreeNode = { type: string; name: string; import?: boolean; target?: string; contents?: TreeNode[] };
+
+/** Folders whose every .md and .txt file must load; checked at lint time by checks/rules_loaded.py too. */
+export const REQUIRED_DIRS = ["~/repos/agent1/docs/rules"];
+
+/** Every .md and .txt file under DIR, real paths; none when DIR is missing. */
+export function requiredFiles(dir: string): string[] {
+	const out: string[] = [];
+	const walk = (folder: string): void => {
+		let names: string[];
+		try {
+			names = readdirSync(folder).sort();
+		} catch {
+			return;
+		}
+		for (const name of names) {
+			const path = join(folder, name);
+			if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) walk(path);
+			else if (/\.(md|txt)$/.test(name)) out.push(real(path));
+		}
+	};
+	walk(real(dir));
+	return out;
+}
 
 const CONTENTS = /Contents of (\/[^"\\\n]+?) \([^()"\\\n]*instructions[^()"\\\n]*\):/g;
 
@@ -102,14 +126,20 @@ export function treeJson(trees: TreeNode[]): string {
 	return `[\n${lines.join("\n")}\n,    ${JSON.stringify({ type: "report", directories: 0, files })}\n]\n`;
 }
 
-export type Check = { loaded: string[]; missing: string[]; extra: string[]; failed: boolean };
+export type Check = { loaded: string[]; missing: string[]; extra: string[]; failed: boolean; required: string[] };
 
 /** Compare what the transcript loaded with what `find-link CWD --claude` expects. */
-export function check(transcript: string, cwd: string, expect: (cwd: string) => TreeNode[] | null = claudeTrees): Check {
+export function check(
+	transcript: string,
+	cwd: string,
+	expect: (cwd: string) => TreeNode[] | null = claudeTrees,
+	dirs: string[] = REQUIRED_DIRS,
+): Check {
 	const loaded = loadedFiles(transcript);
 	const have = new Set(loaded.map(real));
 	const trees = expect(cwd);
-	const result: Check = { loaded, missing: [], extra: [], failed: trees === null };
+	const required = dirs.flatMap(requiredFiles).filter((path) => !have.has(path));
+	const result: Check = { loaded, missing: [], extra: [], failed: trees === null, required };
 	if (!trees) return result;
 	const expected = new Set<string>();
 	for (const tree of trees) treeFiles(tree, expected);
@@ -122,6 +152,11 @@ export function check(transcript: string, cwd: string, expect: (cwd: string) => 
 export function warning(result: Check, saved: string): string {
 	const show = (path: string) => path.replace(homedir(), "~");
 	const lines: string[] = [];
+	if (result.required.length) {
+		lines.push(`ERROR: Startup read: ${result.required.length} required rule file(s) were not loaded:`);
+		lines.push(...result.required.map((path) => `  ! ${show(path)}`));
+		lines.push("  Fix: @ import each from docs/rules/README.md, or move it out of docs/rules.");
+	}
 	if (result.missing.length) {
 		lines.push(`Startup read: ${result.missing.length} file(s) find-link --claude expects were not loaded:`);
 		lines.push(...result.missing.map((path) => `  - ${show(path)}`));

@@ -14,6 +14,20 @@ A Stop hook that checks Claude Code loaded every startup rule file. Decided
 | 5 | Expected list                | `find-link CWD --claude` (since 2026-12-05 evening)  |
 | 6 | On a mismatch                | Warn only; never block                               |
 
+## Required folder
+
+Every `.md` and `.txt` file under `~/repos/agent1/docs/rules` must load
+(asked 2026-12-05). Two checks decide it:
+
+1. Lint: [rules_loaded.py](../../harness/checks/rules_loaded.py) reports each
+   file `find-link REPO --claude` does not reach, when docs/rules changes.
+2. Each session: the Stop hook prints an `ERROR:` system message naming each
+   file the transcript does not show loaded (`REQUIRED_DIRS` in
+   startup_read.ts). It does not block.
+
+On 2026-12-05 both fail on `ishikari.md` and `working_style_archive.md`,
+on purpose: the user wants the failure shown until those are fixed.
+
 ## Why the agent does not write the list
 
 An agent that writes its own list can run `find-link` and copy it, so the
