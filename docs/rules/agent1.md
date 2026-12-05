@@ -4,15 +4,7 @@ last_reviewed: 2026-11-28
 
 # Agent1 requirements
 
-A heading that starts with `planned:` is not proven yet.
-A `Proof:` item under a rule says how it is checked;
-`Proof (draft):` is one not passing yet.
-
 ## GUI
-
-Not all of this is applicable to all apps. So pick and choose which is necessary for a well designed and performant app.
-
-Every feature implemented must have atleast 1 test for it. 1 test can cover more than 1 feature.
 
 Before starting UI/UX design follow the principles mentioned in this book - Laws of UX - Using Psychology to Design Better Products - Jon Yablonski - [2nd Ed ], 2024 (`~/Library/Mobile Documents/com~apple~CloudDocs/Shared_Documents/Work/Books/Design/Laws of UX - Using Psychology to Design Better Products - Jon Yablonski - [2nd Ed ], 2024.epub`).
 

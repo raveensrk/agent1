@@ -26,6 +26,10 @@ Agent1 gives any agent, in any harness, one public set of rules, skills and chec
 
 ## GUI
 
+Not all of this is applicable to all apps. So pick and choose which is necessary for a well designed and performant app.
+
+Every feature implemented must have atleast 1 test for it. 1 test can cover more than 1 feature.
+
 #### Follow Apple Design as much as possible
 
 - The AI agent must consult [Apple Design](https://developer.apple.com/design/) before designing anything
