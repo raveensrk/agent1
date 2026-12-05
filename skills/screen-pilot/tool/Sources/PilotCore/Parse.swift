@@ -1,0 +1,138 @@
+// The parts of pilot that need no screen: parsing and arithmetic.
+// Everything here is covered by Tests/PilotCoreTests.
+import Foundation
+
+public struct PilotError: Error, CustomStringConvertible {
+    public let description: String
+    public init(_ text: String) { description = text }
+}
+
+/// Split one steps-file line the way a shell would: blanks separate, single
+/// or double quotes group, a `#` at the start of a word begins a comment.
+public func splitLine(_ line: String) throws -> [String] {
+    var out: [String] = []
+    var cur = ""
+    var quote: Character?
+    var quoted = false
+    for ch in line {
+        if let q = quote {
+            if ch == q { quote = nil } else { cur.append(ch) }
+        } else if ch == "\"" || ch == "'" {
+            quote = ch
+            quoted = true
+        } else if ch == " " || ch == "\t" {
+            if quoted || !cur.isEmpty { out.append(cur) }
+            cur = ""
+            quoted = false
+        } else if ch == "#" && cur.isEmpty && !quoted {
+            break
+        } else {
+            cur.append(ch)
+        }
+    }
+    if quote != nil { throw PilotError("unclosed quote") }
+    if quoted || !cur.isEmpty { out.append(cur) }
+    return out
+}
+
+public let modifierNames: [String: String] = [
+    "cmd": "cmd", "command": "cmd", "shift": "shift",
+    "opt": "option", "option": "option", "alt": "option",
+    "ctrl": "control", "control": "control",
+]
+
+/// "shift,option" or "shift+option" -> ["option", "shift"].
+public func parseMods(_ text: String) throws -> Set<String> {
+    var mods = Set<String>()
+    for part in text.lowercased().split(whereSeparator: { $0 == "," || $0 == "+" }) {
+        guard let mod = modifierNames[String(part)] else {
+            throw PilotError("unknown modifier '\(part)', use cmd, shift, option or control")
+        }
+        mods.insert(mod)
+    }
+    return mods
+}
+
+public struct Chord: Equatable {
+    public var key: String
+    public var mods: Set<String>
+    public init(key: String, mods: Set<String>) {
+        self.key = key
+        self.mods = mods
+    }
+}
+
+/// "cmd+shift+z" -> key z with cmd and shift. The key is the last part.
+public func parseChord(_ text: String) throws -> Chord {
+    let parts = text.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+    guard let key = parts.last, !key.isEmpty else { throw PilotError("no key in '\(text)'") }
+    guard keyCodes[key] != nil else { throw PilotError("unknown key '\(key)'") }
+    let mods = try parseMods(parts.dropLast().joined(separator: ","))
+    return Chord(key: key, mods: mods)
+}
+
+/// Virtual key codes of a US keyboard.
+public let keyCodes: [String: UInt16] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+    "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
+    "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26,
+    "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35,
+    "return": 36, "enter": 36, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42,
+    ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48, "space": 49, "`": 50,
+    "delete": 51, "backspace": 51, "esc": 53, "escape": 53,
+    "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
+    "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+    "home": 115, "pageup": 116, "forwarddelete": 117, "end": 119, "pagedown": 121,
+    "left": 123, "right": 124, "down": 125, "up": 126,
+]
+
+public let modifierKeyCodes: [String: UInt16] = ["cmd": 55, "shift": 56, "option": 58, "control": 59]
+
+/// "Insert > Shape > Triangle" -> ["Insert", "Shape", "Triangle"].
+public func parseMenuPath(_ text: String) throws -> [String] {
+    let parts = text.split(separator: ">", omittingEmptySubsequences: false)
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+    if parts.isEmpty || parts.contains(where: { $0.isEmpty }) {
+        throw PilotError("bad menu path '\(text)', write it as 'Insert>Shape>Triangle'")
+    }
+    return parts
+}
+
+public struct RGB: Equatable {
+    public var r: Int, g: Int, b: Int
+    public init(r: Int, g: Int, b: Int) {
+        self.r = r
+        self.g = g
+        self.b = b
+    }
+    public var hex: String { String(format: "%02x%02x%02x", r, g, b) }
+    /// The largest difference in any one channel, 0 to 255.
+    public func distance(_ other: RGB) -> Int {
+        max(abs(r - other.r), abs(g - other.g), abs(b - other.b))
+    }
+}
+
+/// "ff8800" or "#ff8800" -> RGB.
+public func parseHex(_ text: String) throws -> RGB {
+    let digits = text.hasPrefix("#") ? String(text.dropFirst()) : text
+    guard digits.count == 6, let value = Int(digits, radix: 16) else {
+        throw PilotError("bad colour '\(text)', write it as 6 hex digits like ff8800")
+    }
+    return RGB(r: value >> 16, g: (value >> 8) & 0xff, b: value & 0xff)
+}
+
+/// "10,20,300,400" -> [10, 20, 300, 400]; the count must match.
+public func parseNumbers(_ text: String, count: Int, name: String) throws -> [Double] {
+    let parts = text.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
+    guard parts.count == count, !parts.contains(nil) else {
+        throw PilotError("\(name) wants \(count) numbers separated by commas, got '\(text)'")
+    }
+    return parts.map { $0! }
+}
+
+/// A point on a device screen (device points) -> the Mac screen point that
+/// shows it, when the device screen is drawn in `shown` (Mac screen points).
+public func mapDevicePoint(x: Double, y: Double, deviceWidth: Double, deviceHeight: Double,
+                           shownX: Double, shownY: Double, shownWidth: Double, shownHeight: Double) -> (Double, Double) {
+    (shownX + x * shownWidth / deviceWidth, shownY + y * shownHeight / deviceHeight)
+}

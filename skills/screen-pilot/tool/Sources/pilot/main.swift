@@ -1,0 +1,552 @@
+// pilot: drive the Mac's screen from the terminal - windows, menus, clicks,
+// drags, keys, screenshots - with every position in screen points.
+// Usage lives in the help text below; run `pilot help`.
+import AppKit
+import ApplicationServices
+import CoreGraphics
+import Foundation
+import PilotCore
+
+struct Args {
+    var pos: [String] = []
+    var opt: [String: String] = [:]
+    var flag: Set<String> = []
+
+    func text(_ index: Int, _ name: String) throws -> String {
+        guard index < pos.count else { throw PilotError("missing \(name)") }
+        return pos[index]
+    }
+
+    func number(_ index: Int, _ name: String) throws -> Double {
+        let raw = try text(index, name)
+        guard let value = Double(raw) else { throw PilotError("\(name) must be a number, got '\(raw)'") }
+        return value
+    }
+
+    func point(_ index: Int) throws -> CGPoint {
+        CGPoint(x: try number(index, "X"), y: try number(index + 1, "Y"))
+    }
+
+    func whole(_ key: String, _ fallback: Int) throws -> Int {
+        guard let raw = opt[key] else { return fallback }
+        guard let value = Int(raw), value >= 0 else { throw PilotError("--\(key) must be a whole number, got '\(raw)'") }
+        return value
+    }
+
+    func mods() throws -> Set<String> { try parseMods(opt["mod"] ?? "") }
+}
+
+struct Cmd {
+    let name: String
+    let usage: String
+    let summary: String
+    let example: String
+    var values: Set<String> = []
+    var flags: Set<String> = []
+    let run: (Args) throws -> Void
+}
+
+let shortOptions = ["-o": "--out", "-h": "--help"]
+
+func parse(_ tokens: [String], for cmd: Cmd) throws -> Args {
+    var args = Args()
+    var index = 0
+    var literal = false
+    while index < tokens.count {
+        let token = shortOptions[tokens[index]] ?? tokens[index]
+        index += 1
+        if literal || !token.hasPrefix("--") {
+            args.pos.append(literal ? tokens[index - 1] : token)
+        } else if token == "--" {
+            literal = true
+        } else {
+            let name = String(token.dropFirst(2))
+            if cmd.values.contains(name) {
+                guard index < tokens.count else { throw PilotError("--\(name) needs a value") }
+                args.opt[name] = tokens[index]
+                index += 1
+            } else if cmd.flags.contains(name) {
+                args.flag.insert(name)
+            } else {
+                throw PilotError("'\(cmd.name)' has no option --\(name), see 'pilot \(cmd.name) --help'")
+            }
+        }
+    }
+    return args
+}
+
+// MARK: commands
+
+func activate(_ name: String) throws {
+    let app = try runningApp(name)
+    if dryRun || app.isActive { return }
+    app.activate()
+    for _ in 0..<40 where !app.isActive { usleep(25_000) }
+    usleep(120_000)
+}
+
+/// The element a command points at with --el QUERY --app APP.
+func target(_ args: Args) throws -> Found {
+    let query = args.opt["el"]!
+    guard let name = args.opt["app"] else { throw PilotError("--el needs --app APP") }
+    let window = try frontWindow(try axApp(name), name)
+    guard let found = find(query, in: window) else {
+        throw PilotError("no element '\(query)' in the front window of \(name), see 'pilot tree \(name)'")
+    }
+    return found
+}
+
+func centre(_ found: Found) throws -> CGPoint {
+    guard let rect = frame(found.element) else { throw PilotError("the element \(describe(found)) has no position") }
+    return CGPoint(x: rect.midX, y: rect.midY)
+}
+
+func checkPixel(_ point: CGPoint, _ expect: String, tolerance: Int) throws -> (RGB, Bool) {
+    let want = try parseHex(expect)
+    let seen = try pixel(at: point)
+    return (seen, seen.distance(want) <= tolerance)
+}
+
+let commands: [Cmd] = [
+    Cmd(name: "screens", usage: "", summary: "List the displays, left to right, in screen points.",
+        example: "pilot screens") { _ in
+        for (n, d) in displays().enumerated() {
+            print("\(n + 1) \(show(d.frame)) usable \(show(d.usable))\(d.isMain ? " main" : "")")
+        }
+    },
+    Cmd(name: "windows", usage: "[APP]", summary: "List the windows on screen: app, title, frame, display.",
+        example: "pilot windows Freeform") { args in
+        let filter = args.pos.first?.lowercased()
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            throw PilotError("cannot list the windows")
+        }
+        var shown = 0
+        for window in list {
+            guard (window[kCGWindowLayer as String] as? Int) == 0,
+                  let owner = window[kCGWindowOwnerName as String] as? String,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
+            if let filter, !owner.lowercased().contains(filter) { continue }
+            let title = window[kCGWindowName as String] as? String ?? ""
+            let on = displayIndex(of: CGPoint(x: rect.midX, y: rect.midY)).map { "display \($0)" } ?? "off screen"
+            print("\(owner) | \(title) | \(show(rect)) | \(on)")
+            shown += 1
+        }
+        if shown == 0, let name = args.pos.first { throw PilotError("no window of '\(name)' is on screen") }
+    },
+    Cmd(name: "activate", usage: "APP", summary: "Bring an app to the front.",
+        example: "pilot activate Freeform") { args in
+        try activate(try args.text(0, "APP"))
+        print("activate \(try args.text(0, "APP"))")
+    },
+    Cmd(name: "place", usage: "APP --screen left|right|main|N [--frame X,Y,W,H]",
+        summary: "Bring an app's front window to a display and fill it, then print where it ended up.",
+        example: "pilot place Freeform --screen right", values: ["screen", "frame"]) { args in
+        let name = try args.text(0, "APP")
+        let screen = try display(named: args.opt["screen"] ?? "main")
+        var want = screen.usable
+        if let raw = args.opt["frame"] {
+            let n = try parseNumbers(raw, count: 4, name: "--frame")
+            want = CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
+        }
+        if dryRun {
+            print("  place \(name) at \(show(want))")
+            return
+        }
+        try activate(name)
+        let window = try frontWindow(try axApp(name), name)
+        setFrame(window, want)
+        usleep(300_000)
+        guard let got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
+        let on = displayIndex(of: CGPoint(x: got.midX, y: got.midY))
+        print("place \(name) \(show(got)) display \(on.map(String.init) ?? "?")")
+        if !screen.frame.contains(CGPoint(x: got.midX, y: got.midY)) {
+            throw PilotError("the window of \(name) is at \(show(got)), not on the display asked for (\(show(screen.frame)))")
+        }
+    },
+    Cmd(name: "tree", usage: "APP [--find TEXT] [--depth N]",
+        summary: "Print the elements of an app's front window: id, role, label, frame.",
+        example: "pilot tree Freeform --find Share", values: ["find", "depth"]) { args in
+        let name = try args.text(0, "APP")
+        let window = try frontWindow(try axApp(name), name)
+        let needle = args.opt["find"]
+        var shown = 0
+        walk(window, maxDepth: try args.whole("depth", 40)) { found, _ in
+            if needle == nil || matches(found, needle!) {
+                print(describe(found))
+                shown += 1
+            }
+            return true
+        }
+        if shown == 0 { throw PilotError("no element\(needle.map { " '\($0)'" } ?? "") in the front window of \(name)") }
+    },
+    Cmd(name: "inspect", usage: "--el QUERY --app APP",
+        summary: "Print every attribute of one element, which of them can be set, and its actions.",
+        example: "pilot inspect --el AXLayoutItem:Triangle --app Freeform", values: ["el", "app"]) { args in
+        guard args.opt["el"] != nil else { throw PilotError("missing --el QUERY") }
+        let found = try target(args)
+        print(describe(found))
+        var names: CFArray?
+        AXUIElementCopyAttributeNames(found.element, &names)
+        for name in (names as? [String] ?? []).sorted() {
+            var settable: DarwinBoolean = false
+            AXUIElementIsAttributeSettable(found.element, name as CFString, &settable)
+            var value = "\(attribute(found.element, name).map { String(describing: $0) } ?? "nil")"
+            if let rect = frame(found.element), name == kAXPositionAttribute { value = show(rect.origin) }
+            if let rect = frame(found.element), name == kAXSizeAttribute { value = "\(show(rect.width))x\(show(rect.height))" }
+            if value.count > 70 { value = String(value.prefix(70)) + "..." }
+            print("  \(name)\(settable.boolValue ? " (settable)" : "") = \(value.replacingOccurrences(of: "\n", with: " "))")
+        }
+        var actions: CFArray?
+        AXUIElementCopyActionNames(found.element, &actions)
+        print("  actions: \((actions as? [String] ?? []).joined(separator: ", "))")
+    },
+    Cmd(name: "set", usage: "--el QUERY --app APP [--frame X,Y,W,H] [--pos X,Y] [--size W,H] [--selected yes|no]",
+        summary: "Move, size or select an element directly, where the app allows it, and print what it reads back.",
+        example: "pilot set --el AXLayoutItem:Triangle --app Freeform --frame 870,400,360,150",
+        values: ["el", "app", "frame", "pos", "size", "selected"]) { args in
+        guard args.opt["el"] != nil else { throw PilotError("missing --el QUERY") }
+        let found = try target(args)
+        var origin: CGPoint?
+        var size: CGSize?
+        if let raw = args.opt["frame"] {
+            let n = try parseNumbers(raw, count: 4, name: "--frame")
+            origin = CGPoint(x: n[0], y: n[1])
+            size = CGSize(width: n[2], height: n[3])
+        }
+        if let raw = args.opt["pos"] {
+            let n = try parseNumbers(raw, count: 2, name: "--pos")
+            origin = CGPoint(x: n[0], y: n[1])
+        }
+        if let raw = args.opt["size"] {
+            let n = try parseNumbers(raw, count: 2, name: "--size")
+            size = CGSize(width: n[0], height: n[1])
+        }
+        let selected = try args.opt["selected"].map { raw -> Bool in
+            guard raw == "yes" || raw == "no" else { throw PilotError("--selected wants yes or no, got '\(raw)'") }
+            return raw == "yes"
+        }
+        if origin == nil && size == nil && selected == nil { throw PilotError("nothing to set: give --frame, --pos, --size or --selected") }
+        if dryRun {
+            print("  set \(describe(found))")
+            return
+        }
+        func put(_ name: String, _ value: CFTypeRef) throws {
+            let status = AXUIElementSetAttributeValue(found.element, name as CFString, value)
+            if status != .success { throw PilotError("\(role(found.element)) \"\(label(found.element))\" does not let \(name) be set (error \(status.rawValue)); use drag or click instead") }
+        }
+        func apply() throws {
+            // Size first: an app may keep the middle still while it resizes,
+            // and the position set after it then lands where it was asked.
+            if var size, let value = AXValueCreate(.cgSize, &size) { try put(kAXSizeAttribute, value) }
+            if var origin, let value = AXValueCreate(.cgPoint, &origin) { try put(kAXPositionAttribute, value) }
+            usleep(60_000)
+        }
+        func landed() -> Bool {
+            guard let got = frame(found.element) else { return false }
+            if let origin, abs(got.origin.x - origin.x) > 1 || abs(got.origin.y - origin.y) > 1 { return false }
+            if let size, abs(got.width - size.width) > 1 || abs(got.height - size.height) > 1 { return false }
+            return true
+        }
+        if let name = args.opt["app"] { try activate(name) }
+        if let selected {
+            try put(kAXSelectedAttribute, selected as CFBoolean)
+            usleep(60_000)
+        }
+        try apply()
+        // Some apps (Freeform) say yes and move nothing unless the item is
+        // selected: select it and try once more.
+        if !landed(), selected == nil, attribute(found.element, kAXSelectedAttribute) as? Bool == false {
+            try put(kAXSelectedAttribute, true as CFBoolean)
+            usleep(100_000)
+            try apply()
+        }
+        guard let got = frame(found.element) else { throw PilotError("cannot read the element back") }
+        let isSelected = attribute(found.element, kAXSelectedAttribute) as? Bool
+        print("set \(role(found.element)) \"\(label(found.element))\" \(show(got))\(isSelected.map { $0 ? " selected" : " not selected" } ?? "")")
+        if let origin, abs(got.origin.x - origin.x) > 1 || abs(got.origin.y - origin.y) > 1 {
+            throw PilotError("asked for position \(show(origin)), the element is at \(show(got.origin))")
+        }
+        if let size, abs(got.width - size.width) > 1 || abs(got.height - size.height) > 1 {
+            throw PilotError("asked for size \(show(size.width))x\(show(size.height)), the element is \(show(got.width))x\(show(got.height))")
+        }
+        if let selected, let isSelected, selected != isSelected {
+            throw PilotError("asked for selected \(selected ? "yes" : "no"), the element says \(isSelected ? "yes" : "no")")
+        }
+    },
+    Cmd(name: "act", usage: "--el QUERY --app APP [--action NAME]",
+        summary: "Do an element's action without the mouse: AXPress unless --action names another. `inspect` lists them.",
+        example: "pilot act --el AXButton:\"Go Back\" --app Freeform", values: ["el", "app", "action"]) { args in
+        guard args.opt["el"] != nil else { throw PilotError("missing --el QUERY") }
+        let found = try target(args)
+        var names: CFArray?
+        AXUIElementCopyActionNames(found.element, &names)
+        let all = names as? [String] ?? []
+        let want = args.opt["action"] ?? "AXPress"
+        guard let action = all.first(where: { $0 == want }) ?? all.first(where: { $0.lowercased().contains(want.lowercased()) }) else {
+            throw PilotError("\(describe(found)) has no action '\(want)'; see 'pilot inspect'")
+        }
+        if dryRun {
+            print("  act \(want) on \(describe(found))")
+            return
+        }
+        let status = AXUIElementPerformAction(found.element, action as CFString)
+        if status != .success { throw PilotError("the action '\(want)' failed on \(describe(found)) (error \(status.rawValue))") }
+        print("act \(want) on \(role(found.element)) \"\(label(found.element))\"")
+    },
+    Cmd(name: "menu", usage: "APP \"A>B>C\" [--list]",
+        summary: "Press a menu item by its path, or list what a menu holds.",
+        example: "pilot menu Freeform \"Insert>Shape>Triangle\"", flags: ["list"]) { args in
+        let name = try args.text(0, "APP")
+        let app = try axApp(name)
+        if args.flag.contains("list") {
+            let path = args.pos.count > 1 ? try parseMenuPath(args.pos[1]) : []
+            for item in menuChildren(try menuItem(app, path)) {
+                guard let title = text(item, kAXTitleAttribute) else { continue }
+                let enabled = attribute(item, kAXEnabledAttribute) as? Bool ?? true
+                print(enabled ? title : "\(title) (off)")
+            }
+            return
+        }
+        let path = try parseMenuPath(try args.text(1, "the menu path"))
+        let item = try menuItem(app, path)
+        let joined = path.joined(separator: ">")
+        if attribute(item, kAXEnabledAttribute) as? Bool == false { throw PilotError("the menu item '\(joined)' is switched off") }
+        if dryRun {
+            print("  menu \(joined)")
+            return
+        }
+        try activate(name)
+        let status = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        if status != .success { throw PilotError("the menu item '\(joined)' did not press (error \(status.rawValue))") }
+        print("menu \(joined)")
+    },
+    Cmd(name: "click", usage: "X Y | --el QUERY --app APP  [--mod KEYS] [--count N] [--right]",
+        summary: "Click a screen point, or the middle of an element.",
+        example: "pilot click 951 666 --mod shift", values: ["el", "app", "mod", "count"], flags: ["right"]) { args in
+        var note = ""
+        var point = CGPoint.zero
+        if args.opt["el"] != nil {
+            let found = try target(args)
+            point = try centre(found)
+            note = " on \(role(found.element)) \"\(label(found.element))\""
+        } else {
+            point = try args.point(0)
+        }
+        try click(point, mods: try args.mods(), count: try args.whole("count", 1), right: args.flag.contains("right"))
+        print("click \(show(point))\(note)")
+    },
+    Cmd(name: "drag", usage: "X1 Y1 X2 Y2 [--mod KEYS] [--steps N] [--step-ms N] [--hold-ms N]",
+        summary: "Press at one point, move to another, let go. --mod option pinches in the iPhone Simulator.",
+        example: "pilot drag 1118 656 1268 706", values: ["mod", "steps", "step-ms", "hold-ms"]) { args in
+        let from = try args.point(0)
+        let to = try args.point(2)
+        try drag(from: from, to: to, mods: try args.mods(), steps: try args.whole("steps", 20),
+                 stepMs: try args.whole("step-ms", 20), holdMs: try args.whole("hold-ms", 200))
+        print("drag \(show(from)) to \(show(to))")
+    },
+    Cmd(name: "key", usage: "CHORD", summary: "Press a key, with modifiers joined by +.",
+        example: "pilot key cmd+shift+z") { args in
+        let chord = try parseChord(try args.text(0, "CHORD"))
+        try pressKey(chord)
+        print("key \((chord.mods.sorted() + [chord.key]).joined(separator: "+"))")
+    },
+    Cmd(name: "type", usage: "TEXT [--allow-secure]",
+        summary: "Type text into whatever has the keyboard. Refuses a password field unless --allow-secure.",
+        example: "pilot type \"hello world\"", flags: ["allow-secure"]) { args in
+        let words = try args.text(0, "TEXT")
+        if focusIsSecure() && !args.flag.contains("allow-secure") {
+            throw PilotError("the keyboard is in a password field; ask the user, then repeat with --allow-secure")
+        }
+        try typeText(words)
+        print("type \(words.count) characters")
+    },
+    Cmd(name: "pixel", usage: "X Y [--expect RRGGBB] [--tol N]",
+        summary: "Print the colour at a screen point; with --expect, fail when it differs.",
+        example: "pilot pixel 1050 650 --expect 2f6bee", values: ["expect", "tol"]) { args in
+        let point = try args.point(0)
+        guard let expect = args.opt["expect"] else {
+            print("pixel \(show(point)) \(try pixel(at: point).hex)")
+            return
+        }
+        let tolerance = try args.whole("tol", 24)
+        let (seen, same) = try checkPixel(point, expect, tolerance: tolerance)
+        if !same {
+            throw PilotError("pixel \(show(point)) is \(seen.hex), expected \(try parseHex(expect).hex) (off by \(seen.distance(try parseHex(expect))), allowed \(tolerance))")
+        }
+        print("pixel \(show(point)) \(seen.hex) ok")
+    },
+    Cmd(name: "shot", usage: "[APP] [--rect X,Y,W,H] --out FILE",
+        summary: "Save a PNG of an app's front window, or of a rectangle, at one pixel per screen point.",
+        example: "pilot shot Freeform --out ~/tmp/board.png", values: ["rect", "out"]) { args in
+        guard let out = args.opt["out"] else { throw PilotError("missing --out FILE") }
+        var rect = CGRect.zero
+        if let raw = args.opt["rect"] {
+            let n = try parseNumbers(raw, count: 4, name: "--rect")
+            rect = CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
+        } else {
+            let name = try args.text(0, "APP or --rect")
+            guard let found = frame(try frontWindow(try axApp(name), name)) else { throw PilotError("cannot read the window of \(name)") }
+            rect = found
+        }
+        try saveShot(rect, to: out)
+        print("shot \(out) \(show(rect))")
+    },
+    Cmd(name: "wait", usage: "MS | --pixel X,Y,RRGGBB | --el QUERY --app APP [--gone]  [--timeout MS] [--tol N]",
+        summary: "Wait a fixed time, or until a pixel has a colour, or until an element is there (or gone).",
+        example: "pilot wait --el AXButton:Done --app Photos --timeout 3000",
+        values: ["pixel", "el", "app", "timeout", "tol"], flags: ["gone"]) { args in
+        let limit = try args.whole("timeout", 3000)
+        let started = Date()
+        func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
+        if let raw = args.opt["pixel"] {
+            let parts = raw.split(separator: ",").map(String.init)
+            guard parts.count == 3, let x = Double(parts[0]), let y = Double(parts[1]) else {
+                throw PilotError("--pixel wants X,Y,RRGGBB, got '\(raw)'")
+            }
+            let point = CGPoint(x: x, y: y)
+            var seen = try checkPixel(point, parts[2], tolerance: try args.whole("tol", 24))
+            while !seen.1 && elapsed() < limit {
+                usleep(50_000)
+                seen = try checkPixel(point, parts[2], tolerance: try args.whole("tol", 24))
+            }
+            if !seen.1 { throw PilotError("pixel \(show(point)) is still \(seen.0.hex) after \(limit) ms, expected \(parts[2])") }
+            print("wait pixel \(show(point)) \(seen.0.hex) after \(elapsed()) ms")
+        } else if let query = args.opt["el"] {
+            guard let name = args.opt["app"] else { throw PilotError("--el needs --app APP") }
+            let gone = args.flag.contains("gone")
+            func present() throws -> Bool { find(query, in: try frontWindow(try axApp(name), name)) != nil }
+            var there = try present()
+            while there == gone && elapsed() < limit {
+                usleep(50_000)
+                there = try present()
+            }
+            if there == gone { throw PilotError("the element '\(query)' is \(gone ? "still there" : "not there") after \(limit) ms") }
+            print("wait el '\(query)' \(gone ? "gone" : "there") after \(elapsed()) ms")
+        } else {
+            let ms = Int(try args.number(0, "MS"))
+            sleepMs(ms)
+            print("wait \(ms) ms")
+        }
+    },
+    Cmd(name: "run", usage: "FILE [--settle MS]",
+        summary: "Run a file of pilot commands, one per line, in one process. Stops at the first that fails.",
+        example: "pilot run ~/tmp/house.steps", values: ["settle"]) { args in
+        let path = (try args.text(0, "FILE") as NSString).expandingTildeInPath
+        guard let body = try? String(contentsOfFile: path, encoding: .utf8) else { throw PilotError("cannot read \(path)") }
+        let settle = try args.whole("settle", 80)
+        let started = Date()
+        var steps = 0
+        for (n, line) in body.components(separatedBy: "\n").enumerated() {
+            do {
+                let tokens = try splitLine(line)
+                if tokens.isEmpty { continue }
+                if tokens[0] == "run" { throw PilotError("a steps file cannot run another steps file") }
+                try dispatch(tokens)
+                steps += 1
+                sleepMs(settle)
+            } catch {
+                throw PilotError("\(path):\(n + 1): \(error)")
+            }
+        }
+        print(String(format: "run %d steps in %.1f s", steps, Date().timeIntervalSince(started)))
+    },
+]
+
+// MARK: help
+
+func help(_ cmd: Cmd) -> String {
+    "usage: pilot \(cmd.name)\(cmd.usage.isEmpty ? "" : " " + cmd.usage)\n\n\(cmd.summary)\n\nexample: \(cmd.example)"
+}
+
+func shortHelp() -> String {
+    var lines = [
+        "usage: pilot [--dry-run] COMMAND [ARGS]",
+        "",
+        "Drive the Mac's screen from the terminal. Positions are screen points,",
+        "0,0 at the top left of the main display.",
+        "",
+        "commands:",
+    ]
+    for cmd in commands { lines.append("  \(cmd.name.padding(toLength: 9, withPad: " ", startingAt: 0)) \(cmd.summary)") }
+    lines += [
+        "",
+        "options:",
+        "  --dry-run   print the events a command would post, and post none",
+        "  -h, --help  this help; after a command, that command's help",
+        "",
+        "example: pilot menu Freeform \"Insert>Shape>Triangle\"",
+        "more: pilot help",
+    ]
+    return lines.joined(separator: "\n")
+}
+
+func longHelp() -> String {
+    var lines = [shortHelp(), "", "each command:"]
+    for cmd in commands { lines.append("  pilot \(cmd.name) \(cmd.usage)\n      \(cmd.summary)\n      e.g. \(cmd.example)") }
+    lines += [
+        "",
+        "bare calls: `pilot` alone prints the short help and exits 1; an unknown",
+        "command is an error.",
+        "",
+        "elements: --el takes an id printed by `pilot tree` (0.3.1), or text found",
+        "in an element's label, with an optional role in front (AXButton:Share).",
+        "",
+        "steps file: one pilot command per line, without the word pilot. Blank",
+        "lines and lines starting with # are skipped. Quote an argument that has",
+        "spaces. Write colours without a leading #.",
+        "",
+        "checking: `pixel --expect` and `wait` fail when the screen is not as",
+        "expected, so a steps file stops at the first wrong step.",
+        "",
+        "modifiers: cmd, shift, option, control; several as shift,option.",
+        "",
+        "permissions: pilot uses the Accessibility and Screen Recording",
+        "permissions of the terminal app that runs it.",
+        "",
+        "environment: none read.",
+        "files: reads the steps file given to `run`; writes only the PNG named",
+        "by `shot --out`.",
+        "exit: 0 on success; 1 on any failure, with `pilot: <message>` on stderr.",
+    ]
+    return lines.joined(separator: "\n")
+}
+
+// MARK: entry
+
+func dispatch(_ tokens: [String]) throws {
+    guard let name = tokens.first else { return }
+    guard let cmd = commands.first(where: { $0.name == name }) else {
+        throw PilotError("'\(name)' is not a command, see 'pilot --help'")
+    }
+    let rest = Array(tokens.dropFirst())
+    let options = rest.prefix(while: { $0 != "--" })
+    if options.contains("-h") || options.contains("--help") {
+        print(help(cmd))
+        return
+    }
+    try cmd.run(try parse(rest, for: cmd))
+}
+
+var tokens = Array(CommandLine.arguments.dropFirst())
+while let first = tokens.first, first == "--dry-run" || first == "-n" {
+    dryRun = true
+    tokens.removeFirst()
+}
+setvbuf(stdout, nil, _IOLBF, 0)
+switch tokens.first {
+case nil:
+    print(shortHelp())
+    exit(1)
+case "-h", "--help":
+    print(shortHelp())
+case "help":
+    print(longHelp())
+default:
+    do {
+        try dispatch(tokens)
+    } catch {
+        FileHandle.standardError.write("pilot: \(error)\n".data(using: .utf8)!)
+        exit(1)
+    }
+}
