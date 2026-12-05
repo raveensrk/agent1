@@ -42,4 +42,5 @@ ai_agent_self_improvement_idea --tag <rule|skill|bug|feature> --note-file <f>`.
 The note is a full brief a new session can start from alone: what happened,
 problem, example, idea, evidence, start here, plan, proposed change,
 acceptance, rules that apply, open questions, where it came from.
-Change nothing until I say yes; skip duplicates (`task-router-2 search`).
+Only file the idea; change nothing for it until I say yes.
+If `task-router-2 search` already finds the same idea, do not file it again.
