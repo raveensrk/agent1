@@ -1,8 +1,8 @@
 /**
  * startup_read: did Claude Code load every startup rule file?
  *
- * The expected list is what `find-link FILE -I -R -H -f -j` walks from each
- * CLAUDE.md the session loaded: the @ import tree. The loaded list is read
+ * The expected list is `find-link CWD --claude -f -j`: every rule file
+ * Claude Code loads at startup in the session's folder, with its @ imports. The loaded list is read
  * from the transcript: each "Contents of PATH (... instructions ...):" block
  * Claude Code inlines, plus each Markdown file a Read call opened. Paths are
  * compared after resolving links, so ~/icloud and ~/Library/Mobile Documents
@@ -16,7 +16,6 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename } from "node:path";
 
 /** A find-link tree -J entry. */
 export type TreeNode = { type: string; name: string; import?: boolean; target?: string; contents?: TreeNode[] };
@@ -55,17 +54,17 @@ export function loadedFiles(transcript: string): string[] {
 	return [...files];
 }
 
-/** The startup roots: every CLAUDE.md the session loaded. */
-export function roots(loaded: string[]): string[] {
-	return loaded.filter((path) => basename(path) === "CLAUDE.md");
+/** Files Claude Code inlined itself: the "Contents of" blocks only. */
+export function inlinedFiles(transcript: string): string[] {
+	return [...new Set([...transcript.matchAll(CONTENTS)].map((match) => match[1]))];
 }
 
-/** find-link's import tree from ROOT, full paths; null when find-link fails. */
-export function importTree(root: string): TreeNode | null {
-	const run = spawnSync("find-link", [root, "-I", "-R", "-H", "-f", "-j"], { encoding: "utf8", timeout: 20_000 });
+/** `find-link CWD --claude`: the sources Claude Code loads there; null when find-link fails. */
+export function claudeTrees(cwd: string): TreeNode[] | null {
+	const run = spawnSync("find-link", [cwd, "--claude", "-f", "-j"], { encoding: "utf8", timeout: 20_000 });
 	if (run.status !== 0) return null;
 	try {
-		return (JSON.parse(run.stdout) as TreeNode[])[0];
+		return (JSON.parse(run.stdout) as TreeNode[]).filter((node) => node.type !== "report");
 	} catch {
 		return null;
 	}
@@ -103,23 +102,19 @@ export function treeJson(trees: TreeNode[]): string {
 	return `[\n${lines.join("\n")}\n,    ${JSON.stringify({ type: "report", directories: 0, files })}\n]\n`;
 }
 
-export type Check = { loaded: string[]; missing: string[]; roots: string[]; failed: string[] };
+export type Check = { loaded: string[]; missing: string[]; extra: string[]; failed: boolean };
 
-/** Compare what the transcript loaded with what find-link expects. */
-export function check(transcript: string, tree: (root: string) => TreeNode | null = importTree): Check {
+/** Compare what the transcript loaded with what `find-link CWD --claude` expects. */
+export function check(transcript: string, cwd: string, expect: (cwd: string) => TreeNode[] | null = claudeTrees): Check {
 	const loaded = loadedFiles(transcript);
 	const have = new Set(loaded.map(real));
-	const result: Check = { loaded, missing: [], roots: roots(loaded), failed: [] };
+	const trees = expect(cwd);
+	const result: Check = { loaded, missing: [], extra: [], failed: trees === null };
+	if (!trees) return result;
 	const expected = new Set<string>();
-	for (const root of result.roots) {
-		const walked = tree(root);
-		if (!walked) {
-			result.failed.push(root);
-			continue;
-		}
-		treeFiles(walked, expected);
-	}
+	for (const tree of trees) treeFiles(tree, expected);
 	result.missing = [...expected].filter((path) => !have.has(path)).sort();
+	result.extra = inlinedFiles(transcript).filter((path) => !expected.has(real(path)));
 	return result;
 }
 
@@ -128,10 +123,14 @@ export function warning(result: Check, saved: string): string {
 	const show = (path: string) => path.replace(homedir(), "~");
 	const lines: string[] = [];
 	if (result.missing.length) {
-		lines.push(`Startup read: ${result.missing.length} file(s) find-link expects were not loaded:`);
+		lines.push(`Startup read: ${result.missing.length} file(s) find-link --claude expects were not loaded:`);
 		lines.push(...result.missing.map((path) => `  - ${show(path)}`));
 	}
-	if (result.failed.length) lines.push(`Startup read: find-link failed on ${result.failed.map(show).join(", ")}`);
+	if (result.extra.length) {
+		lines.push(`Startup read: ${result.extra.length} file(s) Claude Code loaded that find-link --claude does not expect:`);
+		lines.push(...result.extra.map((path) => `  + ${show(path)}`));
+	}
+	if (result.failed) lines.push("Startup read: find-link --claude failed");
 	if (lines.length) lines.push(`Loaded files: ${show(saved)}`);
 	return lines.join("\n");
 }

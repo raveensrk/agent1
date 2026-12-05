@@ -23,10 +23,10 @@
  *                                 instead and is never held
  *   startup    Stop               startup_read: once per session, compare the
  *                                 rule files the transcript shows loaded with
- *                                 find-link's @ import tree from each loaded
- *                                 CLAUDE.md; save the loaded tree to
+ *                                 `find-link CWD --claude`; save every loaded
+ *                                 file to
  *                                 ~/tmp/startup_read_files_<session_id>.json
- *                                 and warn the user about missing files
+ *                                 and warn about missing and extra files
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
  *   error-ignore <phrase>|list    add a phrase to the errors ignore file, or
@@ -239,7 +239,7 @@ function startup(event: Event): number {
 	if (readOr(marker, "")) return 0;
 	const transcript = readOr(event.transcript_path, "");
 	if (!transcript) return 0;
-	const result = check(transcript);
+	const result = check(transcript, event.cwd ?? process.cwd());
 	const id = event.session_id.replace(/[^\w-]/g, "_");
 	const saved = join(homedir(), "tmp", `startup_read_files_${id}.json`);
 	mkdirSync(dirname(saved), { recursive: true });
