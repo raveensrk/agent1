@@ -1,0 +1,143 @@
+---
+name: screen-pilot
+metadata:
+  scope: global
+description: Drive the Mac's screen from the terminal with the pilot CLI - windows, menus, clicks, drags, keys, shapes on a canvas - and the iPhone Simulator and Android emulator too, with no hand on the mouse. Finds things through accessibility, checks each step by reading the result back as text, and takes one screenshot at the end. Use when the user asks to operate, drive, click through or automate an app on screen, draw in Freeform, tap or pinch in a simulator, or runs /screen-pilot. `/screen-pilot calibrate` draws a test diagram in Freeform, has a judge score it and learns from the result.
+argument-hint: "[calibrate | what to do on screen]"
+---
+
+# Screen pilot
+
+Operate apps on the user's Mac, the iPhone Simulator and the Android
+emulator with [pilot](tool/README.md). Accuracy comes first, then speed.
+
+Usage of every command is in `pilot help`; read it once per session. If
+`pilot -h` fails, build it: `swift build -c release --package-path tool`
+in this folder, and run `tool/.build/release/pilot`.
+
+## 1. Rules
+
+1. **The user watches.** Every app you pilot is in front, on the display
+   that does not hold the terminal: start with `pilot place APP` (a
+   simulator or emulator window: `pilot place APP --keep-size`). Never
+   work in a hidden or covered window. `pilot run` refuses a steps file
+   that touches the screen before a `place`.
+2. **Ask before** anything that sends, deletes, pays or signs in. `pilot
+   type` refuses a password field; `--allow-secure` only after a yes.
+3. **Only what was asked.** Do not open, read or change anything on the
+   Mac that the task does not need.
+4. **Nothing is done until it is read back.** A step you could not check
+   is reported as not checked, never as done.
+
+## 2. Before a run
+
+1. Read [learned.md](learned.md): what past runs found out about each
+   app.
+2. `pilot place APP`, then `pilot tree APP` to see what the app shows.
+3. For an app with no entry in `learned.md`, explore first: `pilot menu
+   APP --list`, `pilot inspect --el ...` on the things you will touch.
+
+## 3. Choosing how to act
+
+Take the first that works; each is more exact than the next.
+
+1. A menu item: `pilot menu APP "A>B>C"`. A key: `pilot key cmd+a`.
+2. An element's own action or value: `pilot act`, `pilot set`. No mouse.
+3. A click on an element: `pilot click --el QUERY --app APP`.
+4. A click or drag at a point, taken from a frame `pilot tree` printed.
+5. A point read off a screenshot: last resort. `pilot shot` saves one
+   pixel per screen point, so the picture's position is the click's.
+
+Simulators: Android goes through `pilot android` (adb); its screen reads
+as text with `pilot android tree`. iOS: `pilot ios` taps, swipes and
+zooms in device points; the app inside is not readable as elements, so
+check it with `pilot ios shot` and `pilot pixel`.
+
+## 4. Running
+
+1. Write the whole task as one steps file under `~/tmp`, one pilot
+   command per line, and run it with `pilot run FILE`: one process, no
+   start-up cost per step.
+2. Put a check after each step that changes something: the frame from
+   `pilot set` (it fails by itself when the result differs), `pilot wait
+   --el`, `pilot pixel X Y --expect RRGGBB`.
+3. Wait for a condition (`pilot wait --el`, `--pixel`), not a fixed
+   time.
+4. When a step fails, read its message, look with `pilot tree`, fix the
+   file, and run again from a clean state. Do not patch by hand-clicking.
+5. End with one `pilot shot` and look at it. Take another screenshot
+   mid-run only where nothing can be read back.
+6. Close every app, simulator and emulator the run opened, unless the
+   user wants it left open.
+
+## 5. Calibrate
+
+`/screen-pilot calibrate` measures the skill and teaches it.
+
+1. Pick one diagram at random from [diagrams.md](diagrams.md):
+   `shuf -n 1` over its headings.
+2. `pilot place Freeform`, then a new board (`File>New Board`). Note the
+   board's title.
+3. Lay the parts out yourself, write the steps file, run it. Record the
+   seconds `pilot run` prints. A failed run is fixed and rerun on the
+   same board before judging; its time counts.
+4. `pilot shot --rect ... --out ~/tmp/pilot/calibrate_N.png`, cropped to
+   the drawing.
+5. **Judge.** Start a fresh subagent that has not seen this run. Give it
+   only the screenshot, the diagram's name and part list, and this
+   rubric. If the harness has no subagent, say so and stop: never score
+   your own drawing.
+
+    | Point       | 2                        | 1             | 0            |
+    | ----------- | ------------------------ | ------------- | ------------ |
+    | Recognised  | at a glance              | with the name | not          |
+    | Parts       | all there                | one missing   | more missing |
+    | Placement   | all where expected       | one off       | more off     |
+    | Proportions | natural                  | one odd       | distorted    |
+    | Clean       | no strays, colours right | one flaw      | more flaws   |
+
+   It returns a score out of 10 and one line per fault.
+6. Above 8 passes. Otherwise write each fault's lesson to `learned.md`,
+   change the layout or the steps, and try again on a new board. Three
+   tries at most.
+7. Append one line per try to [calibrate.jsonl](calibrate.jsonl):
+   `{"date", "diagram", "try", "score", "seconds", "steps", "faults"}`.
+8. Keep the best board. Delete the other boards this run made, and only
+   those: check each title against the ones noted in step 2.
+9. Report: diagram, score and seconds per try, what was learned.
+
+## 6. Learned data
+
+`learned.md` and `calibrate.jsonl` are written during a run without
+asking. They are in a public repo:
+
+1. One dated line per fact, under the app's heading. A fact is something
+   a later run can use: how an element is named, what must be selected
+   first, a wait that was needed, a timing that worked.
+2. Nothing from the user's machine or life: no window or board title, no
+   file name, no person, no text read off the screen.
+3. Correct or delete a line that turned out wrong; do not add a second
+   one that disagrees.
+4. Commit both files when the run ends; never push.
+
+## 7. Improve this skill
+
+When: after every run and every calibrate try, before the final reply.
+Judge this skill and the tool, not the task.
+
+Signals, from this run only:
+
+1. A read-back that did not match, or a step that had to be retried.
+2. A fault the judge named.
+3. A correction from the user, or something the user could not see.
+4. A step that needed a screenshot because nothing could be read back.
+5. A pilot command that was missing, or an answer from it that was not
+   exact.
+
+A fact about one app goes straight into `learned.md` (section 6). A
+change to this file or to the tool's code is a suggestion: it follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md) - show the
+diff, ask, change nothing without a yes. One suggestion a run.
+
+Where it goes: app facts in `learned.md`; rules here; behaviour every
+app shares in [tool/](tool/README.md), with a test.

@@ -55,6 +55,7 @@ Old and to-try tools: <https://github.com/raveensrk/work/blob/main/deck/tools/de
         - tmux
         - Rex
         - Herdr - terminal multiplexer for coding agents
+    - pilot - drives the Mac screen, iPhone Simulator and Android emulator from the terminal; the screen-pilot skill's tool
 - Communication
     - Chat
         - Whatsapp
@@ -166,5 +167,5 @@ Old and to-try tools: <https://github.com/raveensrk/work/blob/main/deck/tools/de
     - C#
     - Dart
     - Kotlin
-    - cua-driver - GUI automation; use CoreGraphics events via osascript
-    - cliclick - its drags fail in Freeform; use CoreGraphics events
+    - cua-driver - GUI automation; use pilot
+    - cliclick - its drags fail in Freeform; use pilot

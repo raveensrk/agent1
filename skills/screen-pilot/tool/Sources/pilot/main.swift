@@ -144,11 +144,11 @@ let commands: [Cmd] = [
         try activate(try args.text(0, "APP"))
         print("\(dryRun ? "  " : "")activate \(try args.text(0, "APP"))")
     },
-    Cmd(name: "place", usage: "APP --screen left|right|main|N [--frame X,Y,W,H]",
-        summary: "Bring an app's front window to a display and fill it, then print where it ended up.",
-        example: "pilot place Freeform --screen right", values: ["screen", "frame"]) { args in
+    Cmd(name: "place", usage: "APP [--screen other|left|right|main|N] [--frame X,Y,W,H] [--keep-size]",
+        summary: "Bring an app to the front on a display (default: the one without this terminal) and fill it; print where it ended up.",
+        example: "pilot place Freeform", values: ["screen", "frame"], flags: ["keep-size"]) { args in
         let name = try args.text(0, "APP")
-        let screen = try display(named: args.opt["screen"] ?? "main")
+        let screen = try display(named: args.opt["screen"] ?? "other")
         var want = screen.usable
         if let raw = args.opt["frame"] {
             let n = try parseNumbers(raw, count: 4, name: "--frame")
@@ -160,6 +160,11 @@ let commands: [Cmd] = [
         }
         try activate(name)
         let window = try frontWindow(try axApp(name), name)
+        // A window that must keep its size (a simulator) is only moved, to
+        // the top left of the display's usable area.
+        if args.flag.contains("keep-size"), args.opt["frame"] == nil, let now = frame(window) {
+            want = CGRect(origin: CGPoint(x: screen.usable.minX + 20, y: screen.usable.minY + 20), size: now.size)
+        }
         setFrame(window, want)
         usleep(300_000)
         guard let got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
@@ -310,6 +315,7 @@ let commands: [Cmd] = [
             print("  act \(want) on '\(query)'")
             return
         }
+        if let name = args.opt["app"] { try activate(name) }
         let found = try target(args)
         var names: CFArray?
         AXUIElementCopyActionNames(found.element, &names)
@@ -475,11 +481,20 @@ let commands: [Cmd] = [
         let settle = try args.whole("settle", 80)
         let started = Date()
         var steps = 0
+        var placed = false
         for (n, line) in body.components(separatedBy: "\n").enumerated() {
             do {
                 let tokens = try splitLine(line)
                 if tokens.isEmpty { continue }
                 if tokens[0] == "run" { throw PilotError("a steps file cannot run another steps file") }
+                // The person at the terminal must be able to watch: nothing
+                // touches the Mac screen before a window has been placed.
+                if tokens[0] == "place" { placed = true }
+                let touches = ["click", "drag", "key", "type", "set", "act", "menu"].contains(tokens[0])
+                    || (tokens[0] == "ios" && tokens.count > 1 && ["tap", "swipe", "zoom"].contains(tokens[1]))
+                if touches && !placed {
+                    throw PilotError("'\(tokens[0])' comes before any 'place'; start the file with 'place APP' (a simulator: 'place Simulator --keep-size') so the app is in front on the display without the terminal")
+                }
                 try dispatch(tokens)
                 steps += 1
                 sleepMs(settle)
@@ -546,6 +561,10 @@ func longHelp() -> String {
         "steps file: one pilot command per line, without the word pilot. Blank",
         "lines and lines starting with # are skipped. Quote an argument that has",
         "spaces. Write colours without a leading #.",
+        "",
+        "watching: `place APP` brings the app to the front on the display that",
+        "does not hold this terminal. `run` refuses a steps file that touches",
+        "the screen before a `place`.",
         "",
         "checking: `pixel --expect` and `wait` fail when the screen is not as",
         "expected, so a steps file stops at the first wrong step.",

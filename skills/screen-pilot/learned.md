@@ -1,0 +1,66 @@
+# Learned
+
+What runs of screen-pilot found out, one dated line per fact, by app.
+Read before every run. Rules for writing here are in
+[SKILL.md](SKILL.md), section 6.
+
+## Any Mac app
+
+- 2026-12-05: a drag needs real dragged events between down and up;
+  `pilot drag` sends them. A jump from start to end is ignored by canvas
+  apps.
+- 2026-12-05: a popover is a window of its own in `pilot windows`, and
+  its buttons show up in `pilot tree` only while it is open.
+- 2026-12-05: ids from `pilot tree` shift when anything appears; address
+  elements by role and label instead.
+- 2026-12-05: an open popover swallows the next click; close it with
+  `pilot key esc` before the next step.
+
+## Freeform
+
+- 2026-12-05: shapes are `AXLayoutItem` under one `AXLayoutArea`, named
+  by shape (Rectangle, Square, Triangle), with exact frames. A new shape
+  is last (`AXLayoutItem:#last`), selected, 150x150, mid-window.
+- 2026-12-05: insert with `menu Freeform "Insert>Shape>NAME"`: Rectangle,
+  Rounded Rectangle, Oval, Triangle, Right Triangle, Arrow, Double Arrow,
+  Diamond, Quote Bubble, Callout, Polygon, Star.
+- 2026-12-05: `pilot set --frame` places a shape exactly. Position sets
+  only while the shape is selected, and size only through the
+  lower-right `AXHandle`; `set` does both by itself.
+- 2026-12-05: fill colour without the mouse: `act --action "Show format
+  options"` on the shape, `act --el "AXButton:Fill Inspector"`, `act --el
+  AXButton:COLOUR`, `key esc`. Colours: white, grey, black, cyan,
+  magenta pink, dark indigo, red, orange, light amber, green, teal, blue.
+- 2026-12-05: fills read back with `pilot pixel` as: blue 295ff4, red
+  ea4d3d, light amber f6ce46, orange ef8d00, teal 5ac4f6. Allow `--tol
+  40`.
+- 2026-12-05: deselect with `menu Freeform "Edit>Deselect All"`; setting
+  `--selected no` is ignored.
+- 2026-12-05: a new board is ready when `wait --el AXLayoutItem: --gone`
+  passes, about 1 s after `File>New Board`.
+- 2026-12-05: shift-click adds to the selection; dragging one selected
+  shape moves them all; `key cmd+z` undoes the move.
+- 2026-12-05: a house of 5 shapes, placed and coloured, takes 39 steps
+  and 7.5 s at the default `--settle 80`.
+
+## iPhone Simulator
+
+- 2026-12-05: the window shows the phone's screen as its one large
+  `AXGroup`, at one Mac point per device point when the window is at its
+  normal size. `pilot ios` maps device points onto it.
+- 2026-12-05: the app inside is not in the accessibility tree; read it
+  with `pilot ios shot`.
+- 2026-12-05: a click is a tap, a drag is a swipe. Holding Option mirrors
+  the pointer through the screen's middle as a second finger: that is the
+  pinch `pilot ios zoom` makes.
+- 2026-12-05: Photos: in Select mode a swipe along a row selects the row;
+  the count at the bottom confirms it.
+- 2026-12-05: two-finger pan (Option+Shift) is not tried yet.
+
+## Android emulator
+
+- 2026-12-05: `pilot android tree` lists the screen with labels and
+  frames in device pixels; `android tap --el LABEL` taps by label.
+- 2026-12-05: the launcher's app drawer opens with a swipe up from the
+  lower third of the screen, about 300 ms.
+- 2026-12-05: pinch has no adb command; not tried yet.

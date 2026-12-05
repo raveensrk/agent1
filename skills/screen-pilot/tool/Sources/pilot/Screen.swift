@@ -34,7 +34,34 @@ func displays() -> [Display] {
     }.sorted { $0.frame.origin.x < $1.frame.origin.x }
 }
 
-/// "left", "right", "main" or a number counted from the left, starting at 1.
+/// The display that shows the terminal pilot was started from. Looks for
+/// a window of an ancestor process; a terminal whose shells are not its
+/// children (Rex) is found by the name its environment gives.
+func terminalDisplay() -> Display? {
+    let windows = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+        .filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+    func display(of window: [String: Any]) -> Display? {
+        guard let bounds = window[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+        return displays().first(where: { $0.frame.contains(CGPoint(x: rect.midX, y: rect.midY)) })
+    }
+    var pid = getppid()
+    for _ in 0..<12 where pid > 1 {
+        if let window = windows.first(where: { ($0[kCGWindowOwnerPID as String] as? Int32) == pid }) { return display(of: window) }
+        guard let out = try? shell("/bin/ps", ["-o", "ppid=", "-p", String(pid)]),
+              let parent = Int32((String(data: out, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) else { break }
+        pid = parent
+    }
+    let env = ProcessInfo.processInfo.environment
+    let byProgram = ["ghostty": "Ghostty", "iTerm.app": "iTerm2", "Apple_Terminal": "Terminal"]
+    let owner = env["REX_BLOCK"] != nil ? "Rex" : byProgram[env["TERM_PROGRAM"] ?? ""]
+    guard let owner, let window = windows.first(where: { ($0[kCGWindowOwnerName as String] as? String) == owner }) else { return nil }
+    return display(of: window)
+}
+
+/// "left", "right", "main", a number counted from the left starting at 1,
+/// or "other": a display that does not hold the terminal pilot runs in, so
+/// the person at the terminal can watch.
 func display(named name: String) throws -> Display {
     let all = displays()
     guard !all.isEmpty else { throw PilotError("no display found") }
@@ -42,9 +69,15 @@ func display(named name: String) throws -> Display {
     case "left": return all.first!
     case "right": return all.last!
     case "main": return all.first(where: { $0.isMain }) ?? all.first!
+    case "other":
+        guard all.count > 1 else { return all[0] }
+        guard let mine = terminalDisplay() else {
+            throw PilotError("cannot tell which display holds the terminal; name one: left, right, main or 1 to \(all.count)")
+        }
+        return all.first(where: { $0.id != mine.id })!
     default:
         guard let n = Int(name), n >= 1, n <= all.count else {
-            throw PilotError("no display '\(name)', use left, right, main or 1 to \(all.count)")
+            throw PilotError("no display '\(name)', use other, left, right, main or 1 to \(all.count)")
         }
         return all[n - 1]
     }
