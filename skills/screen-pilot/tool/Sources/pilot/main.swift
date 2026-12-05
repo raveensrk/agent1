@@ -137,7 +137,7 @@ let commands: [Cmd] = [
     Cmd(name: "activate", usage: "APP", summary: "Bring an app to the front.",
         example: "pilot activate Freeform") { args in
         try activate(try args.text(0, "APP"))
-        print("activate \(try args.text(0, "APP"))")
+        print("\(dryRun ? "  " : "")activate \(try args.text(0, "APP"))")
     },
     Cmd(name: "place", usage: "APP --screen left|right|main|N [--frame X,Y,W,H]",
         summary: "Bring an app's front window to a display and fill it, then print where it ended up.",
@@ -205,7 +205,11 @@ let commands: [Cmd] = [
         summary: "Move, size or select an element directly, where the app allows it, and print what it reads back.",
         example: "pilot set --el AXLayoutItem:Triangle --app Freeform --frame 870,400,360,150",
         values: ["el", "app", "frame", "pos", "size", "selected"]) { args in
-        guard args.opt["el"] != nil else { throw PilotError("missing --el QUERY") }
+        guard let query = args.opt["el"] else { throw PilotError("missing --el QUERY") }
+        if dryRun {
+            print("  set '\(query)' \(["frame", "pos", "size", "selected"].compactMap { key in args.opt[key].map { "\(key) \($0)" } }.joined(separator: " "))")
+            return
+        }
         let found = try target(args)
         var origin: CGPoint?
         var size: CGSize?
@@ -227,68 +231,86 @@ let commands: [Cmd] = [
             return raw == "yes"
         }
         if origin == nil && size == nil && selected == nil { throw PilotError("nothing to set: give --frame, --pos, --size or --selected") }
-        if dryRun {
-            print("  set \(describe(found))")
-            return
-        }
         func put(_ name: String, _ value: CFTypeRef) throws {
             let status = AXUIElementSetAttributeValue(found.element, name as CFString, value)
             if status != .success { throw PilotError("\(role(found.element)) \"\(label(found.element))\" does not let \(name) be set (error \(status.rawValue)); use drag or click instead") }
         }
-        func apply() throws {
-            // Size first: an app may keep the middle still while it resizes,
-            // and the position set after it then lands where it was asked.
-            if var size, let value = AXValueCreate(.cgSize, &size) { try put(kAXSizeAttribute, value) }
-            if var origin, let value = AXValueCreate(.cgPoint, &origin) { try put(kAXPositionAttribute, value) }
-            usleep(60_000)
-        }
-        func landed() -> Bool {
-            guard let got = frame(found.element) else { return false }
-            if let origin, abs(got.origin.x - origin.x) > 1 || abs(got.origin.y - origin.y) > 1 { return false }
-            if let size, abs(got.width - size.width) > 1 || abs(got.height - size.height) > 1 { return false }
-            return true
+        func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 1 }
+        func isSelected() -> Bool? { attribute(found.element, kAXSelectedAttribute) as? Bool }
+        func select() throws {
+            if isSelected() == false {
+                try put(kAXSelectedAttribute, true as CFBoolean)
+                usleep(100_000)
+            }
         }
         if let name = args.opt["app"] { try activate(name) }
         if let selected {
             try put(kAXSelectedAttribute, selected as CFBoolean)
             usleep(60_000)
         }
-        try apply()
-        // Some apps (Freeform) say yes and move nothing unless the item is
-        // selected: select it and try once more.
-        if !landed(), selected == nil, attribute(found.element, kAXSelectedAttribute) as? Bool == false {
-            try put(kAXSelectedAttribute, true as CFBoolean)
-            usleep(100_000)
-            try apply()
+        if var origin {
+            func moved() -> Bool { frame(found.element).map { near($0.origin.x, origin.x) && near($0.origin.y, origin.y) } ?? false }
+            let value = AXValueCreate(.cgPoint, &origin)!
+            try put(kAXPositionAttribute, value)
+            usleep(60_000)
+            // Some apps (Freeform) say yes and move nothing unless the item
+            // is selected: select it and try once more.
+            if !moved() {
+                try select()
+                try put(kAXPositionAttribute, value)
+                usleep(60_000)
+            }
+        }
+        if var size {
+            func sized() -> Bool { frame(found.element).map { near($0.width, size.width) && near($0.height, size.height) } ?? false }
+            if let value = AXValueCreate(.cgSize, &size) { _ = AXUIElementSetAttributeValue(found.element, kAXSizeAttribute as CFString, value) }
+            usleep(60_000)
+            // A layout item that ignores its size is resized by its handles:
+            // move the handle at the lower right corner to the new corner.
+            if !sized() {
+                try select()
+                let handles = attribute(found.element, kAXHandlesAttribute) as? [AXUIElement] ?? []
+                if let now = frame(found.element),
+                   let handle = handles.min(by: { a, b in
+                       func gap(_ h: AXUIElement) -> CGFloat { frame(h).map { hypot($0.midX - now.maxX, $0.midY - now.maxY) } ?? .infinity }
+                       return gap(a) < gap(b)
+                   }), let grip = frame(handle) {
+                    var corner = CGPoint(x: now.minX + size.width - grip.width / 2, y: now.minY + size.height - grip.height / 2)
+                    if let value = AXValueCreate(.cgPoint, &corner) {
+                        _ = AXUIElementSetAttributeValue(handle, kAXPositionAttribute as CFString, value)
+                    }
+                    usleep(80_000)
+                }
+            }
         }
         guard let got = frame(found.element) else { throw PilotError("cannot read the element back") }
-        let isSelected = attribute(found.element, kAXSelectedAttribute) as? Bool
-        print("set \(role(found.element)) \"\(label(found.element))\" \(show(got))\(isSelected.map { $0 ? " selected" : " not selected" } ?? "")")
+        let nowSelected = isSelected()
+        print("set \(role(found.element)) \"\(label(found.element))\" \(show(got))\(nowSelected.map { $0 ? " selected" : " not selected" } ?? "")")
         if let origin, abs(got.origin.x - origin.x) > 1 || abs(got.origin.y - origin.y) > 1 {
             throw PilotError("asked for position \(show(origin)), the element is at \(show(got.origin))")
         }
         if let size, abs(got.width - size.width) > 1 || abs(got.height - size.height) > 1 {
             throw PilotError("asked for size \(show(size.width))x\(show(size.height)), the element is \(show(got.width))x\(show(got.height))")
         }
-        if let selected, let isSelected, selected != isSelected {
-            throw PilotError("asked for selected \(selected ? "yes" : "no"), the element says \(isSelected ? "yes" : "no")")
+        if let selected, let nowSelected, selected != nowSelected {
+            throw PilotError("asked for selected \(selected ? "yes" : "no"), the element says \(nowSelected ? "yes" : "no")")
         }
     },
     Cmd(name: "act", usage: "--el QUERY --app APP [--action NAME]",
         summary: "Do an element's action without the mouse: AXPress unless --action names another. `inspect` lists them.",
         example: "pilot act --el AXButton:\"Go Back\" --app Freeform", values: ["el", "app", "action"]) { args in
-        guard args.opt["el"] != nil else { throw PilotError("missing --el QUERY") }
+        guard let query = args.opt["el"] else { throw PilotError("missing --el QUERY") }
+        let want = args.opt["action"] ?? "AXPress"
+        if dryRun {
+            print("  act \(want) on '\(query)'")
+            return
+        }
         let found = try target(args)
         var names: CFArray?
         AXUIElementCopyActionNames(found.element, &names)
         let all = names as? [String] ?? []
-        let want = args.opt["action"] ?? "AXPress"
         guard let action = all.first(where: { $0 == want }) ?? all.first(where: { $0.lowercased().contains(want.lowercased()) }) else {
             throw PilotError("\(describe(found)) has no action '\(want)'; see 'pilot inspect'")
-        }
-        if dryRun {
-            print("  act \(want) on \(describe(found))")
-            return
         }
         let status = AXUIElementPerformAction(found.element, action as CFString)
         if status != .success { throw PilotError("the action '\(want)' failed on \(describe(found)) (error \(status.rawValue))") }
@@ -326,7 +348,10 @@ let commands: [Cmd] = [
         example: "pilot click 951 666 --mod shift", values: ["el", "app", "mod", "count"], flags: ["right"]) { args in
         var note = ""
         var point = CGPoint.zero
-        if args.opt["el"] != nil {
+        if let query = args.opt["el"], dryRun {
+            print("  click the middle of '\(query)'")
+            return
+        } else if args.opt["el"] != nil {
             let found = try target(args)
             point = try centre(found)
             note = " on \(role(found.element)) \"\(label(found.element))\""
@@ -370,6 +395,10 @@ let commands: [Cmd] = [
             return
         }
         let tolerance = try args.whole("tol", 24)
+        if dryRun {
+            print("  check pixel \(show(point)) is \(try parseHex(expect).hex) within \(tolerance)")
+            return
+        }
         let (seen, same) = try checkPixel(point, expect, tolerance: tolerance)
         if !same {
             throw PilotError("pixel \(show(point)) is \(seen.hex), expected \(try parseHex(expect).hex) (off by \(seen.distance(try parseHex(expect))), allowed \(tolerance))")
@@ -397,6 +426,10 @@ let commands: [Cmd] = [
         example: "pilot wait --el AXButton:Done --app Photos --timeout 3000",
         values: ["pixel", "el", "app", "timeout", "tol"], flags: ["gone"]) { args in
         let limit = try args.whole("timeout", 3000)
+        if dryRun {
+            print("  wait \(args.pos.first.map { "\($0) ms" } ?? args.opt["pixel"].map { "for pixel \($0)" } ?? "for '\(args.opt["el"] ?? "")'\(args.flag.contains("gone") ? " to go" : "")")")
+            return
+        }
         let started = Date()
         func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
         if let raw = args.opt["pixel"] {
