@@ -34,66 +34,12 @@ hook or script.
 
 ## Self improvement
 
-Agent1 is a self-improving agent, and Optimus Prime is Agent1. Each time a
-task ends and the session waits for the user, look back over this session for
-one way to improve agent1: a rule that was missing, wrong or ignored, a step
-done by hand that a script or check could do, a mistake that cost a turn, a
-question that should not have been needed.
-
-- When one is found, add it as a task and say nothing about it in the
-  reply. The work chat stays about the work.
-- Add it with the task router, into the ideas file, with no due date and
-  no priority:
-
-  ```sh
-  task-router-2 add "<title>" --file ~/repos/agent2/tasks.rec \
-    --path ~/repos/<repo> --tag ai_agent_self_improvement_idea --tag <kind> \
-    --note-file <file under ~/tmp>
-  ```
-
-    - Title: a few plain words that say what would get better.
-    - Project: the repo the change would be made in, such as `agent1`.
-    - Kind: one tag in use already: `rule`, `skill`, `bug` or `feature`.
-- The note is the whole idea and the whole brief. The session that works
-  on it later never saw this one, and must be able to start from the note
-  and the repo alone, asking nothing. Its headings, in this order:
-    1. `## What happened`
-    2. `## The problem`
-    3. `## Example` - one picture from everyday life.
-    4. `## My idea`
-    5. `## Evidence` - commands, output, numbers, dates.
-    6. `## Start here` - what a new session reads and runs first: the
-       repo, each file with its full path and the heading or line that
-       matters, and the state today as a command with its result and the
-       date it was run.
-    7. `## Plan` - the steps, in order, small enough to do one at a time.
-    8. `## Proposed change` - the file and the exact text to add or
-       replace, as it would be written.
-    9. `## Acceptance` - how to tell it is done: the check to run and the
-       result that means yes.
-    10. `## Rules that apply` - what the change must respect: the lint or
-        test to run, the commit style, made-up names in a public repo,
-        what must not be touched.
-    11. `## Open questions` - what only the user can decide, or `none`.
-    12. `## Where it came from` - the date and the project worked on.
-- Before adding it, read the note as a stranger would. Anything a new
-  session would have to ask, look up in this chat or guess is missing:
-  add it. A claim about a file is checked now, not remembered.
-- Write the note for someone new to the topic: everyday words, short
-  sentences, one thought per line. Say "helper", not "subagent". Paths
-  and commands belong under Evidence and Proposed change.
-- The ideas file is private, so the note may name the real project. An
-  approved rule that lands in a public repo uses made-up names.
-- Report only: change nothing until the user says yes. The user works the
-  ideas one at a time, when they choose:
-  `task-router-2 list --tag ai_agent_self_improvement_idea`.
-- Asked to work on one: first explain it in five numbered lines - what
-  happened, the problem, an example, my idea, what I need from you - then
-  ask with the question tool. Yes: make the change, then
-  `task-router-2 done <ref> --evidence "<what changed>"`. No:
-  `task-router-2 obsolete <ref> --reason "<the user's reason>"`. Later:
-  `task-router-2 postpone <ref> +1w`.
-- Nothing worth improving, or the same idea already there: do nothing.
-  `task-router-2 search <words>` finds it, closed ones too.
-- The ideas file missing or not listed in the task router's config: say so
-  in one line and add nothing.
+When a task ends, look back over the session for one way to improve agent1: a
+missing, wrong or ignored rule, a manual step a script could do, a wasted turn.
+Add it silently as a task: `task-router-2 add "<title>" --file
+~/repos/agent2/tasks.rec --path ~/repos/<repo> --tag
+ai_agent_self_improvement_idea --tag <rule|skill|bug|feature> --note-file <f>`.
+The note is a full brief a new session can start from alone: what happened,
+problem, example, idea, evidence, start here, plan, proposed change,
+acceptance, rules that apply, open questions, where it came from.
+Change nothing until I say yes; skip duplicates (`task-router-2 search`).
