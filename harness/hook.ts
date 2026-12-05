@@ -21,6 +21,12 @@
  *                                 handed back to be judged and asked as a
  *                                 menu of fixes; an unattended run logs them
  *                                 instead and is never held
+ *   startup    Stop               startup_read: once per session, compare the
+ *                                 rule files the transcript shows loaded with
+ *                                 find-link's @ import tree from each loaded
+ *                                 CLAUDE.md; save the loaded tree to
+ *                                 ~/tmp/startup_read_files_<session_id>.json
+ *                                 and warn the user about missing files
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
  *   error-ignore <phrase>|list    add a phrase to the errors ignore file, or
@@ -56,6 +62,7 @@ import { errorBlock, freshHits, IGNORE_PATH, ignorePhrases, LOG_PATH, turnHits }
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
+import { check, treeJson, warning } from "./extensions/startup_read.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 
@@ -225,6 +232,25 @@ function errors(event: Event): number {
 	return 0;
 }
 
+/** Once per session: warn when a startup rule file was not loaded. */
+function startup(event: Event): number {
+	if (!event.transcript_path || !event.session_id) return 0;
+	const marker = statePath(event).replace(/\.json$/, ".startup");
+	if (readOr(marker, "")) return 0;
+	const transcript = readOr(event.transcript_path, "");
+	if (!transcript) return 0;
+	const result = check(transcript);
+	const id = event.session_id.replace(/[^\w-]/g, "_");
+	const saved = join(homedir(), "tmp", `startup_read_files_${id}.json`);
+	mkdirSync(dirname(saved), { recursive: true });
+	writeFileSync(saved, treeJson(result.trees));
+	mkdirSync(STATE_DIR, { recursive: true });
+	writeFileSync(marker, `${new Date().toISOString()}\n`);
+	const text = warning(result, saved);
+	if (text) process.stdout.write(`${JSON.stringify({ systemMessage: text })}\n`);
+	return 0;
+}
+
 /** Add a phrase to the ignore file, or print the file. */
 function errorIgnore(phrase: string): number {
 	if (!phrase) {
@@ -282,7 +308,7 @@ function telegraph(word: string): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n" +
 	'       hook.ts error-ignore "<phrase>"|list\n       hook.ts -h|--help|help\n';
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -305,6 +331,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "error-ignore") return errorIgnore(arg.trim());
 	if (command === "errors") return errors(readStdin());
 	if (command === "rules") return rules();
+	if (command === "startup") return startup(readStdin());
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
 	if (command === "lint") return stop(readStdin());

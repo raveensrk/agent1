@@ -28,6 +28,8 @@ order.
     [a plain-text copy](policies/no_ai.txt).
 13. [Codex basics](codex_basics.md) - getting started with Codex.
 14. [Prompting guide](prompting_guide.md) - how to write good prompts.
+15. [Startup read check](startup_read_check.md) - the Stop hook that checks
+    every startup rule file was loaded, against `find-link`.
 
 Also here, not chapters: [a multi-agent shell example](multi_agent_simple_example.sh)
 and time-picker [mockups](mockups/time-picker-menu.svg)
