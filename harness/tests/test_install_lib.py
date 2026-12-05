@@ -244,6 +244,36 @@ class InstallLib(unittest.TestCase):
         self.run_skill("--uninstall", "--apply")
         self.assertTrue(os.path.isdir(theirs))
 
+    def test_swift_package_is_built_once(self):
+        # A stand-in for swift: writes the product where `swift build` would.
+        tool = os.path.join(self.repo, "tool")
+        os.makedirs(os.path.join(tool, "Sources", "demo"))
+        for name in ("Package.swift", os.path.join("Sources", "demo", "main.swift")):
+            open(os.path.join(tool, name), "w").close()
+        fake_bin = os.path.join(self.home, "fakebin")
+        os.makedirs(fake_bin)
+        fake = os.path.join(fake_bin, "swift")
+        with open(fake, "w") as handle:
+            handle.write("#!/bin/sh\nmkdir -p .build/release && echo \"$@\" > .build/release/demo\n")
+        os.chmod(fake, 0o755)
+        dest = os.path.join(self.home, ".local", "bin", "demo")
+        saved_path = os.environ["PATH"]
+        os.environ["PATH"] = fake_bin + os.pathsep + saved_path
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                dry = install_lib.Run(False)
+                install_lib.build_step(dry, self.repo, "tool", dest)
+                self.assertEqual((dry.changes, os.path.exists(dest)), (1, False))
+                first = install_lib.Run(True)
+                install_lib.build_step(first, self.repo, "tool", dest)
+                again = install_lib.Run(True)
+                install_lib.build_step(again, self.repo, "tool", dest)
+        finally:
+            os.environ["PATH"] = saved_path
+        self.assertIn("swift build -c release", out.getvalue())
+        self.assertEqual(open(dest).read().strip(), "build -c release --product demo")
+        self.assertEqual((first.changes, first.conflicts, again.changes), (1, 0, 0))
+
     def test_save_keeps_mode(self):
         os.chmod(self.pi, 0o600)
         self.run_main("--apply")

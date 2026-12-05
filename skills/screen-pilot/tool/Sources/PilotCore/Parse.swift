@@ -1,5 +1,6 @@
 // The parts of pilot that need no screen: parsing and arithmetic.
 // Everything here is covered by Tests/PilotCoreTests.
+import CoreGraphics
 import Foundation
 
 public struct PilotError: Error, CustomStringConvertible {
@@ -135,4 +136,43 @@ public func parseNumbers(_ text: String, count: Int, name: String) throws -> [Do
 public func mapDevicePoint(x: Double, y: Double, deviceWidth: Double, deviceHeight: Double,
                            shownX: Double, shownY: Double, shownWidth: Double, shownHeight: Double) -> (Double, Double) {
     (shownX + x * shownWidth / deviceWidth, shownY + y * shownHeight / deviceHeight)
+}
+
+/// One thing on an Android screen, from `uiautomator dump`.
+public struct Node: Equatable {
+    public let kind: String      // the class, without its package
+    public let label: String     // its text, else its description, else its id
+    public let rect: CGRect      // device pixels
+    public init(kind: String, label: String, rect: CGRect) {
+        self.kind = kind
+        self.label = label
+        self.rect = rect
+    }
+}
+
+func unescapeXML(_ text: String) -> String {
+    var out = text
+    for (entity, char) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&#10;", " "), ("&amp;", "&")] {
+        out = out.replacingOccurrences(of: entity, with: char)
+    }
+    return out
+}
+
+/// The nodes of a `uiautomator dump`, in the order the file lists them.
+public func androidNodes(_ xml: String) -> [Node] {
+    func value(_ name: String, in tag: Substring) -> String {
+        guard let start = tag.range(of: " \(name)=\"") else { return "" }
+        let rest = tag[start.upperBound...]
+        return unescapeXML(String(rest[..<(rest.firstIndex(of: "\"") ?? rest.endIndex)]))
+    }
+    var nodes: [Node] = []
+    for tag in xml.split(separator: "<") where tag.hasPrefix("node ") {
+        let numbers = value("bounds", in: tag).split(whereSeparator: { "[],".contains($0) }).compactMap { Double($0) }
+        guard numbers.count == 4 else { continue }
+        let label = [value("text", in: tag), value("content-desc", in: tag), value("resource-id", in: tag)].first(where: { !$0.isEmpty }) ?? ""
+        let kind = value("class", in: tag).split(separator: ".").last.map(String.init) ?? "?"
+        nodes.append(Node(kind: kind, label: label,
+                          rect: CGRect(x: numbers[0], y: numbers[1], width: numbers[2] - numbers[0], height: numbers[3] - numbers[1])))
+    }
+    return nodes
 }

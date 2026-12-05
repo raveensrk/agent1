@@ -53,4 +53,15 @@ final class ParseTests: XCTestCase {
         XCTAssertEqual(x, 200.5)
         XCTAssertEqual(y, 268.5)
     }
+
+    func testAndroidNodes() {
+        let xml = """
+        <?xml version='1.0'?><hierarchy rotation="0"><node index="0" text="" resource-id="android:id/content" class="android.widget.FrameLayout" content-desc="" bounds="[0,0][1080,2400]"><node index="1" text="Network &amp; internet" resource-id="android:id/title" class="android.widget.TextView" content-desc="" bounds="[189,759][625,830]" /><node text="" resource-id="" class="android.view.View" content-desc="Home" bounds="[0,63][1080,2337]" /><node text="x" class="a.B" bounds="bad" /></node></hierarchy>
+        """
+        let nodes = androidNodes(xml)
+        XCTAssertEqual(nodes.count, 3)
+        XCTAssertEqual(nodes[0], Node(kind: "FrameLayout", label: "android:id/content", rect: CGRect(x: 0, y: 0, width: 1080, height: 2400)))
+        XCTAssertEqual(nodes[1], Node(kind: "TextView", label: "Network & internet", rect: CGRect(x: 189, y: 759, width: 436, height: 71)))
+        XCTAssertEqual(nodes[2].label, "Home")
+    }
 }

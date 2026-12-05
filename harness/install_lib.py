@@ -402,21 +402,30 @@ def uncopy_step(run: Run, repo: str, src: str, dest: str) -> None:
 
 
 def build_sources(src: str) -> list[str]:
-    """Source files of a Go program or a Rust crate (Cargo.toml present)."""
+    """Source files of a Go program, a Rust crate (Cargo.toml present) or a
+    Swift package (Package.swift present)."""
     if os.path.isfile(os.path.join(src, "Cargo.toml")):
         found = [os.path.join(src, name) for name in ("Cargo.toml", "Cargo.lock")]
         for root, _, names in os.walk(os.path.join(src, "src")):
             found += [os.path.join(root, name) for name in names if name.endswith(".rs")]
         return [path for path in found if os.path.isfile(path)]
+    if os.path.isfile(os.path.join(src, "Package.swift")):
+        found = [os.path.join(src, "Package.swift")]
+        for root, _, names in os.walk(os.path.join(src, "Sources")):
+            found += [os.path.join(root, name) for name in names if name.endswith(".swift")]
+        return found
     return [os.path.join(src, name) for name in os.listdir(src)
             if name.endswith(".go") or name in ("go.mod", "go.sum")]
 
 
 def build_step(run: Run, repo: str, src: str, dest: str) -> None:
-    """Build a Go program or Rust crate into DEST when it is missing or older than its source."""
+    """Build a Go program, Rust crate or Swift package into DEST when it is
+    missing or older than its source. A Swift package builds the product
+    named like DEST."""
     src, dest = os.path.join(repo, src), os.path.expanduser(dest)
     rust = os.path.isfile(os.path.join(src, "Cargo.toml"))
-    tool = "cargo build --release" if rust else "go build"
+    swift = os.path.isfile(os.path.join(src, "Package.swift"))
+    tool = "cargo build --release" if rust else "swift build -c release" if swift else "go build"
     built = os.path.getmtime(dest) if os.path.isfile(dest) else 0
     if max(os.path.getmtime(path) for path in build_sources(src)) <= built:
         return run.say("ok", dest)
@@ -425,14 +434,19 @@ def build_step(run: Run, repo: str, src: str, dest: str) -> None:
     if not run.apply:
         return
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    if rust:
-        with open(os.path.join(src, "Cargo.toml"), "rb") as handle:
-            name = tomllib.load(handle)["package"]["name"]
-        ok = not subprocess.run(["cargo", "build", "--release", "--locked"], cwd=src).returncode
+    if rust or swift:
+        if rust:
+            with open(os.path.join(src, "Cargo.toml"), "rb") as handle:
+                name = tomllib.load(handle)["package"]["name"]
+            command, made = ["cargo", "build", "--release", "--locked"], os.path.join("target", "release", name)
+        else:
+            name = os.path.basename(dest)
+            command, made = ["swift", "build", "-c", "release", "--product", name], os.path.join(".build", "release", name)
+        ok = not subprocess.run(command, cwd=src).returncode
         if ok:
             # Copy, then rename: replacing a running binary in place can crash it.
             tmp = dest + ".tmp"
-            shutil.copy2(os.path.join(src, "target", "release", name), tmp)
+            shutil.copy2(os.path.join(src, made), tmp)
             os.replace(tmp, dest)
     else:
         ok = not subprocess.run(["go", "build", "-o", dest, "."], cwd=src).returncode

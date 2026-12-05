@@ -189,30 +189,6 @@ func adb(_ arguments: [String]) throws -> Data {
     return data
 }
 
-struct Node {
-    let kind: String
-    let label: String
-    let rect: CGRect
-}
-
-/// The nodes of a `uiautomator dump`, in the order the file lists them.
-func androidNodes(_ xml: String) -> [Node] {
-    func value(_ name: String, in tag: Substring) -> String {
-        guard let start = tag.range(of: " \(name)=\"") else { return "" }
-        let rest = tag[start.upperBound...]
-        return String(rest[..<(rest.firstIndex(of: "\"") ?? rest.endIndex)])
-    }
-    var nodes: [Node] = []
-    for tag in xml.split(separator: "<") where tag.hasPrefix("node ") {
-        let numbers = value("bounds", in: tag).split(whereSeparator: { "[],".contains($0) }).compactMap { Double($0) }
-        guard numbers.count == 4 else { continue }
-        let label = [value("text", in: tag), value("content-desc", in: tag), value("resource-id", in: tag)].first(where: { !$0.isEmpty }) ?? ""
-        let kind = value("class", in: tag).split(separator: ".").last.map(String.init) ?? "?"
-        nodes.append(Node(kind: kind, label: label, rect: CGRect(x: numbers[0], y: numbers[1], width: numbers[2] - numbers[0], height: numbers[3] - numbers[1])))
-    }
-    return nodes
-}
-
 func androidTree() throws -> [Node] {
     try adb(["shell", "uiautomator", "dump", "/sdcard/pilot_ui.xml"])
     let xml = String(data: try adb(["exec-out", "cat", "/sdcard/pilot_ui.xml"]), encoding: .utf8) ?? ""

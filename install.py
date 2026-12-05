@@ -19,7 +19,8 @@
           and registered, so Claude loads ~/.agents/skills.
   theme   the powerline footer theme is copied where pi-powerline-footer
           reads it.
-  builds  scripts/ai_model_bench_report_go is built into ~/.local/bin.
+  builds  scripts/ai_model_bench_report_go and skills/screen-pilot/tool
+          (pilot) are built into ~/.local/bin.
   patch   scripts/pi_timeout_label.py patches pi's timeout label.
   skills  config/external_skills.json lists skills from other GitHub repos,
           each pinned to one commit, copied into ~/.agents/skills and
@@ -66,9 +67,10 @@ COPIES = [
      "~/.pi/agent/extensions/powerline-footer/theme.json", "~/.pi"),
 ]
 
-# (Go or Rust source dir, installed binary)
+# (Go, Rust or Swift source dir, installed binary)
 BUILDS = [
     ("scripts/ai_model_bench_report_go", "~/.local/bin/ai-model-bench-report"),
+    ("skills/screen-pilot/tool", "~/.local/bin/pilot"),
 ]
 
 # Paths that moved here from the dotfiles repo.
