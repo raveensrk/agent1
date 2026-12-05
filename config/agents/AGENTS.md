@@ -13,6 +13,10 @@ Private instructions, when the file exists:
 
 @~/repos/agent2/AGENTS.md
 
+Tool configs and how they are installed:
+
+@~/dot/AGENTS.md
+
 ## Where files go
 
 Before creating a file, check [~/dot](~/dot) and the matching repo under
