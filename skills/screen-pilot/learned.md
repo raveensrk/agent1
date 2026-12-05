@@ -53,6 +53,12 @@ Read before every run. Rules for writing here are in
   anticlockwise turn mirrors it. Two turns point a triangle down.
 - 2026-12-05: clear a board with `key cmd+a`, `key delete`, then `wait
   --el AXLayoutItem: --gone`.
+- 2026-12-05: boards in the browser (`act --el "AXButton:Go Back"`) are
+  `AXButton` labelled "Board: TITLE, DAY, TIME". Click one to select,
+  `click --mod cmd` to add more; their selection cannot be read back, so
+  take a `shot` before deleting. `menu Freeform "File>Delete"` asks
+  nothing and moves them to Recently Deleted; the counts in the sidebar
+  confirm it.
 - 2026-12-05: a rocket of 6 shapes with 3 rotations takes 53 steps and
   9.8 s.
 
