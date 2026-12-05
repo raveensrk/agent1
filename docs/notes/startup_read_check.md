@@ -29,7 +29,8 @@ without Read calls. The transcript shows each inlined file as
 3. The expected list: `find-link ROOT -I -R -H -f -j` for each root.
 4. Paths are compared after resolving links, so `~/icloud/...` and
    `~/Library/Mobile Documents/...` match.
-5. The loaded files are saved as find-link's tree -J to
+5. Every loaded file is saved, whatever find-link expects, as a flat
+   tree -J list in load order to
    `~/tmp/startup_read_files_<session-id>.json`.
 6. A missing file is shown to the user as a system message.
 
@@ -42,4 +43,4 @@ Code: [startup_read.ts](../../harness/extensions/startup_read.ts), wired in
 
 1. pi: it loads rules through its own extension and needs its own record of
    loaded files.
-2. Extra files (loaded but not in any import tree) are not reported.
+2. Extra files (loaded but not in any import tree) are saved, not warned.

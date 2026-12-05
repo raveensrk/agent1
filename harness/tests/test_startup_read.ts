@@ -5,7 +5,7 @@
  * Fake transcripts and a fake find-link tree: no real files are read.
  */
 import assert from "node:assert/strict";
-import { check, loadedFiles, prune, treeJson, warning, type TreeNode } from "../extensions/startup_read.ts";
+import { check, filesJson, loadedFiles, warning, type TreeNode } from "../extensions/startup_read.ts";
 
 const inlined = (path: string) => `{"type":"user","message":{"content":"Contents of ${path} (user's private global instructions for all projects):\\n\\n# x"}}`;
 const read = (path: string) =>
@@ -42,10 +42,10 @@ assert.equal(warning(check(all, fake), "x"), "");
 // No CLAUDE.md loaded: nothing to compare, no warning.
 assert.equal(warning(check(read("/home/demo/a.md"), fake), "x"), "");
 
-// A dropped file's loaded children move up; the JSON is valid tree -J.
-const pruned = prune(tree, new Set(["/home/demo/.claude/CLAUDE.md", "/home/demo/rules/git.md"]));
-assert.equal(pruned[0].contents?.[0].name, "/home/demo/rules/git.md");
-const parsed = JSON.parse(treeJson(pruned));
-assert.deepEqual(parsed.at(-1), { type: "report", directories: 0, files: 2 });
+// The JSON keeps every loaded file, even one in no find-link tree.
+const saved = check([inlined("/home/demo/.claude/CLAUDE.md"), read("/home/demo/other.md")].join("\n"), fake).loaded;
+assert.ok(saved.includes("/home/demo/other.md"));
+const parsed = JSON.parse(filesJson(saved));
+assert.deepEqual(parsed.at(-1), { type: "report", directories: 0, files: saved.length });
 
 console.log("startup_read: all checks passed");

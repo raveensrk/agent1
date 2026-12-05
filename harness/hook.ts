@@ -62,7 +62,7 @@ import { errorBlock, freshHits, IGNORE_PATH, ignorePhrases, LOG_PATH, turnHits }
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
-import { check, treeJson, warning } from "./extensions/startup_read.ts";
+import { check, filesJson, warning } from "./extensions/startup_read.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 
@@ -243,7 +243,7 @@ function startup(event: Event): number {
 	const id = event.session_id.replace(/[^\w-]/g, "_");
 	const saved = join(homedir(), "tmp", `startup_read_files_${id}.json`);
 	mkdirSync(dirname(saved), { recursive: true });
-	writeFileSync(saved, treeJson(result.trees));
+	writeFileSync(saved, filesJson(result.loaded));
 	mkdirSync(STATE_DIR, { recursive: true });
 	writeFileSync(marker, `${new Date().toISOString()}\n`);
 	const text = warning(result, saved);

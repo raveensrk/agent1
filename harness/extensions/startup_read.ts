@@ -8,9 +8,10 @@
  * compared after resolving links, so ~/icloud and ~/Library/Mobile Documents
  * meet.
  *
- * Run once per session from hook.ts's Stop hook. It writes the loaded files,
- * in find-link's tree -J form, to ~/tmp/startup_read_files_<session-id>.json,
- * and warns when a file is missing. It never blocks.
+ * Run once per session from hook.ts's Stop hook. It writes every loaded file,
+ * whatever find-link says, in tree -J form (one file entry each, in load
+ * order) to ~/tmp/startup_read_files_<session-id>.json, and warns when an
+ * expected file is missing. It never blocks.
  */
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -77,17 +78,12 @@ export function treeFiles(node: TreeNode, out: Set<string> = new Set()): Set<str
 	return out;
 }
 
-/** TREE with only the files in LOADED kept; a dropped file's loaded children move up to its place. */
-export function prune(node: TreeNode, loaded: Set<string>): TreeNode[] {
-	const kids = (node.contents ?? []).flatMap((child) => prune(child, loaded));
-	if (node.type !== "file" || !loaded.has(real(node.name))) return kids;
-	const kept: TreeNode = { type: "file", name: node.name };
-	if (node.import) kept.import = true;
-	if (kids.length) kept.contents = kids;
-	return [kept];
+/** The tree -J text find-link prints: one line per entry, then the report. */
+export function filesJson(files: string[]): string {
+	return treeJson(files.map((name) => ({ type: "file", name })));
 }
 
-/** The tree -J text find-link prints: one line per entry, then the report. */
+/** TREES as tree -J text. */
 export function treeJson(trees: TreeNode[]): string {
 	const lines: string[] = [];
 	let files = 0;
@@ -107,13 +103,13 @@ export function treeJson(trees: TreeNode[]): string {
 	return `[\n${lines.join("\n")}\n,    ${JSON.stringify({ type: "report", directories: 0, files })}\n]\n`;
 }
 
-export type Check = { trees: TreeNode[]; missing: string[]; roots: string[]; failed: string[] };
+export type Check = { loaded: string[]; missing: string[]; roots: string[]; failed: string[] };
 
 /** Compare what the transcript loaded with what find-link expects. */
 export function check(transcript: string, tree: (root: string) => TreeNode | null = importTree): Check {
 	const loaded = loadedFiles(transcript);
 	const have = new Set(loaded.map(real));
-	const result: Check = { trees: [], missing: [], roots: roots(loaded), failed: [] };
+	const result: Check = { loaded, missing: [], roots: roots(loaded), failed: [] };
 	const expected = new Set<string>();
 	for (const root of result.roots) {
 		const walked = tree(root);
@@ -122,7 +118,6 @@ export function check(transcript: string, tree: (root: string) => TreeNode | nul
 			continue;
 		}
 		treeFiles(walked, expected);
-		result.trees.push(...prune(walked, have));
 	}
 	result.missing = [...expected].filter((path) => !have.has(path)).sort();
 	return result;
