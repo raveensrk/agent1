@@ -44,9 +44,7 @@ Compare the layout with:
 
 1. The language's usual layout, in
    [references/standards.md](references/standards.md).
-2. The user's rules: the repo's Layout section, its requirements, and
-   the [gui-design-guidelines](../gui-design-guidelines/SKILL.md) skill,
-   section Architecture - core and UI apart.
+2. The user's rules: the repo's Layout section and its requirements.
 
 Signs of a poor layout. Each finding names the path and the evidence:
 

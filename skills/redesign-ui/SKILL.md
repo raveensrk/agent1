@@ -69,8 +69,8 @@ When an approval is not on record, ask; never assume one.
 3. Work on a new branch. Commit at the end of each phase.
 4. Existing user settings and data keep working, or migrate automatically.
 5. When the repo follows agent1's requirements, read
-   the [gui-design-guidelines](../gui-design-guidelines/SKILL.md) skill too
-   ([agent1.md](../../docs/rules/agent1.md) section CLI for a CLI). Where they and this skill disagree, ask which wins.
+   [agent1.md](../../docs/rules/agent1.md) too (section CLI for a CLI).
+   Where it and this skill disagree, ask which wins.
 6. Talk plainly. Explain a term the first time it is used, and never ask
    the user to choose between options they have not had explained.
 

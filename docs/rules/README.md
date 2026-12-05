@@ -50,8 +50,6 @@ Loaded at session start as `@` imports:
   credentials on disk.
 - @agent1.md, section CLI - bare calls, short flags, help on
   subcommands.
-- [gui-design-guidelines](../../skills/gui-design-guidelines/SKILL.md) - the
-  skill for GUI and web UI apps: look, windows, components, touch, testing.
 - @docs.md - writing docs: help output first, what else each
   program shape needs.
 - @tui.md - writing a TUI: `?` help keybind, help page with vim
