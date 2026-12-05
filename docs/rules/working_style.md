@@ -6,36 +6,9 @@ last_reviewed: 2026-11-02
 
 When using lists always prefer numbered lists.
 
-Nothing vague - precise goal / result.
-
 Use a past example as the format to match.
 
-Grill me and ask clarifying questions until you understand the task before starting a task.
-
-A grilling of more than three questions ends by offering to save the decisions, through the question tool: as a task note, or in the project's `plan.md` file in project root. Decisions left only in chat are lost with the session. On 01 Dec 2026 a 20-question design grilling ended with nothing saved.
-
-A design grilling collects the hard requirements first, then asks for
-choices: which devices, which accounts, which kinds of data, offline or not.
-On 02 Dec 2026 a grilling asked "which sync?" before those, and the sync
-choice was re-decided 4 times as media, offline use and a device with no
-Apple account surfaced.
-
-A request that changes what a saved number or saved data means always gets a question first, however clear it sounds. Example: "let each id be unique" was built on a guess as letter ids (`r3`), when it meant one plain number for every record in the file.
-
-Ask one question at a time. When a decision is needed, ask it as an MCQ and mark the option you recommend with "(recommended)".
-
-A hook allows one AskUserQuestion per 60 s. After a question, do work that does not need the answer before asking the next; a call inside the gap is refused.
-
-Never put more than one question on a line. Split them into numbered lines, one question each.
-
-Bad:
-
-"Do you want me to record it as a win, or add a task to check the ledger?"
-
-Good:
-
-1. Do you want me to record it as a win?
-2. Do you want me to add a task to check the ledger?
+Grilling and questions: @grill.md
 
 Verify a library call in a scratch buffer or a one-liner before using it in code.
 

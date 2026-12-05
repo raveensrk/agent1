@@ -27,8 +27,6 @@ In every repo, never ask whether to commit. When a change is done, its checks
 pass and you judge it good, commit it yourself, following [git.md](git.md).
 Pushing is still only on request.
 
-Ask every question with the question tool, never as plain text in a reply.
-
 Never run a formatter that rewrites a file's layout, by hand or in a check,
 hook or script.
 
