@@ -14,9 +14,7 @@ Common instructions, read and followed before anything else:
 Also loaded:
 
 1. Private instructions, when the file exists: @~/repos/agent2/AGENTS.md
-2. Tools in `~/repos` that agents can use from any folder:
-   @~/repos/AGENTS.md
-3. Tool configs and how they are installed: @~/dot/AGENTS.md
+2. Tool configs and how they are installed: @~/dot/AGENTS.md
 
 ## Where files go
 
