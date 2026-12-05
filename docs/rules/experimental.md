@@ -88,10 +88,6 @@ question that should not have been needed.
 - The ideas file missing or not listed in the task router's config: say so
   in one line and add nothing.
 
-Until 2026-12-02 the idea was one line at the end of the reply. It buried
-the answer, came at the wrong moment, was too dense to follow and scrolled
-away. The status line shows how many ideas are open.
-
 ## Tests for simple fixes
 
 For a simple fix or update, run only the tests related to that fix or update.
