@@ -29,6 +29,3 @@ kinds of data, offline or not), then asks for choices.
 
 A request that changes what a saved number or saved data means always gets a
 question first, however clear it sounds.
-
-A grilling of more than three questions ends by offering, with the question
-tool, to save the decisions: as a task note, or in the project's `plan.md`.
