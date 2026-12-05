@@ -118,35 +118,6 @@ I go on?".
 - No question tool and no one to ask (pi print mode): ask in plain text, one
   numbered question per line.
 
-## UI libraries
-
-From 2026-11-30, an app may use frameworks and libraries, except for the
-screen of a GUI or web UI app.
-
-- Forbidden in the shipped screen code of a new GUI or web UI app: any UI
-  toolkit or front-end framework that a package manager fetches - Qt, Flutter,
-  JavaFX and cljfx, React, Vue, Tailwind, htmx.
-- Allowed there: our own code, and what the platform ships - AppKit and
-  SwiftUI on macOS, plain HTML, CSS and JavaScript in a browser.
-- The rest of the same app - storage, network, file formats - may use
-  libraries.
-- TUI and CLI apps are not covered.
-- Code that does not ship in the installed app - tests, build tools, agent
-  tools - is not covered.
-- An app started before 2026-11-30 keeps its UI library until I ask for a
-  redesign or a port of it. The cljfx reference in [agent1.md](agent1.md)
-  stays as the old way.
-- Why: agents can test the screen exactly, we control every line that draws
-  it, and speed. The three weigh the same; when they disagree, ask me.
-- A new GUI or web UI app that seems to need a UI library: stop and ask.
-- Failed, 2026-12-02: our own GUI toolkit in Clojure on the JVM, with its
-  own window and Metal drawer through `java.lang.foreign`. All 28 widgets,
-  a gallery and the speed limits worked, but the open gallery used 378 MB
-  (117 MB Java heap in use, Java's default ceiling 4 GB). I judged that too
-  much memory for a small app. The cost comes from the JVM and Clojure, not
-  from the widgets, so a JVM toolkit is ruled out for app screens. The
-  project and its data were removed.
-
 ## No auto formatters
 
 No tool rewrites the layout of a file: no Prettier, `cargo fmt`,
