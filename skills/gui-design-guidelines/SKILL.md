@@ -2,7 +2,7 @@
 name: gui-design-guidelines
 metadata:
   scope: global
-description: The owner's guidelines for building apps with a GUI or web UI - core and UI split, Apple and Liquid Glass look, motion, windows, panes, components (buttons, sliders, pickers, scroll bars), touch and mobile, testing, docs and data. Use before planning, designing, building or reviewing any GUI or web UI app, or when the user runs /gui-design-guidelines.
+description: The owner's guidelines for building apps with a GUI or web UI - Apple and Liquid Glass look, motion, windows, panes, components (buttons, sliders, pickers, scroll bars), touch and mobile, testing, docs and data. Use before planning, designing, building or reviewing any GUI or web UI app, or when the user runs /gui-design-guidelines.
 ---
 
 # GUI design guidelines
@@ -14,15 +14,6 @@ Read the sections that fit the task, and follow them.
 Agent1 gives any agent, in any harness, one public set of rules, skills and checks it can follow.
 
 - Asked by the owner on 2026-11-25
-
-## Architecture
-
-### Core and UI are decoupled
-
-- Every app is a core (back end) and one or more UIs (front end: GUI, CLI, TUI, web)
-- Core and UI are separate programs that talk only by messages, so a UI can be in any language
-- The core has no UI, and the UI has no business logic and never touches the data files
-- The core tests headless, and adding a UI changes no core file
 
 ## GUI
 
