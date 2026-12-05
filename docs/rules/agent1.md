@@ -95,4 +95,3 @@ Which letter a short flag takes, and how a subcommand's help reads, stay prose: 
 
 - No personal data in code, tests, docs, logs or commit messages
 - Real details about real people never go into anything committed, shared or printed. Use invented data instead.
-
