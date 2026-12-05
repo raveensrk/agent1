@@ -174,8 +174,9 @@ yes, no foreground step. Then `bring_to_front` the board window.
    to about 30% of the side wide and 50% tall, anchored at the bottom-right.
 3. Nudge it to the bottom centre of the body: `shift+left` steps, then plain
    `down` until its bottom meets the body's bottom.
-4. `invoke_menu` `["Format","Show Colours"]`; `list_windows` for the
-   `Colour Fill` window id; in a script click
+4. `invoke_menu` `["Format","Show Colours"]`; wait 1 s, then
+   `list_windows` for the window titled `Colour Fill` (the first list
+   can show untitled ids that vanish); in a script click
    `{role:"AXRadioButton", name:"Mocha"}` on that window.
 5. Screenshot. Pass: brown door, bottom centre.
 
