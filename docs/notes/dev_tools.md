@@ -130,7 +130,8 @@ Old and to-try tools: <https://github.com/raveensrk/work/blob/main/deck/tools/de
         - C
         - Makefile
     - General Purpose Programming Language
-        - Swift
+        - Swift - native UI on Mac and iPhone (SwiftUI)
+        - Kotlin - native UI on Android (Jetpack Compose)
         - Python - Python and its tooling: pytest, pylint, black
     - Scripting Languages
         - Lua
@@ -166,6 +167,5 @@ Old and to-try tools: <https://github.com/raveensrk/work/blob/main/deck/tools/de
     - PULP - licence issues
     - C#
     - Dart
-    - Kotlin
     - cua-driver - GUI automation; use pilot
     - cliclick - its drags fail in Freeform; use pilot
