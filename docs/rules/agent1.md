@@ -2,11 +2,11 @@
 last_reviewed: 2026-11-28
 ---
 
-# Agent1 requirements
+# Agent1 rules
 
 ## GUI
 
-Before starting UI/UX design follow the principles mentioned in this book - Laws of UX - Using Psychology to Design Better Products - Jon Yablonski - [2nd Ed ], 2024 (`~/Library/Mobile Documents/com~apple~CloudDocs/Shared_Documents/Work/Books/Design/Laws of UX - Using Psychology to Design Better Products - Jon Yablonski - [2nd Ed ], 2024.epub`).
+Before starting UI/UX design follow the principles mentioned in this book - `Laws of UX - Using Psychology to Design Better Products - Jon Yablonski - [2nd Ed], 2024`.
 
 ### General
 
@@ -32,12 +32,12 @@ Design Idea -> Grilling and Questioning session -> Code Design Mockup -> Code De
 
 1. Create or update the root `AGENTS.md` with this section, merged with any existing content rather than duplicating it:
 
-   ```markdown
-   ## Documentation
+```markdown
+## Documentation
 
-   - Read `docs/README.md` first; `docs/` is the design source of truth.
-   - Follow the conventions in `docs/README.md`. Link to facts; never restate them.
-   ```
+- Read `docs/README.md` first; `docs/` is the design source of truth.
+- Follow the conventions in `docs/README.md`. Link to facts; never restate them.
+```
 
 2. Existing agent-specific files (`CLAUDE.md`) get a pointer to `AGENTS.md`, not copied rules. In `CLAUDE.md`, that's the line `@AGENTS.md`.
 
@@ -93,14 +93,6 @@ Which letter a short flag takes, and how a subcommand's help reads, stay prose: 
 
 ## Privacy
 
-### No personal data in code, tests, docs, logs or commit messages
+- No personal data in code, tests, docs, logs or commit messages
+- Real details about real people never go into anything committed, shared or printed. Use invented data instead.
 
-Real details about real people never go into anything committed, shared or printed.
-Use invented data instead.
-
-| Where  | Bad                                    | Good                                                 |
-| ------ | -------------------------------------- | ---------------------------------------------------- |
-| Test   | `name = "Priya Raman"` (a real person) | `name = "Test Person 1"` (invented)                  |
-| Log    | `Saved Priya Raman, phone 98765 43210` | `Saved record 42`                                    |
-| Commit | `fix: Priya's birth date parsed wrong` | `fix: birth dates with a two-digit year parse wrong` |
-| Docs   | A screenshot showing real records      | A screenshot of the example data                     |
