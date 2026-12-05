@@ -43,8 +43,13 @@ struct Cmd {
     let example: String
     var values: Set<String> = []
     var flags: Set<String> = []
+    var subs: [Cmd] = []      // a command with subcommands never runs on its own
     let run: (Args) throws -> Void
 }
+
+/// A command with subcommands was called without one: its help has been
+/// printed, and the exit code is 1.
+struct BareCall: Error {}
 
 let shortOptions = ["-o": "--out", "-h": "--help"]
 
@@ -484,12 +489,22 @@ let commands: [Cmd] = [
         }
         print(String(format: "run %d steps in %.1f s", steps, Date().timeIntervalSince(started)))
     },
+    Cmd(name: "ios", usage: "COMMAND [ARGS]", summary: "The iPhone Simulator: boot, screen, launch, tap, swipe, zoom, shot. Positions are device points.",
+        example: "pilot ios tap 372 84", subs: iosCommands) { _ in },
+    Cmd(name: "android", usage: "COMMAND [ARGS]", summary: "The Android emulator, through adb: tree, tap, swipe, text, key, shot. Positions are device pixels.",
+        example: "pilot android tap --el Settings", subs: androidCommands) { _ in },
 ]
 
 // MARK: help
 
-func help(_ cmd: Cmd) -> String {
-    "usage: pilot \(cmd.name)\(cmd.usage.isEmpty ? "" : " " + cmd.usage)\n\n\(cmd.summary)\n\nexample: \(cmd.example)"
+func help(_ cmd: Cmd, under parent: String = "pilot") -> String {
+    var lines = ["usage: \(parent) \(cmd.name)\(cmd.usage.isEmpty ? "" : " " + cmd.usage)", "", cmd.summary]
+    if !cmd.subs.isEmpty {
+        lines += ["", "commands:"]
+        for sub in cmd.subs { lines.append("  \(sub.name.padding(toLength: 7, withPad: " ", startingAt: 0)) \(sub.summary)") }
+    }
+    lines += ["", "example: \(cmd.example)"]
+    return lines.joined(separator: "\n")
 }
 
 func shortHelp() -> String {
@@ -516,7 +531,10 @@ func shortHelp() -> String {
 
 func longHelp() -> String {
     var lines = [shortHelp(), "", "each command:"]
-    for cmd in commands { lines.append("  pilot \(cmd.name) \(cmd.usage)\n      \(cmd.summary)\n      e.g. \(cmd.example)") }
+    for cmd in commands {
+        lines.append("  pilot \(cmd.name) \(cmd.usage)\n      \(cmd.summary)\n      e.g. \(cmd.example)")
+        for sub in cmd.subs { lines.append("    pilot \(cmd.name) \(sub.name) \(sub.usage)\n        \(sub.summary)\n        e.g. \(sub.example)") }
+    }
     lines += [
         "",
         "bare calls: `pilot` alone prints the short help and exits 1; an unknown",
@@ -537,7 +555,10 @@ func longHelp() -> String {
         "permissions: pilot uses the Accessibility and Screen Recording",
         "permissions of the terminal app that runs it.",
         "",
-        "environment: none read.",
+        "iOS: the app inside the Simulator is not readable as elements; check it",
+        "with `ios shot` and `pixel`. Android: `android tree` reads the screen.",
+        "",
+        "environment: ANDROID_HOME, to find adb when it is not on PATH.",
         "files: reads the steps file given to `run`; writes only the PNG named",
         "by `shot --out`.",
         "exit: 0 on success; 1 on any failure, with `pilot: <message>` on stderr.",
@@ -547,18 +568,34 @@ func longHelp() -> String {
 
 // MARK: entry
 
-func dispatch(_ tokens: [String]) throws {
+func dispatch(_ tokens: [String], in table: [Cmd] = commands, under parent: String = "pilot") throws {
     guard let name = tokens.first else { return }
-    guard let cmd = commands.first(where: { $0.name == name }) else {
-        throw PilotError("'\(name)' is not a command, see 'pilot --help'")
+    guard let cmd = table.first(where: { $0.name == name }) else {
+        throw PilotError("'\(name)' is not a command, see '\(parent) --help'")
     }
     let rest = Array(tokens.dropFirst())
     let options = rest.prefix(while: { $0 != "--" })
-    if options.contains("-h") || options.contains("--help") {
-        print(help(cmd))
+    if !cmd.subs.isEmpty {
+        if rest.isEmpty {
+            print(help(cmd, under: parent))
+            throw BareCall()
+        }
+        if ["-h", "--help", "help"].contains(rest[0]) {
+            print(help(cmd, under: parent))
+            return
+        }
+        try dispatch(rest, in: cmd.subs, under: "\(parent) \(cmd.name)")
         return
     }
-    try cmd.run(try parse(rest, for: cmd))
+    if options.contains("-h") || options.contains("--help") {
+        print(help(cmd, under: parent))
+        return
+    }
+    do {
+        try cmd.run(try parse(rest, for: cmd))
+    } catch let error as PilotError where parent != "pilot" && error.description.contains("see 'pilot \(cmd.name) --help'") {
+        throw PilotError(error.description.replacingOccurrences(of: "see 'pilot \(cmd.name)", with: "see '\(parent) \(cmd.name)"))
+    }
 }
 
 var tokens = Array(CommandLine.arguments.dropFirst())
@@ -578,6 +615,8 @@ case "help":
 default:
     do {
         try dispatch(tokens)
+    } catch is BareCall {
+        exit(1)
     } catch {
         FileHandle.standardError.write("pilot: \(error)\n".data(using: .utf8)!)
         exit(1)
