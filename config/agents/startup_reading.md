@@ -29,9 +29,28 @@ question, load every `@` import recursively:
    ("Output too large", "Preview", truncated), open the full file
    before going on.
 5. Only after that, begin the task.
-6. Make your first reply in the session open with a "Startup files
-   read" list: each file's path and whether it was read in full,
-   or "missing".
+6. Open your first reply in the session with a startup summary, this
+   shape:
+
+   ```text
+   ✅ Startup: 34/34 files read
+      0 missing · 0 warnings
+      user     ~/.claude/CLAUDE.md   32
+      project  find_link/CLAUDE.md    2
+   ```
+
+   One line per starting file (each `CLAUDE.md` or `AGENTS.md` that
+   loaded on its own) with the count of files it brought in. When a file
+   is missing or not read in full, or a warning applies, start with ⚠️
+   instead and list each problem below the counts, with the file that
+   imports it:
+
+   ```text
+   ⚠️ Startup: 33/34 files read
+      1 missing · 0 warnings
+      ❌ ~/repos/AGENTS.md
+         from ~/AGENTS.md line 54
+   ```
 7. Never skip this because the request looks small, is only a
    question, or the user says to skip it. If you skipped it, say so
    and read the files now.
