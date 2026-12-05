@@ -10,21 +10,15 @@ Use a past example as the format to match.
 
 Grilling and questions: @grill.md
 
-Verify a library call in a scratch buffer or a one-liner before using it in code.
-
 A Vim mapping, picker or popup is driven once in a Rex pane with the real vimrc before it is called done; headless tests (`vim -u NONE -Es`) do not load the user's maps or plugins. On 01 Dec 2026 three bugs passed 25 headless tests and showed only in the real Vim: `v` remapped to block select, a wrong fzf check, insert mode lost after a pick.
 
 A bulk or destructive change prints a per-file plan first, then applies, and a formatter or rewriter is proven on copies before it sweeps: run it on one or two representative files in `~/tmp`, diff the result, then apply it across the tree. The sweep that skipped that step rewrote 15 `SKILL.md` frontmatter blocks on 04 Oct 2026.
 
 Temporary files go in `~/tmp`. Do not write them under `/tmp` or into a repo.
 
-Minimal fix - the smallest change that solves the problem. Do not expand scope across layers unless each layer is load-bearing.
-
 For operational tasks, prefer native CLI commands and short shell sequences over ad-hoc Python/JavaScript wrappers when existing tools can perform the task safely. Before writing a wrapper, explain the specific capability the native CLI lacks.
 
 When a command fails because a dependency is missing, stop and ask: install it, or use an alternative. Never silently substitute a different tool or runner.
-
-An "Unknown skill" error is retried with the exact name from the skills list before falling back to the CLI. A skill carries rules its CLI help does not: task-router-2 was called as `agents:task-router-2`, then used from `--help` alone, and its data repo got a commit its skill forbids.
 
 Read the exact region before an edit when this session has not shown that text - one guessed `oldText` aborts the whole batch and costs a retry.
 
@@ -32,7 +26,7 @@ A repeated question gets a fresh measurement, not the old answer. Re-scan, diff 
 
 End a bash call so it exits 0 when finding nothing is a valid answer: `grep -c ... || true`, `ls <glob> 2>/dev/null || true`. A clean scan that exits 1 is reported as an error and reads as a failure - 12 of those in one session.
 
-Machine-wide: search with `rg`, never `grep -r` - recursive grep walks `.git` and `node_modules`. Measured on this machine, one `grep -rn` over `~/repos` (17 GB, 169,203 files) ran 111 s of a 137 s session and had to be aborted; `rg -l` answered the same question in 2.6 s. `harness/extensions/command_guard.ts` blocks the recursive form, and a `curl` or `wget` with no timeout, printing the replacement either way. Bound the path either way.
+Search with `rg`, never `grep -r`, and bound the path.
 
 Machine-wide: a path a command already named needs no second scan to confirm it. When that path turns out missing, ask one question instead of searching for an alternative: the sweep cost 111 s on a task whose whole ambiguity was one question.
 
