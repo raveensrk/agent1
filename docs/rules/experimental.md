@@ -153,9 +153,9 @@ screen of a GUI or web UI app.
 
 ## No auto formatters
 
-No tool rewrites the layout of a file, until 2027-02-03: no Prettier,
-`cargo fmt`, `rustfmt`, `black`, `shfmt` or any other formatter, by hand,
-in a check, in a git hook or in a script.
+No tool rewrites the layout of a file: no Prettier, `cargo fmt`,
+`rustfmt`, `black`, `shfmt` or any other formatter, by hand, in a check,
+in a git hook or in a script.
 
 - Checks that only test whether a file works are allowed: `xmllint`,
   `svglint`, `clippy`, tests.
