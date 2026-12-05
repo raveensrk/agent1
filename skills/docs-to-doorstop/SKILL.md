@@ -11,8 +11,6 @@ argument-hint: "<input directory>"
 Read a folder of docs and specs. Write a Doorstop tree that follows ASPICE 4.0.
 Every behaviour the docs describe becomes a requirement.
 
-Separate from Lemmax. Do not use the Lemmax workflow or its files here.
-
 Before step 1, read [lessons.md](lessons.md) and follow it.
 
 `SKILL_DIR` below is the directory holding this file. The scripts are in

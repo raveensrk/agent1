@@ -151,17 +151,6 @@ screen of a GUI or web UI app.
   from the widgets, so a JVM toolkit is ruled out for app screens. The
   project and its data were removed.
 
-## Lemmax trial
-
-From 2026-11-28 to 2026-12-12, requirements are plain Markdown files with no
-Lemmax: no IDs, states, dates or lint. When a session or I hit something
-Lemmax would have caught or made easier, append one dated line below:
-what happened, in which project, and what would have helped. Never add
-Lemmax pieces back during the trial. On 2026-12-12 I decide from this log
-(task-router-2 task `az29`).
-
-Log:
-
 ## No auto formatters
 
 From 2026-12-03 to 2027-02-03, no tool rewrites the layout of a file:
