@@ -32,8 +32,8 @@ Read before every run. Rules for writing here are in
   AXButton:COLOUR`, `key esc`. Colours: white, grey, black, cyan,
   magenta pink, dark indigo, red, orange, light amber, green, teal, blue.
 - 2026-12-05: fills read back with `pilot pixel` as: blue 295ff4, red
-  ea4d3d, light amber f6ce46, orange ef8d00, teal 5ac4f6. Allow `--tol
-  40`.
+  ea4d3d, light amber f6ce46, orange ef8d00, teal 5ac4f6, green 64c466.
+  Allow `--tol 40`.
 - 2026-12-05: deselect with `menu Freeform "Edit>Deselect All"`; setting
   `--selected no` is ignored.
 - 2026-12-05: a new board is ready when `wait --el AXLayoutItem: --gone`
@@ -42,6 +42,8 @@ Read before every run. Rules for writing here are in
   shape moves them all; `key cmd+z` undoes the move.
 - 2026-12-05: a house of 5 shapes, placed and coloured, takes 39 steps
   and 7.5 s at the default `--settle 80`.
+- 2026-12-05: a new shape draws over the older ones, so insert back to
+  front. An inserted oval is labelled Oval, a 150x150 rectangle Square.
 
 ## iPhone Simulator
 
