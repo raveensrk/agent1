@@ -153,21 +153,12 @@ screen of a GUI or web UI app.
 
 ## No auto formatters
 
-From 2026-12-03 to 2027-02-03, no tool rewrites the layout of a file:
-no Prettier, no `cargo fmt`, no `rustfmt`, `black`, `shfmt` or any other
-formatter, by hand, in a check, in a git hook or in a script.
+No tool rewrites the layout of a file, until 2027-02-03: no Prettier,
+`cargo fmt`, `rustfmt`, `black`, `shfmt` or any other formatter, by hand,
+in a check, in a git hook or in a script.
 
-- Why: formatters rewrite files the user laid out by hand.
-- Checks that only test whether a file works stay: `xmllint` and `svglint`
-  for SVG, `clippy`, tests.
-- A check, hook or rule found asking for a formatter: remove that part and
-  say so.
-- Removed on 2026-12-03: the Prettier pass in
-  [svg_lint.py](../../harness/checks/svg_lint.py), the `cargo fmt --check`
-  in task-router-2's `.githooks/pre-commit`, and the Prettier line wrap in
-  `~/dot/script/convert_md_to_pdf_book`.
-- Kept on purpose: editor commands that run only when I call them (Vim
-  `gq` with shfmt, Vim `:Format` with black, Neovim conform with stylua,
-  format on save off).
-- On 2027-02-03 I decide whether to bring any back (task-router-2 task
-  "Decide whether to bring auto formatters back").
+- Checks that only test whether a file works are allowed: `xmllint`,
+  `svglint`, `clippy`, tests.
+- Editor commands that run only when I call them are allowed; format on
+  save stays off.
+- A check, hook or rule that runs a formatter: remove that part and say so.
