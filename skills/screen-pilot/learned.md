@@ -32,8 +32,8 @@ Read before every run. Rules for writing here are in
   AXButton:COLOUR`, `key esc`. Colours: white, grey, black, cyan,
   magenta pink, dark indigo, red, orange, light amber, green, teal, blue.
 - 2026-12-05: fills read back with `pilot pixel` as: blue 295ff4, red
-  ea4d3d, light amber f6ce46, orange ef8d00, teal 5ac4f6, green 64c466.
-  Allow `--tol 40`.
+  ea4d3d, light amber f6ce46, orange ef8d00, teal 5ac4f6, green 64c466,
+  grey bfbfbf, cyan 6ce4cf. Allow `--tol 40`.
 - 2026-12-05: deselect with `menu Freeform "Edit>Deselect All"`; setting
   `--selected no` is ignored.
 - 2026-12-05: a new board is ready when `wait --el AXLayoutItem: --gone`
@@ -43,7 +43,18 @@ Read before every run. Rules for writing here are in
 - 2026-12-05: a house of 5 shapes, placed and coloured, takes 39 steps
   and 7.5 s at the default `--settle 80`.
 - 2026-12-05: a new shape draws over the older ones, so insert back to
-  front. An inserted oval is labelled Oval, a 150x150 rectangle Square.
+  front. Labels follow the shape's form: Oval or Circle, Rectangle or
+  Square, Rounded rectangle; both triangle kinds are Triangle.
+- 2026-12-05: rotate with `act --action clockwise` or `anticlockwise`, 90
+  degrees each. Order matters: `set --size` first (width and height as
+  they are before the turn), then rotate, then `set --pos`. Sizing after
+  a turn goes wrong; the read-back catches it.
+- 2026-12-05: a right triangle has its upright side on the left; one
+  anticlockwise turn mirrors it. Two turns point a triangle down.
+- 2026-12-05: clear a board with `key cmd+a`, `key delete`, then `wait
+  --el AXLayoutItem: --gone`.
+- 2026-12-05: a rocket of 6 shapes with 3 rotations takes 53 steps and
+  9.8 s.
 
 ## iPhone Simulator
 
