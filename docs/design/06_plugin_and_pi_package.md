@@ -47,7 +47,6 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 | `PreToolUse` on Bash and Edit       | `guard`             | command guard, edit guard        |
 | `PostToolUse`, `PostToolUseFailure` | `nudge`             | failure nudge                    |
 | `Stop`                              | `lint`              | harness lint                     |
-| `Stop`, `SubagentStop`              | `question`          | question guard                   |
 | `Stop`                              | `errors`            | error menu (Claude Code only)    |
 
 `errors` scans the turn's tool output for failed calls and error signs, and the
