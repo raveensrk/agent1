@@ -105,12 +105,4 @@ Ask every question with the question tool, never as plain text in a reply.
 
 ## No auto formatters
 
-No tool rewrites the layout of a file: no Prettier, `cargo fmt`,
-`rustfmt`, `black`, `shfmt` or any other formatter, by hand, in a check,
-in a git hook or in a script.
-
-- Checks that only test whether a file works are allowed: `xmllint`,
-  `svglint`, `clippy`, tests.
-- Editor commands that run only when I call them are allowed; format on
-  save stays off.
-- A check, hook or rule that runs a formatter: remove that part and say so.
+Never run a formatter that rewrites a file's layout, by hand or in a check, hook or script.
