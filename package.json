@@ -13,7 +13,8 @@
       "config/pi/extensions/*.ts",
       "config/pi/extensions/session-name/index.ts",
       "config/pi/extensions/plan_mode/index.ts",
-      "!harness/extensions/model_pick.ts"
+      "!harness/extensions/model_pick.ts",
+      "!harness/extensions/question_guard.ts"
     ],
     "skills": [
       "skills",

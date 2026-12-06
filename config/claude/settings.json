@@ -18,6 +18,11 @@
       }
     ]
   },
+  "permissions": {
+    "deny": [
+      "AskUserQuestion"
+    ]
+  },
   "remoteControlAtStartup": true,
   "statusLine": {
     "type": "command",
