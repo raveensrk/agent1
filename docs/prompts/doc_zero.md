@@ -22,13 +22,15 @@ in `--help`.
 
 ## The four files
 
-1. `AGENTS.md`: thin. It holds the import above and points at `docs/rules/`.
+1. `AGENTS.md`: the import above, then every working rule an agent needs in
+   that repo.
 2. `CLAUDE.md`: one line, `@AGENTS.md`.
 3. `README.md`: the six questions below.
 4. `ARCHITECTURE.svg`: one diagram of the whole project.
 
-`docs/rules/` stays: the working rules an agent needs in that repo. Nothing
-else lives under `docs/`.
+There is no `docs/` folder at all, and no `docs/rules/`: the repo's rules
+live in `AGENTS.md`. Here `AGENTS.md` is not thin, which is one of the places
+this rule wins over [docs.md](../rules/docs.md).
 
 ## README.md
 
@@ -81,7 +83,7 @@ No design document, manual, notes, plan or report goes into the repo.
 | The reason for a decision         | Commit message or a code comment |
 | A plan, an open item, a follow-up | A task in `task-router-2`        |
 | Research, measurements, scratch   | `~/tmp`, not committed           |
-| A rule the agent must follow      | `docs/rules/`                    |
+| A rule the agent must follow      | `AGENTS.md`                      |
 
 A skill that writes documentation (`/docs`, Ishikari's docs ant,
 `/redesign-ui` and the like) writes no docs folder here. It only brings
@@ -94,15 +96,21 @@ A repo that opts in with documentation already in it loses that
 documentation, after the user says yes. Follow
 [removal.md](../rules/removal.md).
 
+First move the rules: every rule in `docs/rules/` goes into `AGENTS.md`, word
+for word, in the same commit that removes the folder. A rule is moved, never
+deleted. A link between two rule files becomes a link to a heading in
+`AGENTS.md`.
+
 1. Find every candidate by looking, not guessing:
-    1. `docs/design/`, `docs/manual/`, `docs/notes/`.
+    1. `docs/design/`, `docs/manual/`, `docs/notes/`, and `docs/rules/` once
+       its rules are in `AGENTS.md`: the whole `docs/` folder.
     2. Built books: `docs/book/`, and the repo's copy and plan file under
        `~/repos/agent1/books/`.
     3. Docs tooling: `docs/build.sh`, diagram sources, and screenshots only
        the docs used.
     4. Tests, checks and Makefile targets that exist only for the docs.
-    5. Links and mentions in `README.md`, `AGENTS.md`, `docs/rules/`, code
-       comments and help text that point at any of the above.
+    5. Links and mentions in `README.md`, `AGENTS.md`, code comments and
+       help text that point at any of the above.
 2. Show them as one numbered table with sizes and wait for a yes.
 3. Remove tracked files with `git rm` in one commit, so `git revert` brings
    them back. Untracked and git-ignored output goes to the Trash.
