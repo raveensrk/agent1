@@ -57,3 +57,9 @@ every detail. Grilling ends only when no open questions are left.
 1. Each question in a grilling session carries a status,
    [`<questions_answered>`/`<total_questions>`], to keep track.
 2. `Total questions = questions answered + questions left`.
+3. In a design grilling, ask for the hard requirements first: which
+   devices, which accounts, what kinds of data, and whether it must work
+   offline. Ask about design choices only after those are answered.
+4. Always ask before a change to what saved data means, however clear the
+   request sounds. "Make each id unique" can mean new ids for every record,
+   or only for the repeats; the first breaks every link that holds an old id.
