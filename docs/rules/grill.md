@@ -9,7 +9,9 @@ glance. A question uses:
 
 1. A heading that states the question.
 2. A blockquote for the context.
-3. A table that compares the choices.
+3. A table that compares the choices, only when they differ on 2 or more
+   facts worth seeing side by side (size, cost, risk). A table that repeats
+   the list below it is left out.
 4. The choices, each a line that starts with its letter, with its details
    as an indented bullet list under it. The letter is the only label a
    choice carries: no bullet, no list number and no color marker beside it.
@@ -27,7 +29,7 @@ glance. A question uses:
    🟡 needs attention, 🔴 risk, ⭐ recommended. Never one per choice as
    decoration.
 
-A short yes/no question may drop the table and the nested list. Styled
+A short yes/no question may drop the nested list. Styled
 Unicode letters (`𝗯𝗼𝗹𝗱`, `Ⓐ`) are not used: search and copy miss them.
 
 Question types to pick from:
