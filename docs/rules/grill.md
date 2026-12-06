@@ -7,7 +7,7 @@ last_reviewed: 2026-12-07
 Ask every question as Markdown in the reply, formatted to be read at a
 glance. A question uses:
 
-1. A heading that states the question.
+1. A heading that states the question, led by ❓.
 2. A blockquote for the context.
 3. The choices, each a line that starts with its letter, with its details
    as an indented bullet list under it. The letter is the only label a
@@ -22,8 +22,8 @@ glance. A question uses:
 5. Inline code for literal text: commands, flags, file names, the answer to
    type.
 6. Links for files and pages.
-7. One emoji only: ⭐ after the recommended choice. No other emoji in a
-   question, the heading included.
+7. Two emojis and no others: ❓ before the question in the heading, and
+   ⭐ after the recommended choice.
 
 No table in a question: what would go in its cells goes in the nested
 list under each choice. A short yes/no question may drop the nested list.
