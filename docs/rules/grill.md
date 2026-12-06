@@ -1,31 +1,59 @@
 ---
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-06
 ---
+
+# Ask Question
+
+Ask every question as plain text; unicode and emojis are allowed.
+
+Question types to pick from:
+
+1. Single choice (MCQ): select exactly one option.
+2. Multiple select: select all options that apply.
+3. True/false: decide whether a statement is true or false.
+4. Yes/no: answer a question with yes or no.
+5. Ordering / sequencing: arrange items in the required order.
+6. Short answer: respond with a word, phrase or brief sentence.
+7. Numeric answer: enter a number, optionally with units.
+
+Other question types can also be used if they fit the context.
+
+1. Ask one question at a time.
+2. Prefer an MCQ, with the option you recommend marked "(recommended)".
+3. In an MCQ, label the choices A, B, C, D.
+4. Never put more than one question on a line; split them into separate
+   questions.
+
+**Example:**
+
+**Bad:**
+
+```text
+Do you want me to record it as a win, or add a task to check the ledger?
+```
+
+**Good:**
+
+```text
+Do you want me to record it as a win?
+
+<let the user answer the first question, then>
+
+Do you want me to add a task to check the ledger?
+
+<let the user answer the second question>
+```
+
+An agent may decorate the question and its answer choices to make them
+easier to read.
 
 # Grill
 
-How to grill me and ask questions.
+When the current task is not fully understood, has missing pieces, or leaves
+doubts, grill me with clarifying questions until you understand the task,
+before starting it. Grilling is the same as interviewing me until you have
+every detail. Grilling ends only when no open questions are left.
 
-Grill me with clarifying questions until you understand the task, before
-starting it.
-
-Ask every question with the question tool, never as plain text in a reply.
-
-Ask one question at a time, as an MCQ, with the option you recommend marked
-"(recommended)". The question tool allows one call per 60 s: do work that does
-not need the answer before asking the next.
-
-Never put more than one question on a line; split them into numbered lines.
-
-Bad: "Do you want me to record it as a win, or add a task to check the ledger?"
-
-Good:
-
-1. Do you want me to record it as a win?
-2. Do you want me to add a task to check the ledger?
-
-A design grilling collects the hard requirements first (devices, accounts,
-kinds of data, offline or not), then asks for choices.
-
-A request that changes what a saved number or saved data means always gets a
-question first, however clear it sounds.
+1. Each question in a grilling session carries a status,
+   [`<questions_answered>`/`<total_questions>`], to keep track.
+2. `Total questions = questions answered + questions left`.
