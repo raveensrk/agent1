@@ -2,7 +2,7 @@
 name: all-done
 metadata:
   scope: global
-description: The last prompt before the user exits a session. Checks this session's work for loose ends - git state, things still running, leftover files, unverified work, dropped requests, the task list, open improvement notes, installed versus source - shows them in a question dialog, fixes the ones picked, offers to save the rest as tasks, then says whether it is safe to exit. Use when the user says all done, wrap up, am I safe to exit, closing check, or runs /all-done.
+description: The last prompt before the user exits a session. Checks this session's work for loose ends - git state, things still running, leftover files, unverified work, dropped requests, the task list, open improvement notes, installed versus source - asks which to fix, fixes the ones picked, offers to save the rest as tasks, then says whether it is safe to exit. Use when the user says all done, wrap up, am I safe to exit, closing check, or runs /all-done.
 ---
 
 # All done?
@@ -47,21 +47,18 @@ still running, then the rest.
 
 Nothing loose: say `All done - safe to exit.` Go to step 6.
 
-Otherwise ask with the question tool (Claude Code: `AskUserQuestion`,
-`multiSelect`). Each option:
+Otherwise ask in plain text: the fixes as a numbered list, and the user
+replies with the numbers to fix. Each line:
 
-- label: the fix, imperative, naming the exact thing - `Push notes (1 commit)`.
-- description: what is lost if it is left, then size - `small`, `medium` or
-  `large`.
-
-The tool holds 4 options. With more, the dialog takes the 4 worst and the
-rest are picked by number through "Other".
+- the fix, imperative, naming the exact thing - `Push notes (1 commit)`.
+- then what is lost if it is left, and size - `small`, `medium` or `large`.
 
 ## 4. Fix
 
 - Fix the picked items, in the order that avoids rework.
-- A tick is the yes for that one item as labelled, a push included. Anything
-  wider than the label still follows the usual confirm rules.
+- A picked number is the yes for that one item as labelled, a push
+  included. Anything wider than the label still follows the usual confirm
+  rules.
 - Then run step 2 again for the checks a fix touched.
 
 ## 5. Keep the rest
@@ -88,7 +85,7 @@ run only. No signal: say nothing. One suggestion a run.
 
 1. The user named a loose end the checks missed.
 2. A listed loose end was already closed, not real, or not this session's.
-3. The user picked through "Other" - the ranking was off.
+3. The user asked for a fix not on the list - the ranking was off.
 4. A check could not be run, or was answered from memory.
 5. The size label was off by a full step.
 

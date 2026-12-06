@@ -96,8 +96,6 @@ class Installer(unittest.TestCase):
         self.assertNotIn("<!-- include:", claude)
         self.assertEqual((self.home / ".pi" / "agent" / "AGENTS.md").read_text(), claude)
         self.assertIn(STARTUP, (self.home / "AGENTS.md").read_text())
-        hooks = json.dumps(json.loads((self.home / ".claude" / "settings.json").read_text()))
-        self.assertIn("repos/agent1/config/claude/question_guard.sh", hooks)
         self.assertTrue((self.home / ".agents" / ".claude-plugin" / "plugin.json").is_file())
         links = [p for p in self.home.rglob("*") if p.is_symlink() and ".Trash" not in p.parts]
         self.assertEqual(links, [], "the installer never makes a symlink")

@@ -34,9 +34,7 @@ Every question follows these rules:
 - Never ask what the user already answered, in this session or in an
   argument such as `/port-app tauri`.
 
-Use the harness's question tool when it has one (Claude Code:
-`AskUserQuestion`). Otherwise print numbered questions with lettered answers,
-so the reply can be `1a 2b`.
+Print numbered questions with lettered answers, so the reply can be `1a 2b`.
 
 Cover these, skipping any the repo or the user already settled:
 
@@ -74,7 +72,7 @@ When: after the yes or no on the plan. Judge this skill, not the app.
 Signals, from this run only. No signal: say nothing. One suggestion a run.
 
 1. A question asked what the repo or the argument already settled.
-2. The user said a question was unclear, or picked "Other".
+2. The user said a question was unclear, or wrote their own answer.
 3. The user changed the plan for something no question covered: the list
    in step 2 lacks a question.
 4. The plan had a step with nothing the user could check.

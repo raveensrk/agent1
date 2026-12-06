@@ -52,10 +52,8 @@ Good: "How should people start the tool?"
 
 ## 4. Ask
 
-- Use the harness's question tool when it has one (Claude Code:
-  `AskUserQuestion`).
-- Otherwise print numbered questions with lettered answers, so the reply can
-  be `1a 2b`.
+- Print numbered questions with lettered answers, so the reply can be
+  `1a 2b`.
 - Ask at most four at once. Ask the next round once those are answered.
 - Ask the most important question first.
 
@@ -77,7 +75,7 @@ When: after the answers are in. Judge this skill, not the topic.
 Signals, from this run only. No signal: say nothing. One suggestion a run.
 
 1. The user said a question was unclear, or asked what a word meant.
-2. The user picked "Other" or "Not sure" on half the questions or more.
+2. The user wrote their own answer or "Not sure" on half the questions or more.
 3. A question asked what the files, the docs or an earlier answer had
    already settled.
 4. An answer had to be asked again, because one question held two things.

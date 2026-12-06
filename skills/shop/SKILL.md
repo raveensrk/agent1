@@ -26,8 +26,7 @@ Read the pincode from `~/.config/shop/config`, a line `pincode=560001`.
 
 Start from the argument. Ask only what it does not already say. A number in
 the request, e.g. "top 10 earbuds", sets the list size.
-Ask in one round, at most four questions, with the harness's question tool
-when it has one (Claude Code: `AskUserQuestion`).
+Ask in one round, at most four questions, in plain text.
 
 - Budget: min and max in rupees.
 - Brand: preferred, or excluded.

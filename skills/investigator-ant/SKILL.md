@@ -49,7 +49,7 @@ comes before the proof passes.
 - Every question in `/ask-simple` style: one short plain sentence, 2-4 answers,
   recommended first and marked (Recommended). Up to 4 at once that do not depend
   on each other, most important first.
-- Normal mode: ask with the `/ask-simple` skill (fallback: the question tool).
+- Normal mode: ask with the `/ask-simple` skill (fallback: plain text).
   No user to ask: see [Which mode](#which-mode). Ishikari: put them in the JSON
   reply; the main session asks.
 

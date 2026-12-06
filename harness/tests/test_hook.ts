@@ -11,7 +11,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import questionGuard, { optionRow } from "../extensions/question_guard.ts";
 import { freshHits, hitList, signLines, turnHits } from "../extensions/error_scan.ts";
 import { editedFiles } from "../hook.ts";
 
@@ -84,21 +83,6 @@ const crash = { ...stop, session_id: "crash" };
 const crashed = run(["lint"], crash, dir).stdout;
 assert.ok(crashed.includes(`lint: check lint.py failed in ${dir}: exit 1: KeyError: 'x'`), crashed);
 assert.equal(run(["lint"], crash, dir).stdout, "", "a crash already reported must not block again");
-
-// ask_question: a select row carries the description
-assert.equal(optionRow({ label: "Yes", description: "push now" }), "Yes - push now");
-assert.equal(optionRow({ label: "No" }), "No");
-
-// ask_question: the pi side, driven through a stand-in for pi's extension API
-let askTool: any;
-questionGuard({ registerTool: (tool: any) => (askTool = tool) } as never);
-const ui = (pick?: string, typed?: string) => ({ hasUI: true, ui: { select: async () => pick, input: async () => typed } });
-const answer = async (ctx: unknown) =>
-	(await askTool.execute("id", { question: "Push?", options: [{ label: "Yes", description: "now" }, { label: "No" }] }, null, null, ctx)).content[0].text;
-assert.equal(await answer(ui("Yes - now")), "User picked: Yes");
-assert.equal(await answer(ui("Type something else", " later ")), "User wrote: later");
-assert.match(await answer(ui()), /dismissed/);
-assert.match(await answer({ hasUI: false }), /No user to ask/);
 
 // rules: the SessionStart context carries docs/rules/README.md
 const rules = JSON.parse(run(["rules"], {}).stdout);

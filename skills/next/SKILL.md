@@ -2,7 +2,7 @@
 name: next
 metadata:
   scope: global
-description: After a task ends, ask "What next?" about this session's work, list up to 5 next steps best first, each with why and size, let the user pick one in a question dialog, then do it. Use when the user says what next, what now, what is left, any follow-ups, or runs /next.
+description: After a task ends, ask "What next?" about this session's work, list up to 5 next steps best first, each with why and size, let the user pick one, then do it. Use when the user says what next, what now, what is left, any follow-ups, or runs /next.
 ---
 
 # What next?
@@ -40,14 +40,11 @@ they bring it up again.
 
 If nothing is left, say one line: `Nothing next - task complete.` Stop.
 
-Otherwise ask with the question tool (Claude Code: `AskUserQuestion`).
-Each option:
+Otherwise ask in plain text: the steps as a numbered list, and the user
+replies with the numbers to do. Each line:
 
-- label: one-line action, imperative.
-- description: why it matters, then size - `small`, `medium` or `large`.
-
-The tool holds 4 options and takes several picks (`multiSelect`). With 5
-items, print the fifth above the dialog; the user picks it through "Other".
+- the action, imperative, in one line.
+- then why it matters, and size - `small`, `medium` or `large`.
 
 ## 5. Do
 
@@ -59,16 +56,16 @@ items, print the fifth above the dialog; the user picks it through "Other".
 
 ## 6. Improve this skill
 
-When: after the picked item is done, or when the dialog was closed with no
-pick. Not after `Nothing next`. Judge this skill, not the work.
+When: after the picked item is done, or when the user picked nothing. Not
+after `Nothing next`. Judge this skill, not the work.
 
 Signals, from this run only. No signal: say nothing. One suggestion a run.
 
-1. The user picked "Other" - the list missed the real next step.
-2. The user picked option 3 or lower - the ranking was off.
+1. The user asked for a step not on the list - the list missed it.
+2. The user picked item 3 or lower - the ranking was off.
 3. A listed item was already done or not real.
 4. The size label was off by a full step, e.g. `small` that ran `large`.
-5. The user corrected an item, or closed the dialog with no pick.
+5. The user corrected an item, or picked nothing.
 
 Every suggestion follows
 [skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.

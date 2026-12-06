@@ -42,7 +42,7 @@ Every suggestion takes these steps:
 
 1. Show what went wrong, the evidence from this run, and the exact edit as a
    diff: which file, what changes.
-2. Ask with the question tool. Change nothing without a yes.
+2. Ask in plain text. Change nothing without a yes.
 3. On a yes, make the edit and commit it in this skill's repo. No push.
 4. Change or replace a line before adding one. Never record a one-off
    preference as a rule.
