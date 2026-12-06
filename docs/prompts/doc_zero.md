@@ -96,8 +96,8 @@ No design document, manual, notes, plan or report goes into the repo.
 | Research, measurements, scratch   | `~/tmp`, not committed           |
 | A rule the agent must follow      | `AGENTS.md`                      |
 
-A skill that writes documentation (`/docs`, Ishikari's docs ant,
-`/redesign-ui` and the like) writes no docs folder here. It only brings
+A skill that writes documentation (`/docs`, Ishikari's docs ant and the
+like) writes no docs folder here. It only brings
 `README.md` and `ARCHITECTURE.svg` up to date; a brief or a contract it needs
 stays in `~/tmp`.
 

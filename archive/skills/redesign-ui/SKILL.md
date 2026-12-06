@@ -69,7 +69,7 @@ When an approval is not on record, ask; never assume one.
 3. Work on a new branch. Commit at the end of each phase.
 4. Existing user settings and data keep working, or migrate automatically.
 5. When the repo follows agent1's requirements, read
-   [agent1.md](../../docs/rules/agent1.md) too (section CLI for a CLI).
+   [agent1.md](../../../docs/rules/agent1.md) too (section CLI for a CLI).
    Where it and this skill disagree, ask which wins.
 6. Talk plainly. Explain a term the first time it is used, and never ask
    the user to choose between options they have not had explained.
@@ -214,7 +214,7 @@ about this app only is no signal; it goes in that app's
 `docs/design-brief.md`. One suggestion per rule.
 
 Every suggestion follows
-[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+[skill_improvement.md](../../../docs/rules/skill_improvement.md). Read it first.
 Change nothing without a yes.
 
 Where it goes: the file for the rule's kind. Only a rule true for GUI, TUI

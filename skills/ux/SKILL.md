@@ -16,8 +16,7 @@ Two modes, picked by the first argument:
 No mode given: `review` if the target has UI code, `plan` otherwise. Say which
 mode was picked in the first line.
 
-This skill writes no code in either mode. To rebuild a GUI, TUI or CLI from
-scratch, use `redesign-ui` instead.
+This skill writes no code in either mode.
 
 ## Sources
 
