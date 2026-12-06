@@ -20,7 +20,7 @@ Run only when the user types `/all-done`. Never on your own.
 
 ## 2. Check
 
-Run all eight. Each ends as `ok` or as loose ends.
+Run all nine. Each ends as `ok` or as loose ends.
 
 1. Git state - uncommitted files, unpushed commits, leftover branches and
    worktrees, in every repo the session touched.
@@ -29,15 +29,15 @@ Run all eight. Each ends as `ok` or as loose ends.
 3. Leftover files - temp files, backups and scratch copies it made.
 4. Unverified work - said done but never checked: tests not run, a view
    never looked at, a step skipped.
-5. Dropped requests - asked for in the chat and never done, or promised for
-   later and not done.
-6. Task list - tasks in task-router-2 the session finished but did not mark
-   done.
+5. Dropped requests - asked for in the chat or promised for later, and not done.
+6. Task list - task-router-2 tasks the session finished but did not mark done.
 7. Unsaved ideas - an improvement idea the session had and did not add as
    a task (`docs/rules/experimental.md`, Self improvement). Never explain
    an idea here.
-8. Installed versus source - a tool changed but not reinstalled, docs that no
-   longer match the code.
+8. Installed versus source - a tool changed but not reinstalled, stale docs.
+9. Errors - run `~/repos/agent1/harness/hook.ts error-list`; judge each as
+   real (changed the outcome or needs a fix), harmless or unclear. Real and
+   unclear are loose ends; the detail reads `6 recorded, 5 harmless`.
 
 ## 3. Show
 

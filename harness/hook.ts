@@ -15,12 +15,11 @@
  *   nudge      PostToolUse(Failure)  failure_nudge: a line to the user after
  *                                 NUDGE_AT failures in a row; also settles
  *                                 shared_tree_guard after the call
- *   errors     Stop               error_menu: the turn's failed calls and
- *                                 error signs, and the session's failed MCP
- *                                 servers and hooks, each offered once per session,
- *                                 handed back to be judged and asked as a
- *                                 menu of fixes; an unattended run logs them
- *                                 instead and is never held
+ *   errors     Stop               error_scan: record the turn's failed calls
+ *                                 and error signs, and the session's failed
+ *                                 MCP servers and hooks, each once per
+ *                                 session, in errors.log; never holds the
+ *                                 stop. The all-done skill reviews them
  *   startup    Stop               startup_read: once per session, compare the
  *                                 rule files the transcript shows loaded with
  *                                 `find-link CWD --claude`; save every loaded
@@ -29,22 +28,23 @@
  *                                 and warn about missing and extra files
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
- *   error-ignore <phrase>|list    add a phrase to the errors ignore file, or
- *                                 print the file
+ *   error-list [SESSION_ID]       print a session's errors, scanned from its
+ *                                 transcript now, for the all-done skill
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
  * Per-session state (lint nudges, failure streak, trees seen) is in
  * ~/.local/state/agent1/sessions/<session_id>.json; the errors already
- * offered are beside it in <session_id>.errors.json, a file of their own
- * because the Stop hooks run at once and would overwrite each other.
+ * recorded, and the transcript's path, are beside it in
+ * <session_id>.errors.json, a file of their own because the Stop hooks run at
+ * once and would overwrite each other.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
  * and harness/extensions/telegraph.md under ~/repos/agent1, and the switch in
  * ~/.local/state/agent1/telegraph.json; lint runs ~/repos/agent1/harness/lint.py.
  * Writes the session state above and, for telegraph on|off, the switch; errors
- * reads ~/.local/state/agent1/error_ignore.txt and writes errors.log there.
- * HOME locates every path. CLAUDE_CODE_SESSION_ATTENDED=0, which Claude Code
- * sets for a run with no one watching, turns the errors menu into a log line.
+ * writes ~/.local/state/agent1/errors.log.
+ * HOME locates every path. error-list reads CLAUDE_CODE_SESSION_ID when it is
+ * given no id.
  *
  * Exit: 0 allow, with the hook's JSON on stdout when it has something to say;
  * 2 block (guard), stderr the reason; 1 usage error.
@@ -58,7 +58,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { commandBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
-import { errorBlock, freshHits, IGNORE_PATH, ignorePhrases, LOG_PATH, turnHits } from "./extensions/error_menu.ts";
+import { freshHits, hitList, LOG_PATH, turnHits } from "./extensions/error_scan.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
@@ -77,7 +77,6 @@ type Event = {
 	hook_event_name?: string;
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
-	stop_hook_active?: boolean;
 };
 
 type State = { reported: string[]; continuations: number; streak: number; trees: Trees };
@@ -205,30 +204,49 @@ function readOr(path: string, fallback: string): string {
 	}
 }
 
-const IGNORE_COMMAND = `node --experimental-strip-types ${join(homedir(), "repos/agent1/harness/hook.ts")} error-ignore`;
+type Recorded = { transcript?: string; seen: string[] };
 
-/** Hand the turn's new errors back to be judged and asked as a menu; log them when no one is watching. */
+function errorsPath(id?: string): string {
+	return statePath({ session_id: id }).replace(/\.json$/, ".errors.json");
+}
+
+/** What `errors` saved for a session; a file from before 2026-12-06 is the bare list of keys. */
+function loadRecorded(path: string): Recorded {
+	try {
+		const saved = JSON.parse(readFileSync(path, "utf8"));
+		return Array.isArray(saved) ? { seen: saved } : { seen: [], ...saved };
+	} catch {
+		return { seen: [] };
+	}
+}
+
+/** Record the turn's new errors for the all-done skill: log them, and never hold the stop. */
 function errors(event: Event): number {
-	// stop_hook_active: this stop follows a block, so its errors were handed over at the stop before.
-	if (event.stop_hook_active || !event.transcript_path) return 0;
+	if (!event.transcript_path) return 0;
 	const transcript = readOr(event.transcript_path, "");
 	if (!transcript) return 0;
-	const seenPath = statePath(event).replace(/\.json$/, ".errors.json");
-	let seen: string[] = [];
-	try {
-		seen = JSON.parse(readFileSync(seenPath, "utf8"));
-	} catch {}
-	const hits = freshHits(turnHits(transcript), seen, ignorePhrases(readOr(IGNORE_PATH, "")));
-	if (hits.length === 0) return 0;
+	const path = errorsPath(event.session_id);
+	const recorded = loadRecorded(path);
+	const hits = freshHits(turnHits(transcript), recorded.seen);
+	if (hits.length === 0 && recorded.transcript === event.transcript_path) return 0;
 	mkdirSync(STATE_DIR, { recursive: true });
-	writeFileSync(seenPath, `${JSON.stringify([...seen, ...hits.map((hit) => hit.key)])}\n`);
-	if (process.env.CLAUDE_CODE_SESSION_ATTENDED === "0") {
-		const at = new Date().toISOString();
-		const rows = hits.map((hit) => JSON.stringify({ at, session: event.session_id, cwd: event.cwd, tool: hit.tool, call: hit.call, lines: hit.lines }));
-		appendFileSync(LOG_PATH, `${rows.join("\n")}\n`);
-		return 0;
+	writeFileSync(path, `${JSON.stringify({ transcript: event.transcript_path, seen: [...recorded.seen, ...hits.map((hit) => hit.key)] })}\n`);
+	if (hits.length === 0) return 0;
+	const at = new Date().toISOString();
+	const rows = hits.map((hit) => JSON.stringify({ at, session: event.session_id, cwd: event.cwd, tool: hit.tool, call: hit.call, lines: hit.lines }));
+	appendFileSync(LOG_PATH, `${rows.join("\n")}\n`);
+	return 0;
+}
+
+/** Print a session's errors, scanned from its transcript now, for the all-done skill. */
+function errorList(id: string): number {
+	const session = id || process.env.CLAUDE_CODE_SESSION_ID || "";
+	if (!session) {
+		process.stderr.write("hook.ts: error-list needs a session id\n");
+		return 1;
 	}
-	process.stdout.write(`${JSON.stringify({ decision: "block", reason: errorBlock(hits, IGNORE_COMMAND) })}\n`);
+	const hits = turnHits(readOr(loadRecorded(errorsPath(session)).transcript ?? "", ""), true);
+	process.stdout.write(`${hits.length} recorded\n${hitList(hits)}`);
 	return 0;
 }
 
@@ -248,21 +266,6 @@ function startup(event: Event): number {
 	writeFileSync(marker, `${new Date().toISOString()}\n`);
 	const text = warning(result, saved);
 	if (text) process.stdout.write(`${JSON.stringify({ systemMessage: text })}\n`);
-	return 0;
-}
-
-/** Add a phrase to the ignore file, or print the file. */
-function errorIgnore(phrase: string): number {
-	if (!phrase) {
-		process.stderr.write('usage: hook.ts error-ignore "<phrase>"|list\n');
-		return 1;
-	}
-	if (phrase !== "list") {
-		mkdirSync(dirname(IGNORE_PATH), { recursive: true });
-		const file = readOr(IGNORE_PATH, "");
-		if (!ignorePhrases(file).includes(phrase.toLowerCase())) appendFileSync(IGNORE_PATH, `${file && !file.endsWith("\n") ? "\n" : ""}${phrase}\n`);
-	}
-	process.stdout.write(`${IGNORE_PATH}:\n${readOr(IGNORE_PATH, "")}`);
 	return 0;
 }
 
@@ -309,7 +312,7 @@ function telegraph(word: string): number {
 
 const USAGE =
 	"usage: hook.ts guard|lint|errors|startup|nudge|rules < event.json\n       hook.ts telegraph on|off|status\n" +
-	'       hook.ts error-ignore "<phrase>"|list\n       hook.ts -h|--help|help\n';
+	"       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -328,7 +331,7 @@ async function main(argv: string[]): Promise<number> {
 		return 0;
 	}
 	if (command === "telegraph") return telegraph(arg.trim().toLowerCase());
-	if (command === "error-ignore") return errorIgnore(arg.trim());
+	if (command === "error-list") return errorList(arg.trim());
 	if (command === "errors") return errors(readStdin());
 	if (command === "rules") return rules();
 	if (command === "startup") return startup(readStdin());

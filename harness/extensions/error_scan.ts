@@ -1,21 +1,19 @@
 /**
- * error_menu: the errors a turn hit come back as a menu of fixes when it ends.
+ * error_scan: find the errors a session hit, for the all-done skill to review.
  *
- * Two halves, as the user picked them. A cheap text scan decides whether the
- * turn hit anything at all: a failed tool call, or an error sign in the output
- * of a command or an MCP tool (a command that exits 0 can still print
+ * A cheap text scan finds them: a failed tool call, or an error sign in the
+ * output of a command or an MCP tool (a command that exits 0 can still print
  * "fatal:"), or a failure outside any call: an MCP server that did not
- * connect, or a hook that exited non-zero, at startup or later. Only on a hit is the model woken, and it does the judging a regex
- * cannot: which of the hits changed the outcome or needs a fix. For those it
- * prints one table and asks one question each - fix now, add a task, ignore
- * always or skip. A clean turn costs nothing.
+ * connect, or a hook that exited non-zero, at startup or later. The scan
+ * cannot tell which hits matter - a probe that found nothing looks like a
+ * failure - so it only lists them. The model judges them once, when the user
+ * runs /all-done: real, harmless or unclear.
  *
- * An error is offered once per session. "Ignore always" appends a phrase to
- * IGNORE_PATH, one per line, and a hit that contains a phrase is dropped.
- *
- * Claude Code runs it at Stop, through harness/hook.ts, in attended sessions
- * only: a menu waits for an answer, so an unattended run gets its hits in
- * LOG_PATH instead and is never held. Sub-agents are not wired. pi is not
+ * Claude Code runs it twice, through harness/hook.ts. At Stop it records: a
+ * turn's new hits go to LOG_PATH, so a session closed without all-done still
+ * leaves them, and the stop is never held. For all-done, `error-list` scans
+ * the whole session again and prints the hits. A guard's refusal is not a
+ * hit: the guard already named the fix. Sub-agents are not wired. pi is not
  * wired yet; the default export is empty so pi can load the file.
  */
 import { homedir } from "node:os";
@@ -23,18 +21,17 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const STATE = join(homedir(), ".local/state/agent1");
-/** One phrase per line; a hit containing one is never offered. `#` starts a comment. */
-export const IGNORE_PATH = join(STATE, "error_ignore.txt");
-/** Where an unattended run's hits go, one JSON object per line. */
+/** Where every new hit goes, one JSON object per line. */
 export const LOG_PATH = join(STATE, "errors.log");
-/** Hits handed to the model at one stop, and errors it may ask about. */
-export const MAX_HITS = 12;
-export const MAX_ASKED = 4;
+/** Hits one list prints. */
+export const MAX_HITS = 40;
 
 /** Tools whose output is other people's text (a file, a page, a search), so a sign in it says nothing. */
 const QUOTING = /^(Read|Grep|Glob|Edit|Write|NotebookEdit|ToolSearch|Skill|Agent|WebFetch|WebSearch|AskUserQuestion)$/;
 /** A failed call that is the user's own choice, not an error. */
 const DECLINED = /user (doesn't want|does not want|rejected|denied|declined)|was rejected by the user/i;
+/** A guard's refusal: the harness at work, and it already named the fix. */
+const GUARD = /^PreToolUse:\S+ hook error\b/;
 /** A longer line is data (minified code, a JSON blob), not a message. */
 const MAX_LINE = 300;
 
@@ -112,9 +109,10 @@ function hitKey(tool: string, line: string): string {
  * Every tool result since the user's last prompt that failed or shows a sign,
  * after every session failure so far: those belong to no turn, so they wait
  * for the first stop that sees them. A prompt is a user entry that is not a
- * tool result and not harness-made.
+ * tool result and not harness-made. With `whole`, every prompt's results
+ * count: the session, not the turn.
  */
-export function turnHits(transcript: string): Hit[] {
+export function turnHits(transcript: string, whole = false): Hit[] {
 	const calls = new Map<string, { tool: string; input?: Record<string, unknown> }>();
 	const session = new Map<string, Hit>();
 	let hits = new Map<string, Hit>();
@@ -140,13 +138,13 @@ export function turnHits(transcript: string): Hit[] {
 		}
 		const results = blocks.filter((block) => block?.type === "tool_result");
 		if (results.length === 0) {
-			if (!entry.isMeta) hits = new Map();
+			if (!entry.isMeta && !whole) hits = new Map();
 			continue;
 		}
 		for (const result of results) {
 			const call = calls.get(result.tool_use_id ?? "") ?? { tool: "tool" };
 			const text = blockText(result.content);
-			if (result.is_error && DECLINED.test(text)) continue;
+			if (GUARD.test(text) || (result.is_error && DECLINED.test(text))) continue;
 			let lines = QUOTING.test(call.tool) ? [] : signLines(text);
 			if (lines.length === 0 && result.is_error) lines = [text.split("\n").map((part) => part.trim()).find(Boolean)?.slice(0, MAX_LINE) ?? "failed"];
 			if (lines.length === 0) continue;
@@ -157,44 +155,18 @@ export function turnHits(transcript: string): Hit[] {
 	return [...session.values(), ...hits.values()];
 }
 
-/** The phrases in the ignore file's text. */
-export function ignorePhrases(file: string): string[] {
-	return file.split("\n").map((line) => line.trim().toLowerCase()).filter((line) => line && !line.startsWith("#"));
-}
-
-/** The hits not yet offered this session and not ignored for good. */
-export function freshHits(hits: Hit[], seen: string[], phrases: string[]): Hit[] {
+/** The hits not yet recorded this session. */
+export function freshHits(hits: Hit[], seen: string[]): Hit[] {
 	const old = new Set(seen);
-	return hits.filter((hit) => {
-		const text = `${hit.call}\n${hit.lines.join("\n")}`.toLowerCase();
-		return !old.has(hit.key) && !phrases.some((phrase) => text.includes(phrase));
-	});
+	return hits.filter((hit) => !old.has(hit.key));
 }
 
-/** What the model is handed at Stop: the hits, how to judge them, and the exact menu call. */
-export function errorBlock(hits: Hit[], ignoreCommand: string): string {
+/** The hits as a numbered list, each under its call. */
+export function hitList(hits: Hit[]): string {
 	const shown = hits.slice(0, MAX_HITS);
-	const list = shown.map((hit, i) => `${i + 1}. ${hit.tool}: ${hit.call}\n${hit.lines.map((line) => `     ${line}`).join("\n")}`).join("\n");
-	const more = hits.length > shown.length ? `\n(${hits.length - shown.length} more not shown)` : "";
-	return (
-		`Error check: a text scan found ${hits.length} possible error(s) in this turn's tool output or in the session's startup. Some may be expected or harmless.\n` +
-		`${list}${more}\n\n` +
-		"Judge each one. Real means it changed the outcome or still needs a fix. Not real: an expected probe result " +
-		"(a 404 that answered the question), or one already worked around with nothing left to fix.\n" +
-		"- None real: end the turn now with no further text.\n" +
-		`- Otherwise, for at most ${MAX_ASKED} real errors, costliest first: print one table (error, cause, fix), ` +
-		"then ask about each with its own call:\n" +
-		'  AskUserQuestion({questions: [{question: "<the error in one line>. Fix: <the fix in one line>. What should happen?", ' +
-		'header: "Error fix", multiSelect: false, options: [' +
-		'{label: "Fix now (Recommended)", description: "<what the fix does>"}, ' +
-		'{label: "Add a task", description: "File the fix in task-router-2 and carry on"}, ' +
-		'{label: "Ignore always", description: "Never offer this error again"}, ' +
-		'{label: "Skip", description: "Do nothing; it may be offered again next session"}]}]})\n' +
-		"  Fix now: do the fix; a destructive or outward-facing step still needs its own yes.\n" +
-		"  Add a task: file it with the task-router-2 skill.\n" +
-		`  Ignore always: run  ${ignoreCommand} "<a short phrase from the error line>"`
-	);
+	const list = shown.map((hit, i) => `${i + 1}. ${hit.tool}: ${hit.call}\n${hit.lines.map((line) => `     ${line}`).join("\n")}\n`).join("");
+	return hits.length > shown.length ? `${list}(${hits.length - shown.length} more not shown)\n` : list;
 }
 
-/** pi is not wired yet: it needs its own turn-end scan and uses ask_question for the menu. */
+/** pi is not wired yet: it needs its own turn-end scan. */
 export default function (_pi: ExtensionAPI) {}

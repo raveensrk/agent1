@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import questionGuard, { optionRow } from "../extensions/question_guard.ts";
-import { errorBlock, freshHits, ignorePhrases, signLines, turnHits } from "../extensions/error_menu.ts";
+import { freshHits, hitList, signLines, turnHits } from "../extensions/error_scan.ts";
 import { editedFiles } from "../hook.ts";
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hook.ts");
@@ -159,42 +159,47 @@ assert.deepEqual(turnHits(startup).map((hit) => [hit.tool, hit.call, hit.lines[0
 ]);
 assert.deepEqual(turnHits(`${startup}\n${turn}`).map((hit) => hit.tool), ["MCP server", "SessionStart:startup hook", "Bash", "Read"]);
 
-// errors: seen keys and ignore phrases drop a hit; the block names the menu call and the ignore command
-assert.deepEqual(ignorePhrases("# note\n\nNot Found \n"), ["not found"]);
-assert.deepEqual(freshHits(hits, [hits[1].key], []).map((hit) => hit.tool), ["Bash"]);
-assert.deepEqual(freshHits(hits, [], ["not found"]).map((hit) => hit.tool), ["Read"]);
-const menu = errorBlock(hits, "IGNORE");
-assert.match(menu, /AskUserQuestion\(/);
-assert.match(menu, /Fix now.*Add a task.*Ignore always.*Skip/s);
-assert.match(menu, /IGNORE "</);
+// errors: a guard's refusal is not a hit; the whole session keeps a hit from an earlier prompt
+const refused = [prompt("go"), use("g", "Bash", { command: "pytest" }), got("g", "PreToolUse:Bash hook error: [command hook 2]: Blocked: no timeout", true)].join("\n");
+assert.deepEqual(turnHits(refused), []);
+assert.deepEqual(turnHits(turn, true).map((hit) => hit.lines[0]), ["fatal: from the turn before", "gh: Not Found (HTTP 404)", "File does not exist."]);
 
-// errors: Stop is blocked once per error per session, never on a stop that follows a block
-const runErrors = (event: unknown, attended: string) =>
-	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "errors"], {
-		input: JSON.stringify(event),
-		encoding: "utf8",
-		env: { ...process.env, HOME: dir, CLAUDE_CODE_SESSION_ATTENDED: attended },
-	});
+// errors: seen keys drop a hit; the list numbers each hit under its call, and says how many it left out
+assert.deepEqual(freshHits(hits, [hits[1].key]).map((hit) => hit.tool), ["Bash"]);
+assert.equal(hitList(hits), '1. Bash: gh api repos/x/pages\n     gh: Not Found (HTTP 404)\n2. Read: {"file_path":"/missing"}\n     File does not exist.\n');
+const many = Array.from({ length: 41 }, (_, i) => ({ key: String(i), tool: "Bash", call: "c", lines: ["l"] }));
+assert.match(hitList(many), /\n40\. Bash: c\n     l\n\(1 more not shown\)\n$/);
+
+// errors: Stop is never held; a new hit is logged once per session, and the transcript's path is kept
 const errLog = join(dir, "errors.jsonl");
 writeFileSync(errLog, `${turn}\n`);
 const stopped = { session_id: "e1", transcript_path: errLog, cwd: dir };
-assert.equal(runErrors({ ...stopped, stop_hook_active: true }, "1").stdout, "");
-const offered = JSON.parse(runErrors(stopped, "1").stdout);
-assert.equal(offered.decision, "block");
-assert.match(offered.reason, /HTTP 404/);
-assert.equal(runErrors(stopped, "1").stdout, "", "an error is offered once per session");
+const first = run(["errors"], stopped, dir);
+assert.equal(first.status, 0);
+assert.equal(first.stdout, "", "a stop is never held");
+assert.equal(run(["errors"], { ...stopped, stop_hook_active: true }, dir).stdout, "");
+const logged = () => readFileSync(join(dir, ".local/state/agent1/errors.log"), "utf8").trim().split("\n").map((row) => JSON.parse(row));
+assert.deepEqual(logged().map((row) => [row.session, row.tool]), [["e1", "Bash"], ["e1", "Read"]], "a hit is logged once per session");
+const sessions = join(dir, ".local/state/agent1/sessions");
+assert.equal(JSON.parse(readFileSync(join(sessions, "e1.errors.json"), "utf8")).transcript, errLog);
 
-// errors: an unattended run is never held; its hits go to the log
-assert.equal(runErrors({ ...stopped, session_id: "e2" }, "0").stdout, "");
-const logged = readFileSync(join(dir, ".local/state/agent1/errors.log"), "utf8").trim().split("\n").map((row) => JSON.parse(row));
-assert.deepEqual(logged.map((row) => [row.session, row.tool]), [["e2", "Bash"], ["e2", "Read"]]);
+// errors: a session file from before, a bare list of keys, still drops what it names
+writeFileSync(join(sessions, "e2.errors.json"), JSON.stringify([hits[0].key]));
+run(["errors"], { ...stopped, session_id: "e2" }, dir);
+assert.deepEqual(logged().filter((row) => row.session === "e2").map((row) => row.tool), ["Read"]);
 
-// errors: an ignored phrase is dropped for good; error-ignore adds it once and lists the file
-assert.equal(run(["error-ignore"], {}, dir).status, 1);
-run(["error-ignore", "Not Found"], {}, dir);
-assert.match(run(["error-ignore", "not found"], {}, dir).stdout, /error_ignore\.txt:\nNot Found\n$/, "a phrase is stored once");
-run(["error-ignore", "does not exist"], {}, dir);
-assert.equal(runErrors({ ...stopped, session_id: "e3" }, "1").stdout, "");
+// error-list: the whole session, scanned now; the id is the argument, else the environment's
+const list = (args: string[], id = "") =>
+	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "error-list", ...args], {
+		encoding: "utf8",
+		env: { ...process.env, HOME: dir, CLAUDE_CODE_SESSION_ID: id },
+	});
+assert.match(list(["e1"]).stdout, /^3 recorded\n1\. Bash: old\n     fatal: from the turn before\n2\. Bash: gh api repos\/x\/pages\n/);
+assert.equal(list([], "e1").stdout, list(["e1"]).stdout);
+assert.equal(list(["nobody"]).stdout, "0 recorded\n");
+const noId = list([]);
+assert.equal(noId.status, 1);
+assert.equal(noId.stderr, "hook.ts: error-list needs a session id\n");
 
 rmSync(dir, { recursive: true, force: true });
 console.log("ok - hook");
