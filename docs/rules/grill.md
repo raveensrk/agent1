@@ -9,10 +9,7 @@ glance. A question uses:
 
 1. A heading that states the question.
 2. A blockquote for the context.
-3. A table that compares the choices, only when they differ on 2 or more
-   facts worth seeing side by side (size, cost, risk). A table that repeats
-   the list below it is left out.
-4. The choices, each a line that starts with its letter, with its details
+3. The choices, each a line that starts with its letter, with its details
    as an indented bullet list under it. The letter is the only label a
    choice carries: no bullet, no list number and no color marker beside it.
 
@@ -20,17 +17,19 @@ glance. A question uses:
    **A.** Something
        - Nested thing
    ```
-5. Bold for the choice names, italic for a side note, both for the
+4. Bold for the choice names, italic for a side note, both for the
    recommended mark.
-6. Inline code for literal text: commands, flags, file names, the answer to
+5. Inline code for literal text: commands, flags, file names, the answer to
    type.
-7. Links for files and pages.
-8. Emojis only where they state something, after the text: 🟢 good,
+6. Links for files and pages.
+7. Emojis only where they state something, after the text: 🟢 good,
    🟡 needs attention, 🔴 risk, ⭐ recommended. Never one per choice as
    decoration.
 
-A short yes/no question may drop the nested list. Styled
-Unicode letters (`𝗯𝗼𝗹𝗱`, `Ⓐ`) are not used: search and copy miss them.
+No table in a question: what would go in its cells goes in the nested
+list under each choice. A short yes/no question may drop the nested list.
+Styled Unicode letters (`𝗯𝗼𝗹𝗱`, `Ⓐ`) are not used: search and copy miss
+them.
 
 Question types to pick from:
 
