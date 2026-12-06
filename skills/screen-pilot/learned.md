@@ -15,6 +15,11 @@ Read before every run. Rules for writing here are in
   elements by role and label instead.
 - 2026-12-05: an open popover swallows the next click; close it with
   `pilot key esc` before the next step.
+- 2026-12-06: a SwiftUI lazy list keeps only rows near the viewport in
+  `pilot tree`; a row scrolled away is gone, so check a scroll by the
+  frame of a row that should now be on screen.
+- 2026-12-06: a tree read during a page transition shows frames
+  mid-slide; wait about 600 ms before reading positions.
 
 ## Freeform
 
