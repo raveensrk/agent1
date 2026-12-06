@@ -10,15 +10,17 @@ glance. A question uses:
 1. A heading that states the question.
 2. A blockquote for the context.
 3. A table that compares the choices.
-4. A numbered list of the choices, with a nested list under each for its
-   details.
+4. A bullet list of the choices, each led by its letter (`- **A.** ...`),
+   with a nested list under each for its details. The letter is the only
+   label a choice carries: no list number and no color marker beside it.
 5. Bold for the choice names, italic for a side note, both for the
    recommended mark.
 6. Inline code for literal text: commands, flags, file names, the answer to
    type.
 7. Links for files and pages.
-8. Emojis as state markers: 🟢 good, 🟡 needs attention, 🔴 risk,
-   ⭐ recommended.
+8. Emojis only where they state something, after the text: 🟢 good,
+   🟡 needs attention, 🔴 risk, ⭐ recommended. Never one per choice as
+   decoration.
 
 A short yes/no question may drop the table and the nested list. Styled
 Unicode letters (`𝗯𝗼𝗹𝗱`, `Ⓐ`) are not used: search and copy miss them.
@@ -37,7 +39,8 @@ Other question types can also be used if they fit the context.
 
 1. Ask one question at a time.
 2. Prefer an MCQ, with the option you recommend marked "(recommended)".
-3. In an MCQ, label the choices A, B, C, D.
+3. In an MCQ, label the choices A, B, C, D, and only the choices: the
+   user answers with the letter.
 4. Never put more than one question on a line; split them into separate
    questions.
 
