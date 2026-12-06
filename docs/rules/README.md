@@ -72,6 +72,10 @@ Loaded at session start as `@` imports:
   stub that runs the tool for its guide, the way Rex does; marker, dry run,
   remove.
 
+Opt-in, loaded only by a repo whose `AGENTS.md` imports it:
+
+- [doc_zero.md](../prompts/doc_zero.md) - no docs folder: `AGENTS.md`,
+  `CLAUDE.md`, a six-question `README.md` and `ARCHITECTURE.svg`.
 
 ## CLI programs
 

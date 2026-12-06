@@ -18,5 +18,8 @@ lists them in reading order and is itself left out of pi's prompts.
    tests that drive the real app.
 6. [Tarot card](tarot-card.md) - an image prompt: a Rider-Waite style card of
    me.
+7. [Doc zero](doc_zero.md) - an opt-in rule: a repo with no docs folder, only
+   `AGENTS.md`, `CLAUDE.md`, a six-question `README.md` and
+   `ARCHITECTURE.svg`.
 
 Retired prompts are in the archive.
