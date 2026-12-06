@@ -10,6 +10,17 @@ project is; the code says the rest.
 This rule is opt-in and guidance: no check enforces it. A repo that has not
 opted in follows [docs.md](../rules/docs.md) and is left as it is.
 
+## Goal
+
+Minimal, hands-off documentation, so an AI agent writes better code because
+it is not bogged down by documentation in its context.
+
+1. Every line of documentation costs context in each session that reads it,
+   and goes stale when the code moves.
+2. So the repo keeps the least that tells a reader what the project is, and
+   the agent keeps it true without the user's hand.
+3. When in doubt whether to write something down, do not.
+
 ## Opting in
 
 A repo opts in with one line in its `AGENTS.md`:
