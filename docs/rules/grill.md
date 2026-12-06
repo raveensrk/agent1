@@ -22,9 +22,8 @@ glance. A question uses:
 5. Inline code for literal text: commands, flags, file names, the answer to
    type.
 6. Links for files and pages.
-7. Emojis only where they state something, after the text: 🟢 good,
-   🟡 needs attention, 🔴 risk, ⭐ recommended. Never one per choice as
-   decoration.
+7. One emoji only: ⭐ after the recommended choice. No other emoji in a
+   question, the heading included.
 
 No table in a question: what would go in its cells goes in the nested
 list under each choice. A short yes/no question may drop the nested list.
