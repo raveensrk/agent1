@@ -27,6 +27,8 @@ Count these kinds, nothing else:
 4. Ship - commit, push, open PR, update docs.
 
 No fresh ideas unrelated to this session's work.
+An item that runs a skill is listed only after reading that skill's rules
+against this session's decisions; leave it out when they clash.
 Leave out an item the user has passed over twice in this session, unless
 they bring it up again.
 
