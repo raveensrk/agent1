@@ -22,7 +22,7 @@ glance. A question uses:
 5. Inline code for literal text: commands, flags, file names, the answer to
    type.
 6. Links for files and pages.
-7. Emojis, these two only:
+7. Emojis:
     - ❓ for the question.
     - ⭐ for the recommended choice.
 
