@@ -1,10 +1,27 @@
 ---
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-07
 ---
 
 # Ask Question
 
-Ask every question as plain text; unicode and emojis are allowed.
+Ask every question as Markdown in the reply, formatted to be read at a
+glance. A question uses:
+
+1. A heading that states the question.
+2. A blockquote for the context.
+3. A table that compares the choices.
+4. A numbered list of the choices, with a nested list under each for its
+   details.
+5. Bold for the choice names, italic for a side note, both for the
+   recommended mark.
+6. Inline code for literal text: commands, flags, file names, the answer to
+   type.
+7. Links for files and pages.
+8. Emojis as state markers: 🟢 good, 🟡 needs attention, 🔴 risk,
+   ⭐ recommended.
+
+A short yes/no question may drop the table and the nested list. Styled
+Unicode letters (`𝗯𝗼𝗹𝗱`, `Ⓐ`) are not used: search and copy miss them.
 
 Question types to pick from:
 
@@ -43,9 +60,6 @@ Do you want me to add a task to check the ledger?
 
 <let the user answer the second question>
 ```
-
-An agent may decorate the question and its answer choices to make them
-easier to read.
 
 # Grill
 
