@@ -1,16 +1,6 @@
 # Question Types
 
-Question formats available when vibe coding with AI.
-
-## AI
-
-- Single choice (MCQ): Select exactly one option.
-- Multiple select: Select all options that apply.
-- True/false: Decide whether a statement is true or false.
-- Yes/no: Answer a question with yes or no.
-- Ordering / sequencing: Arrange items in the required order.
-- Short answer: Respond with a word, phrase, or brief sentence.
-- Numeric answer: Enter a number, optionally with units.
+Question formats that do not work well with AI.
 
 ## Non-AI
 
