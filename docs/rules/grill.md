@@ -9,12 +9,13 @@ glance. A question uses:
 
 1. A heading that states the question, led by ❓.
 2. A blockquote for the context.
-3. The choices, each a line that starts with its letter, with its details
-   as an indented bullet list under it. The letter is the only label a
-   choice carries: no bullet, no list number and no color marker beside it.
+3. The choices, as a Pandoc lettered list: the letter, a period, two
+   spaces, then the name, with its details as a bullet list indented four
+   spaces under it. The letter is the only label a choice carries: no
+   bullet, no list number and no color marker beside it.
 
    ```text
-   **A.** Something
+   A.  **Something**
        - Nested thing
    ```
 4. Bold for the choice names, italic for a side note, both for the
