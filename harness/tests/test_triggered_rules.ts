@@ -11,7 +11,7 @@ import { contextFor, loadRules, RULES_DIR, touchedPaths, triggerOf } from "../ex
 
 // Calls that touch a .md file: reads, creates, edits, in every harness's shape.
 const TOUCH: [string, Record<string, unknown>][] = [
-	["claude Read", { file_path: "/x/notes.md" }],
+	["claude Read", { file_path: "notes.md" }],
 	["claude Write", { file_path: "docs/README.md", content: "# hi" }],
 	["claude Edit", { file_path: "a.MD", old_string: "a", new_string: "b" }],
 	["pi read", { path: "notes.md" }],
@@ -29,7 +29,7 @@ const TOUCH: [string, Record<string, unknown>][] = [
 	["codex patch update", { patch: "*** Begin Patch\n*** Update File: README.md\n@@\n-a\n+b\n*** End Patch" }],
 ];
 
-// Calls that do not: other files, and deletes.
+// Calls that do not: other files, deletes, and a read that failed.
 const SKIP: [string, Record<string, unknown>][] = [
 	["claude Read py", { file_path: "/x/app.py" }],
 	["bash ls", { command: "ls docs" }],
@@ -40,7 +40,16 @@ const SKIP: [string, Record<string, unknown>][] = [
 	["codex patch delete", { input: "*** Begin Patch\n*** Delete File: old.md\n*** End Patch" }],
 	["md in a name only", { command: "echo mdfile" }],
 	["empty", {}],
+	["failed read", { command: "cat missing.md" }],
+	["failed Read", { file_path: "docs/missing.md" }],
 ];
+
+// The files the TOUCH calls leave behind: a path counts only when it exists.
+const work = mkdtempSync(join(homedir(), "tmp", "trigwork-"));
+mkdirSync(join(work, "docs"));
+for (const name of ["notes.md", "a.MD", "b.md", "new.md", "README.md", "app.py", "docs/README.md", "docs/guide.markdown", "docs/notes.md", "docs/new.md", "docs/my notes.md"]) {
+	writeFileSync(join(work, name), "");
+}
 
 // The real folder: markdown.md is the one triggered rule, and its README has no trigger.
 const real = loadRules();
@@ -49,16 +58,16 @@ assert.doesNotMatch(real[0].body, /last_reviewed|trigger:/, "frontmatter is stri
 assert.match(real[0].body, /80 columns/);
 
 for (const [name, input] of TOUCH) {
-	assert.match(contextFor(input, new Set()), /^## Triggered rules: markdown\.md/, `should load: ${name}`);
+	assert.match(contextFor(input, new Set(), undefined, work), /^## Triggered rules: markdown\.md/, `should load: ${name}`);
 }
-for (const [name, input] of SKIP) assert.equal(contextFor(input, new Set()), "", `should skip: ${name}`);
+for (const [name, input] of SKIP) assert.equal(contextFor(input, new Set(), undefined, work), "", `should skip: ${name}`);
 assert.deepEqual(touchedPaths(undefined), []);
 
 // Loaded once: the set remembers it.
 const loaded = new Set<string>();
-assert.notEqual(contextFor({ file_path: "a.md" }, loaded), "");
-assert.equal(contextFor({ file_path: "b.md" }, loaded), "");
-assert.ok(contextFor({ file_path: "a.md" }, new Set()).length < 10_000, "over 10,000 characters Claude Code cuts it to a preview");
+assert.notEqual(contextFor({ file_path: "notes.md" }, loaded, undefined, work), "");
+assert.equal(contextFor({ file_path: "b.md" }, loaded, undefined, work), "");
+assert.ok(contextFor({ file_path: "notes.md" }, new Set(), undefined, work).length < 10_000, "over 10,000 characters Claude Code cuts it to a preview");
 
 // Triggers: globs, quotes, none.
 assert.equal(triggerOf('---\ntrigger: "*.md, *.markdown"\n---\n# x').length, 2);
@@ -73,9 +82,11 @@ try {
 	writeFileSync(join(dir, "sh.md"), '---\ntrigger: "*.sh, ?akefile"\n---\nSH RULES');
 	writeFileSync(join(dir, "README.md"), "# no trigger");
 	const seen = new Set<string>();
-	assert.match(contextFor({ command: "cat run.sh" }, seen, dir), /SH RULES/);
-	assert.doesNotMatch(contextFor({ command: "cat run.sh" }, seen, dir), /SH RULES/);
-	const both = contextFor({ command: "cat a.md Makefile" }, new Set(), dir);
+	writeFileSync(join(dir, "run.sh"), "");
+	writeFileSync(join(dir, "Makefile"), "");
+	assert.match(contextFor({ command: "cat run.sh" }, seen, dir, dir), /SH RULES/);
+	assert.doesNotMatch(contextFor({ command: "cat run.sh" }, seen, dir, dir), /SH RULES/);
+	const both = contextFor({ command: "cat md.md Makefile" }, new Set(), dir, dir);
 	assert.match(both, /MD RULES/);
 	assert.match(both, /SH RULES/);
 	assert.doesNotMatch(both, /no trigger/);
@@ -89,7 +100,7 @@ const home = mkdtempSync(join(homedir(), "tmp", "trighook-"));
 mkdirSync(join(home, "repos", "agent1", "docs"), { recursive: true });
 execFileSync("cp", ["-R", join(import.meta.dirname, "..", "..", "docs", "triggered_rules"), join(home, "repos", "agent1", "docs")]);
 function run(input: Record<string, unknown>, session = "s1"): string {
-	const event = { session_id: session, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: input };
+	const event = { session_id: session, cwd: work, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: input };
 	return execFileSync("node", ["--experimental-strip-types", "--no-warnings", hook, "triggered"], {
 		input: JSON.stringify(event),
 		env: { ...process.env, HOME: home },
@@ -98,14 +109,16 @@ function run(input: Record<string, unknown>, session = "s1"): string {
 }
 try {
 	assert.equal(run({ file_path: "app.py" }), "", "a .py file adds nothing");
+	assert.equal(run({ command: "cat missing.md" }), "", "a failed read adds nothing");
 	const first = JSON.parse(run({ file_path: "notes.md" }));
 	assert.equal(first.hookSpecificOutput.hookEventName, "PostToolUse");
 	assert.match(first.hookSpecificOutput.additionalContext, /^## Triggered rules: markdown\.md/);
 	assert.match(first.hookSpecificOutput.additionalContext, /80 columns/);
-	assert.equal(run({ file_path: "other.md" }), "", "loaded once per session");
-	assert.notEqual(run({ file_path: "other.md" }, "s2"), "", "a new session loads it again");
+	assert.equal(run({ file_path: "b.md" }), "", "loaded once per session");
+	assert.notEqual(run({ file_path: "b.md" }, "s2"), "", "a new session loads it again");
 } finally {
 	rmSync(home, { recursive: true, force: true });
+	rmSync(work, { recursive: true, force: true });
 }
 
 console.log(`triggered_rules ok: ${TOUCH.length} touch, ${SKIP.length} skip, once per session, two rules, hook`);

@@ -19,16 +19,19 @@
  * - a shell command that names it (cat, sed -i, echo >, mv, cp);
  * - a Codex apply_patch that adds or updates it.
  * A delete does not count: `rm`, `git rm` and a patch's Delete File write
- * nothing, so the rules have nothing to shape.
+ * nothing, so the rules have nothing to shape. Neither does a failed call: a
+ * path counts only when the file exists after the call. Codex hands the hook
+ * the output text alone, with no exit code, and on 2026-12-07 a failed
+ * `cat ~/repos/agent1/common.md` spent the session's one load.
  *
  * One function, contextFor, decides it for all three harnesses: pi through the
  * tool_result handler below, Claude Code and Codex through `hook.ts triggered`
  * on PostToolUse.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 export const RULES_DIR = join(homedir(), "repos/agent1/docs/triggered_rules");
 
@@ -146,13 +149,20 @@ export function ruleText(rule: Rule, touched: string): string {
 	].join("\n");
 }
 
+/** PATH, with a leading ~ expanded, exists on disk relative to CWD. */
+function exists(path: string, cwd: string): boolean {
+	const full = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : resolve(cwd, path);
+	return existsSync(full);
+}
+
 /** The context text for one tool call, adding what it loads to LOADED; "" when nothing is due. */
 export function contextFor(
 	input: Record<string, unknown> | undefined,
 	loaded: Set<string>,
 	dir: string = RULES_DIR,
+	cwd: string = process.cwd(),
 ): string {
-	const paths = touchedPaths(input);
+	const paths = touchedPaths(input).filter((path) => exists(path, cwd));
 	if (paths.length === 0) return "";
 	const due = dueRules(paths, loaded, loadRules(dir));
 	for (const [rule] of due) loaded.add(rule.name);
@@ -167,6 +177,11 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("tool_result", (event) => {
+		// A call a codemode script made: the model sees only the script's
+		// output, so text added here never reaches it, yet the rule would count
+		// as loaded. Measured 2026-12-07: startup reads inside codemode spent
+		// the load and the later read of notes.md got nothing.
+		if (event.parentToolCallId) return;
 		const text = contextFor(event.input, loaded);
 		if (!text) return;
 		// Replacing content drops structuredContent unless it is passed back.

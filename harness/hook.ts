@@ -332,7 +332,7 @@ function triggered(event: Event): number {
 		// nothing loaded yet this session
 	}
 	const loaded = new Set(names);
-	const context = contextFor(event.tool_input, loaded);
+	const context = contextFor(event.tool_input, loaded, undefined, event.cwd ?? process.cwd());
 	if (!context) return 0;
 	mkdirSync(STATE_DIR, { recursive: true });
 	writeFileSync(path, `${JSON.stringify([...loaded])}\n`);
