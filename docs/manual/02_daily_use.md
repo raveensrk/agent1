@@ -36,7 +36,7 @@ In Claude Code the telegraph switch is a shell command, shared with pi:
 node --experimental-strip-types ~/repos/agent1/harness/hook.ts telegraph on
 ```
 
-In Claude Code, `/agents:paint on`, `off` or `status` switches the reply
+In Claude Code, `/paint on`, `off` or `status` switches the reply
 painter: bat colors each reply as Pandoc Markdown, markers left visible. It
 needs `bat` and the `agent1-paint` program that `install.py` builds; without
 either, replies show unpainted. `agent1-paint --help` has the rest. pi and
