@@ -7,8 +7,8 @@
 // Display only: the transcript and the model keep the original text.
 //
 // Two things bat cannot do alone:
-//   - Remember across calls. A code or math block can start in one call and
-//     end in a later one, so the line that opened it is kept in a state file
+//   - Remember across calls. A code block, math block or div can start in one
+//     call and end in a later one, so the lines that opened them are kept in a state file
 //     and put in front of the next call's text.
 //   - Stop Claude Code reading the painted text as Markdown once more and
 //     eating the markers. Each marker character gets a backslash, which
@@ -62,7 +62,7 @@ Files
                                               compiled cache, rebuilt when this
                                               program's copy changes
            ~/.cache/agent1/paint/state/       one small file per reply that has
-                                              a code or math block open; removed
+                                              a code block, math block or div open; removed
                                               when the reply ends, or after 1 h
 
 Environment
@@ -150,35 +150,43 @@ func batEnv() ([]string, error) {
 	return env, os.WriteFile(stamp, []byte(want), 0o644)
 }
 
-var fence = regexp.MustCompile("^\\s*(```+|~~~+)")
+var (
+	fence   = regexp.MustCompile("^\\s*(```+|~~~+)")
+	divOpen = regexp.MustCompile(`^\s*:::+\s*\S`)
+	divEnd  = regexp.MustCompile(`^\s*:::+\s*$`)
+)
 
-// stillOpen returns the line that opened the block still open after lines,
-// or "" when none is. opener is the block open before them.
-func stillOpen(lines []string, opener string) string {
+// stillOpen returns the lines that opened the blocks still open after lines,
+// outermost first. open holds the ones open before them. A code or math
+// block hides everything inside it; a div can hold further blocks.
+func stillOpen(lines []string, open []string) []string {
+	open = append([]string{}, open...)
 	for _, line := range lines {
-		text, mark := strings.TrimSpace(line), fence.FindStringSubmatch(line)
+		text, mark, top := strings.TrimSpace(line), fence.FindStringSubmatch(line), ""
+		if len(open) > 0 {
+			top = strings.TrimSpace(open[len(open)-1])
+		}
 		switch {
-		case opener == "$$":
+		case top == "$$":
 			if text == "$$" {
-				opener = ""
+				open = open[:len(open)-1]
 			}
-		case opener != "":
-			if mark != nil && text == mark[1] && mark[1][0] == strings.TrimSpace(opener)[0] {
-				opener = ""
+		case strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~"):
+			if mark != nil && text == mark[1] && mark[1][0] == top[0] {
+				open = open[:len(open)-1]
 			}
-		case mark != nil || text == "$$":
-			opener = line
+		case mark != nil || text == "$$" || divOpen.MatchString(line):
+			open = append(open, line)
+		case top != "" && divEnd.MatchString(line):
+			open = open[:len(open)-1]
 		}
 	}
-	return opener
+	return open
 }
 
-// paint has bat color lines as if they came after opener.
-func paint(lines []string, opener string, env []string) ([]string, bool) {
-	input := lines
-	if opener != "" {
-		input = append([]string{opener}, lines...)
-	}
+// paint has bat color lines as if they came after the open lines.
+func paint(lines []string, open []string, env []string) ([]string, bool) {
+	input := append(append([]string{}, open...), lines...)
 	bat := exec.Command("bat", "-l", "Pandoc Markdown", "--theme", "pandoc-dark", "-p",
 		"--color=always", "--wrap=never", "--italic-text=always")
 	bat.Env, bat.Stdin = env, strings.NewReader(strings.Join(input, "\n")+"\n")
@@ -187,10 +195,10 @@ func paint(lines []string, opener string, env []string) ([]string, bool) {
 		return nil, false
 	}
 	painted := strings.Split(string(out), "\n")
-	if opener != "" {
-		painted = painted[1:]
+	if len(painted) < len(open)+len(lines) {
+		return nil, false
 	}
-	if len(painted) < len(lines) {
+	if painted = painted[len(open):]; len(painted) < len(lines) {
 		return nil, false
 	}
 	return painted[:len(lines)], true
@@ -249,18 +257,20 @@ func hook(in io.Reader, out io.Writer) {
 	}
 	stateDir := filepath.Join(cacheDir(), "state")
 	state := filepath.Join(stateDir, filepath.Base(batch.MessageID)+".open")
-	saved, _ := os.ReadFile(state)
-	opener := string(saved)
+	var open []string
+	if saved, _ := os.ReadFile(state); len(saved) > 0 {
+		open = strings.Split(string(saved), "\n")
+	}
 
 	newline := strings.HasSuffix(batch.Delta, "\n")
 	lines := strings.Split(strings.TrimSuffix(batch.Delta, "\n"), "\n")
-	painted, ok := paint(lines, opener, env)
+	painted, ok := paint(lines, open, env)
 	if !ok {
 		return
 	}
-	if opener = stillOpen(lines, opener); opener != "" && !batch.Final {
+	if open = stillOpen(lines, open); len(open) > 0 && !batch.Final {
 		os.MkdirAll(stateDir, 0o755)
-		os.WriteFile(state, []byte(opener), 0o644)
+		os.WriteFile(state, []byte(strings.Join(open, "\n")), 0o644)
 		// an interrupted reply never sends final: drop what it left behind
 		old, _ := filepath.Glob(filepath.Join(stateDir, "*.open"))
 		for _, path := range old {

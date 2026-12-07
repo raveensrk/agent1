@@ -37,6 +37,12 @@ blocks, `$math$`. Keep it valid Pandoc: a blank line before a list, pipe
 tables with a rule line, fenced code with a language, two spaces after a
 lettered marker (`A.  Vim`).
 
+The reply painter colors four states, so write them in a form it can see:
+warning yellow, error or danger red, success green, note blue. The forms are
+a div (`::: {.warning}`, `.error`, `.danger`, `.success`, `.note`), a label
+that starts a line (`Warning:`, `Error:`, `Success:`, `Note:`), or a line
+holding the symbol (⚠️ 🟡, ❌ 🔴, ✅ 🟢, ℹ️ 🔵).
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a

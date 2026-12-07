@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestEscapeLeavesColorCodesAndURLsAlone(t *testing.T) {
 	got := escape("\x1b[1;38;2;1;2;3m**b**\x1b[0m see https://x.dev/a_b\x1b[0m and a_b")
@@ -12,21 +15,26 @@ func TestEscapeLeavesColorCodesAndURLsAlone(t *testing.T) {
 
 func TestStillOpen(t *testing.T) {
 	cases := []struct {
-		name   string
-		lines  []string
-		opener string
-		want   string
+		name  string
+		lines []string
+		open  []string
+		want  []string
 	}{
-		{"opens", []string{"text", "```python", "x = 1"}, "", "```python"},
-		{"closes", []string{"x = 1", "```", "after"}, "```python", ""},
-		{"tilde does not close backticks", []string{"~~~"}, "```python", "```python"},
-		{"fence with a language does not close", []string{"```bash"}, "```python", "```python"},
-		{"math opens and closes", []string{"$$", "E = mc^2", "$$"}, "", ""},
-		{"math stays open", []string{"$$", "E"}, "", "$$"},
-		{"closed then reopened", []string{"```", "~~~sh"}, "```", "~~~sh"},
+		{"opens", []string{"text", "```python", "x = 1"}, nil, []string{"```python"}},
+		{"closes", []string{"x = 1", "```", "after"}, []string{"```python"}, nil},
+		{"tilde does not close backticks", []string{"~~~"}, []string{"```python"}, []string{"```python"}},
+		{"fence with a language does not close", []string{"```bash"}, []string{"```python"}, []string{"```python"}},
+		{"math opens and closes", []string{"$$", "E = mc^2", "$$"}, nil, nil},
+		{"math stays open", []string{"$$", "E"}, nil, []string{"$$"}},
+		{"closed then reopened", []string{"```", "~~~sh"}, []string{"```"}, []string{"~~~sh"}},
+		{"div holds a code block", []string{"::: {.warning}", "```sh"}, nil, []string{"::: {.warning}", "```sh"}},
+		{"code closes, div stays", []string{"```"}, []string{"::: warning", "```sh"}, []string{"::: warning"}},
+		{"div closes", []string{"text", ":::"}, []string{"::: warning"}, nil},
+		{"a div line inside code is code", []string{":::"}, []string{"```"}, []string{"```"}},
+		{"a bare ::: with nothing open is ignored", []string{":::"}, nil, nil},
 	}
 	for _, c := range cases {
-		if got := stillOpen(c.lines, c.opener); got != c.want {
+		if got := stillOpen(c.lines, c.open); strings.Join(got, "|") != strings.Join(c.want, "|") {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}

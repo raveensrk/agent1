@@ -82,6 +82,46 @@ contexts:
       push: recommended
     - match: '^(?=.*❓)'
       push: question
+    - match: '^\s*:::+\s*(?:\{[^}]*\.|\.?)(?i:error|danger|bad)\b.*$'
+      scope: markup.div.pandoc
+      push: div_error
+    - match: '^(\s*)(\*\*)?((?i:error|danger|bad):)(\*\*)?(?=\s|$)'
+      captures:
+        2: punctuation.definition.markup.pandoc
+        3: markup.status.error.pandoc markup.bold.pandoc
+        4: punctuation.definition.markup.pandoc
+    - match: '^(?=.*(?:❌|🔴))'
+      push: status_error
+    - match: '^\s*:::+\s*(?:\{[^}]*\.|\.?)(?i:warning|caution)\b.*$'
+      scope: markup.div.pandoc
+      push: div_warning
+    - match: '^(\s*)(\*\*)?((?i:warning|caution):)(\*\*)?(?=\s|$)'
+      captures:
+        2: punctuation.definition.markup.pandoc
+        3: markup.status.warning.pandoc markup.bold.pandoc
+        4: punctuation.definition.markup.pandoc
+    - match: '^(?=.*(?:⚠|🟡))'
+      push: status_warning
+    - match: '^\s*:::+\s*(?:\{[^}]*\.|\.?)(?i:success|good)\b.*$'
+      scope: markup.div.pandoc
+      push: div_success
+    - match: '^(\s*)(\*\*)?((?i:success|good):)(\*\*)?(?=\s|$)'
+      captures:
+        2: punctuation.definition.markup.pandoc
+        3: markup.status.success.pandoc markup.bold.pandoc
+        4: punctuation.definition.markup.pandoc
+    - match: '^(?=.*(?:✅|🟢))'
+      push: status_success
+    - match: '^\s*:::+\s*(?:\{[^}]*\.|\.?)(?i:note|info|tip)\b.*$'
+      scope: markup.div.pandoc
+      push: div_note
+    - match: '^(\s*)(\*\*)?((?i:note|info|tip):)(\*\*)?(?=\s|$)'
+      captures:
+        2: punctuation.definition.markup.pandoc
+        3: markup.status.note.pandoc markup.bold.pandoc
+        4: punctuation.definition.markup.pandoc
+    - match: '^(?=.*(?:ℹ|🔵))'
+      push: status_note
     - match: '^\s*:::+.*$'
       scope: markup.div.pandoc
     - match: '^(#\s+)'
@@ -142,6 +182,46 @@ contexts:
       captures: {1: punctuation.definition.list.pandoc}
     - include: eol
     - include: inline
+  status_error:
+    - meta_scope: markup.status.error.pandoc
+    - include: eol
+    - include: inline
+  div_error:
+    - meta_content_scope: markup.status.error.pandoc
+    - match: '^\s*:::+\s*$'
+      scope: markup.div.pandoc
+      pop: true
+    - include: main
+  status_warning:
+    - meta_scope: markup.status.warning.pandoc
+    - include: eol
+    - include: inline
+  div_warning:
+    - meta_content_scope: markup.status.warning.pandoc
+    - match: '^\s*:::+\s*$'
+      scope: markup.div.pandoc
+      pop: true
+    - include: main
+  status_success:
+    - meta_scope: markup.status.success.pandoc
+    - include: eol
+    - include: inline
+  div_success:
+    - meta_content_scope: markup.status.success.pandoc
+    - match: '^\s*:::+\s*$'
+      scope: markup.div.pandoc
+      pop: true
+    - include: main
+  status_note:
+    - meta_scope: markup.status.note.pandoc
+    - include: eol
+    - include: inline
+  div_note:
+    - meta_content_scope: markup.status.note.pandoc
+    - match: '^\s*:::+\s*$'
+      scope: markup.div.pandoc
+      pop: true
+    - include: main
   question:
     - meta_scope: markup.question.pandoc
     - match: '^#{1,6}\s+'
