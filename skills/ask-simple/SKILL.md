@@ -16,7 +16,8 @@ Every question must be easy to read and easy to answer.
 Before any question, say your last reply again in plain words:
 
 - 5 lines or fewer: the main point, and what you need from the user.
-- Everyday words. No jargon, no tool names the user did not use first.
+- Everyday words around the correct terms. Never swap a term for a vaguer
+  word; define it in the sentence before its first use.
 - Add one everyday example, or a small table if it is clearer.
 
 ## 2. Look first
@@ -29,9 +30,9 @@ said.
 
 - One question asks one thing. Never two in one.
 - One short sentence. Aim for 15 words or fewer.
-- Everyday words. No jargon, no acronyms, no tool names the user did not use
-  first. If a technical word cannot be avoided, explain it in a few plain
-  words right after it.
+- Everyday words around the correct terms. Never swap a term, an acronym or
+  a tool name for a vaguer word. Define each one the user has not typed, in
+  the sentence before its first use.
 - It stands alone: it names the thing it asks about.
 - Say why it matters in one plain line, when that helps the user choose.
 - Give two to four answers. Each is a few words, plus one line on what it
