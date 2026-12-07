@@ -96,6 +96,28 @@ for (const prompt of ["D", "yes do it", "/telegraph off please now", "! git stat
 	assert.equal(run(["voice"], { prompt }).stdout, "", `no reminder for: ${prompt}`);
 }
 
+// judge-draft: a draft is judged before it is printed; the one let through is not judged again
+const draftRun = (input: string) =>
+	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "judge-draft"], {
+		input,
+		encoding: "utf8",
+		env: { ...process.env, HOME: dir, CLAUDE_CODE_SESSION_ID: "draft" },
+	});
+const bare = "## ❓ Which one?\n\nA.  **Yes**\n\nB.  **No**\n"; // no context: fails on format, before Jev
+for (const turn of [1, 2]) {
+	const sent = draftRun(bare);
+	assert.equal(sent.status, 0);
+	assert.match(sent.stdout, /No context[\s\S]*run judge-draft on it again/, `draft ${turn} goes back`);
+}
+assert.match(draftRun(bare).stdout, /^⚠️ judge: format, context\nPrint that line above/, "the third draft is let through with its note");
+const printed = { session_id: "draft", last_assistant_message: `⚠️ judge: format, context\n\n${bare}` };
+assert.equal(run(["judge"], printed, dir).stdout, "", "a cleared question is not judged again");
+const other = { session_id: "draft", last_assistant_message: bare.replace("one", "two") };
+assert.equal(JSON.parse(run(["judge"], other, dir).stdout).decision, "block", "any other question still is");
+const none = draftRun("no question here");
+assert.equal(none.status, 1);
+assert.match(none.stderr, /^hook\.ts: judge-draft found no question/);
+
 // errors: a sign is a short message line, not any line that mentions an error
 assert.deepEqual(signLines("ok\ngh: Not Found (HTTP 404)\nfatal: not a git repository\nconst error = 1;"), [
 	"gh: Not Found (HTTP 404)",

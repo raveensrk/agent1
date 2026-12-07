@@ -234,7 +234,7 @@ export const askJev: Ask = async (question, hasChoices) => {
 	}
 };
 
-const TAIL = "Rewrite the question and ask it again. Say nothing about this check or the earlier draft.";
+export const TAIL = "Rewrite the question and ask it again. Say nothing about this check or the earlier draft.";
 
 function formatReason(found: Finding[]): string {
 	return ["question judge: the question breaks these rules:", ...found.map((f) => `- ${f.message}`), "", TAIL].join("\n");

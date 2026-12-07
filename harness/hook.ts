@@ -41,6 +41,12 @@
  *                                 rewrite, at most MAX_REWRITES times, then
  *                                 shown with its score. AGENT names the
  *                                 harness in the log: claude (default), codex
+ *   judge-draft < DRAFT.md        question_judge on a question before it is
+ *                                 printed, so the user sees only the final
+ *                                 one: prints the fixes to make, or that the
+ *                                 draft may be printed. A draft cleared here
+ *                                 is skipped by `judge`. Reads the draft's
+ *                                 Markdown on stdin and CLAUDE_CODE_SESSION_ID
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
@@ -70,6 +76,7 @@
  *        harness/hook.ts -h | --help | help
  * Example: node --experimental-strip-types harness/hook.ts telegraph status
  */
+import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -81,7 +88,7 @@ import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./e
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
-import { step } from "./extensions/question_judge.ts";
+import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 
@@ -373,6 +380,58 @@ function triggered(event: Event): number {
 	return 0;
 }
 
+/** rewrites: sent back after printing; drafts: sent back before; cleared: keys of drafts judge-draft let through. */
+type Judged = { rewrites: number; drafts: number; cleared: string[] };
+
+function loadJudge(path: string): Judged {
+	try {
+		const saved = JSON.parse(readFileSync(path, "utf8"));
+		return { rewrites: Number(saved.rewrites) || 0, drafts: Number(saved.drafts) || 0, cleared: Array.isArray(saved.cleared) ? saved.cleared : [] };
+	} catch {
+		return { rewrites: 0, drafts: 0, cleared: [] }; // no question judged yet this session
+	}
+}
+
+function saveJudge(path: string, state: Judged): void {
+	mkdirSync(STATE_DIR, { recursive: true });
+	writeFileSync(path, `${JSON.stringify(state)}\n`);
+}
+
+/** A question's fingerprint: its text from the marked heading on, spacing aside. Empty when TEXT asks nothing. */
+function questionKey(text: string): string {
+	const question = questionOf(text);
+	return question ? createHash("sha256").update(question.replace(/\s+/g, " ")).digest("hex") : "";
+}
+
+const DRAFT_TAIL = "Rewrite the draft and run judge-draft on it again. Print no draft to the user.";
+
+/** Judge a question before it is printed, and clear the one that may be printed. */
+async function judgeDraft(): Promise<number> {
+	const session = process.env.CLAUDE_CODE_SESSION_ID || "";
+	if (!session) {
+		process.stderr.write("hook.ts: judge-draft needs CLAUDE_CODE_SESSION_ID\n");
+		return 1;
+	}
+	const draft = readOr("/dev/stdin", "");
+	const key = questionKey(draft);
+	if (!key) {
+		process.stderr.write("hook.ts: judge-draft found no question on stdin: start the draft with a heading led by ❓\n");
+		return 1;
+	}
+	const path = statePath({ session_id: session }).replace(/\.json$/, ".judge.json");
+	const state = loadJudge(path);
+	const { verdict, rewrites } = await step("claude-draft", draft, state.drafts);
+	if (verdict.kind === "rewrite") {
+		saveJudge(path, { ...state, drafts: rewrites });
+		process.stdout.write(`${verdict.reason.replace(TAIL, DRAFT_TAIL)}\n`);
+		return 0;
+	}
+	saveJudge(path, { ...state, drafts: 0, cleared: [...state.cleared, key] });
+	const note = verdict.kind === "show" ? `${verdict.warning}\nPrint that line above the question's heading, then the question unchanged.` : "pass: print the question unchanged.";
+	process.stdout.write(`${note}\n`);
+	return 0;
+}
+
 /**
  * Judge a question the reply asks the user. The rewrite count is in a state
  * file of its own: the other Stop hooks run at once and would overwrite it.
@@ -380,17 +439,10 @@ function triggered(event: Event): number {
 async function judgeQuestion(event: Event, agent: string): Promise<number> {
 	if (!event.last_assistant_message) return 0;
 	const path = statePath(event).replace(/\.json$/, ".judge.json");
-	let before = 0;
-	try {
-		before = Number(JSON.parse(readFileSync(path, "utf8")).rewrites) || 0;
-	} catch {
-		// no question sent back yet this session
-	}
-	const { verdict, rewrites } = await step(agent, event.last_assistant_message, before);
-	if (rewrites !== before) {
-		mkdirSync(STATE_DIR, { recursive: true });
-		writeFileSync(path, `${JSON.stringify({ rewrites })}\n`);
-	}
+	const state = loadJudge(path);
+	if (state.cleared.includes(questionKey(event.last_assistant_message))) return 0;
+	const { verdict, rewrites } = await step(agent, event.last_assistant_message, state.rewrites);
+	if (rewrites !== state.rewrites) saveJudge(path, { ...state, rewrites });
 	if (verdict.kind === "rewrite") process.stdout.write(`${JSON.stringify({ decision: "block", reason: verdict.reason })}\n`);
 	if (verdict.kind === "show") process.stdout.write(`${JSON.stringify({ systemMessage: verdict.warning })}\n`);
 	return 0;
@@ -398,7 +450,7 @@ async function judgeQuestion(event: Event, agent: string): Promise<number> {
 
 const USAGE =
 	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
-	"       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
+	"       hook.ts judge-draft < DRAFT.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -426,6 +478,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "voice") return voice(readStdin());
 	if (command === "lint") return stop(readStdin());
+	if (command === "judge-draft") return judgeDraft();
 	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
 	process.stderr.write(USAGE);
 	return 1;

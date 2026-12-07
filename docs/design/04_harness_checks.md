@@ -145,6 +145,14 @@ one line such as `⚠️ judge: 7/10`. When Jev does not answer within 5
 seconds, or no key is set, the question is shown with `⚠️ judge offline,
 format only`: a judge that is down never silences the agent.
 
+In pi and Codex the judge runs after the question is printed, so the user
+sees each failed draft and then its rewrite. In Claude Code the agent runs
+the judge on a draft before it prints anything, fixes the draft at most
+twice, and prints only the final question, with its score line when it
+still fails. The judge after the reply then skips that question, matched by
+a fingerprint of its text, and still judges a question the agent printed
+without that first run.
+
 Each judged question adds one line to a machine-local log: the time, the
 agent, the result, the score, the rewrite count and the names of the
 rules that failed. The log never holds the question's text. The text
