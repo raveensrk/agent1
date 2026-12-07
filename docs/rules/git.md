@@ -57,10 +57,6 @@ Open a PR only when asked. PR descriptions should explain what changed, why the 
 - For Git operations, use Git CLI and preserve unrelated staged and unstaged changes.
 - `git mv` needs its destination directory to exist. `mkdir -p` the parent first, or the move fails and a `set -e` batch stops there. [command_guard.ts](../../harness/extensions/command_guard.ts) blocks a `git mv` whose parent is missing.
 
-## Push and Pull Rhythm
-
-Commit freely; do not ask to push after each commit. Pushing is batched at the end of the day (about 23:00) and pulling at the start (about 07:00). Nothing pulls or pushes on its own. Push only when I say so, and name any commit another session made before pushing it.
-
 ## Git hooks lint only
 
 A git hook, any kind (pre-commit, commit-msg, post-commit, pre-push and the
