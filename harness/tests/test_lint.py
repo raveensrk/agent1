@@ -1219,6 +1219,58 @@ def test_markdown_list_indent_wants_steps_of_four_and_one_space():
         assert "fix:" in proc.stdout, proc.stdout
 
 
+def run_md_check(name, path):
+    proc = subprocess.run([sys.executable, os.path.join(CHECKS, name), path], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    return [line.split(":")[1] for line in proc.stdout.splitlines()], proc.stdout
+
+
+def test_markdown_line_length_flags_long_lines_but_not_one_long_token():
+    long = "word " * 17                                   # 85 columns
+    with tempfile.TemporaryDirectory() as tmp:
+        doc = os.path.join(tmp, "long.md")
+        with open(doc, "w") as fh:
+            fh.write("---\ntitle: " + "x" * 90 + "\n---\n")        # 1-3 frontmatter: exempt
+            fh.write(long + "\n")                                    # 4 too long
+            fh.write("See " + "https://example.com/" + "a" * 90 + "\n")  # 5 one URL: exempt
+            fh.write("| " + "c" * 85 + " |\n")                     # 6 table row: too long
+            fh.write("short line\n")                                 # 7 fine
+            fh.write("世界 " * 17 + "\n")                             # 8 84 columns wide
+        flagged, out = run_md_check("markdown_line_length.py", doc)
+        assert flagged == ["4", "6", "8"], out
+        assert "fix:" in out, out
+
+
+def test_markdown_line_length_leaves_unchanged_lines_alone():
+    with tempfile.TemporaryDirectory() as tmp:
+        doc = os.path.join(tmp, "old.md")
+        old = ("old " * 22).strip()                           # 87 columns, committed
+        with open(doc, "w") as fh:
+            fh.write(old + "\nshort\n")
+        git = lambda *a: subprocess.run(["git", "-C", tmp, *a], capture_output=True, check=True)
+        git("init", "-q")
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "add", ".")
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x", "--no-verify")
+        with open(doc, "w") as fh:
+            fh.write(old + "\n" + "new " * 22 + "\n")    # line 2 changed, now 88 columns
+        flagged, out = run_md_check("markdown_line_length.py", doc)
+        assert flagged == ["2"], out
+
+
+def test_markdown_table_align_flags_ragged_tables_only():
+    with tempfile.TemporaryDirectory() as tmp:
+        doc = os.path.join(tmp, "table.md")
+        with open(doc, "w") as fh:
+            fh.write("| a   | b |\n| --- | - |\n| x   | y |\n\n")    # 1-3 aligned
+            fh.write("| a | b |\n| --- | --- |\n| xx | y |\n\n")    # 5-7 ragged
+            fh.write("```\n| a | b |\n| --- | --- |\n```\n\n")     # 9-12 code: skipped
+            fh.write("| 世界 | b |\n| ---- | - |\n")                 # 14-15 wide chars aligned
+            fh.write("\n| a \\| b | c |\n| ------ | - |\n")       # 17-18 escaped pipe, aligned
+        flagged, out = run_md_check("markdown_table_align.py", doc)
+        assert flagged == ["6"], out
+        assert "fix:" in out, out
+
+
 def test_app_install_dir_flags_installs_outside_my_apps_and_the_dock():
     check = os.path.join(CHECKS, "app_install_dir.py")
     bad = {

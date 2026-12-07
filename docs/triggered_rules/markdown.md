@@ -17,8 +17,10 @@ trigger: "*.md, *.markdown"
 4. Keep every line you write or edit to 80 columns or fewer, tables included.
    Exempt: YAML frontmatter, and a line whose only overflow is one unbreakable
    token, such as a URL or a link. Do not rewrap lines you did not otherwise
-   change.
-5. Always align Markdown tables: pad cells so every column lines up.
+   change. Checked, on changed lines only, by
+   [markdown_line_length.py](../../harness/checks/markdown_line_length.py).
+5. Always align Markdown tables: pad cells so every column lines up. Checked
+   by [markdown_table_align.py](../../harness/checks/markdown_table_align.py).
 6. Pandoc Markdown is the default dialect. Use its extensions when a
    document needs them: footnotes, citations, fenced divs, attributes, math,
    definition lists, figure captions. Fill a gap with a Pandoc Lua filter,
