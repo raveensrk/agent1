@@ -88,6 +88,14 @@ assert.equal(run(["lint"], crash, dir).stdout, "", "a crash already reported mus
 const rules = JSON.parse(run(["rules"], {}).stdout);
 assert.match(rules.hookSpecificOutput.additionalContext, /docs\/rules\/README\.md/);
 
+// voice: a prompt with the user's own sentences gets the reminder; a letter or a command gets nothing
+const voiced = JSON.parse(run(["voice"], { prompt: "I want to add an experimental rule." }).stdout);
+assert.equal(voiced.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+assert.match(voiced.hookSpecificOutput.additionalContext, /^Talk like me:/);
+for (const prompt of ["D", "yes do it", "/telegraph off please now", "! git status --short now", ""]) {
+	assert.equal(run(["voice"], { prompt }).stdout, "", `no reminder for: ${prompt}`);
+}
+
 // errors: a sign is a short message line, not any line that mentions an error
 assert.deepEqual(signLines("ok\ngh: Not Found (HTTP 404)\nfatal: not a git repository\nconst error = 1;"), [
 	"gh: Not Found (HTTP 404)",

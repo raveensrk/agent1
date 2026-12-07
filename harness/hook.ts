@@ -43,6 +43,10 @@
  *                                 harness in the log: claude (default), codex
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
+ *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
+ *                                 with VOICE_MIN_WORDS words or more, and not
+ *                                 a command, adds VOICE_REMINDER as
+ *                                 additionalContext; Claude Code only
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *
  * Per-session state (lint nudges, failure streak, trees seen) is in
@@ -93,6 +97,7 @@ type Event = {
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
 	last_assistant_message?: string | null;
+	prompt?: string;
 };
 
 type State = { reported: string[]; continuations: number; streak: number; trees: Trees };
@@ -312,6 +317,24 @@ function rules(): number {
 	return 0;
 }
 
+/** A shorter prompt, such as a one-letter answer, shows no writing style. */
+export const VOICE_MIN_WORDS = 4;
+export const VOICE_REMINDER =
+	"Talk like me: read the user's message above for how they write - length and layout, words and tone, " +
+	"sentence shape - and write this reply in that style, with correct spelling and grammar. Skip pasted text. " +
+	"Chat replies only: thinking, files, commits and code keep their own rules, and fixed layouts (the question " +
+	"format, tables, status marks) stay.";
+
+/** Remind the model of the "Talk like me" rule on each prompt that shows a style. */
+function voice(event: Event): number {
+	const prompt = (event.prompt ?? "").trim();
+	if (/^[/!]/.test(prompt) || prompt.split(/\s+/).length < VOICE_MIN_WORDS) return 0;
+	process.stdout.write(
+		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: VOICE_REMINDER } })}\n`,
+	);
+	return 0;
+}
+
 function telegraph(word: string): number {
 	if (word === "on" || word === "off") writeEnabled(word === "on");
 	else if (word && word !== "status") {
@@ -374,7 +397,7 @@ async function judgeQuestion(event: Event, agent: string): Promise<number> {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
 	"       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -401,6 +424,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
 	if (command === "triggered") return triggered(readStdin());
+	if (command === "voice") return voice(readStdin());
 	if (command === "lint") return stop(readStdin());
 	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
 	process.stderr.write(USAGE);

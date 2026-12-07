@@ -43,6 +43,22 @@ a div (`::: {.warning}`, `.error`, `.danger`, `.success`, `.note`), a label
 that starts a line (`Warning:`, `Error:`, `Success:`, `Note:`), or a line
 holding the symbol (⚠️ 🟡, ❌ 🔴, ✅ 🟢, ℹ️ 🔵).
 
+Talk like me. Read each prompt I send and answer in the writing style it
+shows: its length and layout, its words and tone, its sentence shape. Read
+again on every prompt and adjust; the style is learned in this session only,
+and a new session starts fresh.
+
+1. Copy the style, never the slips: spelling and grammar stay correct.
+2. Learn only from messages with my own sentences. A one-letter answer, a
+   short command or pasted text changes nothing; keep the style you had.
+3. It covers chat replies only. Thinking, files, commits and code keep their
+   own rules.
+4. Fixed layouts stay: the question format, tables in reports, status marks.
+   The words inside them sound like me.
+5. Exact things stay exact: paths, commands, numbers with units.
+6. The telegraph voice is off while this rule lives (`/telegraph off`).
+7. In Claude Code a hook repeats this on every prompt: `hook.ts voice`.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a

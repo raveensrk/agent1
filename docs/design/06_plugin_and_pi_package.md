@@ -41,13 +41,14 @@ in a `hooks/` folder at the root), wires
 each Claude hook event to one command-line entry point, which reads the event
 JSON on stdin and calls the same exported functions the pi extensions use:
 
-| Claude event                        | Entry point command | pi extension it shares code with |
-| ----------------------------------- | ------------------- | -------------------------------- |
-| `SessionStart`                      | `rules`             | rules context, telegraph         |
-| `PreToolUse` on Bash and Edit       | `guard`             | command guard, edit guard        |
-| `PostToolUse`, `PostToolUseFailure` | `nudge`             | failure nudge                    |
-| `Stop`                              | `lint`              | harness lint                     |
-| `Stop`                              | `errors`            | error scan (Claude Code only)    |
+| Claude event                        | Command  | Shared pi extension       |
+| ----------------------------------- | -------- | ------------------------- |
+| `SessionStart`                      | `rules`  | rules context, telegraph  |
+| `UserPromptSubmit`                  | `voice`  | none (Claude Code only)   |
+| `PreToolUse` on Bash and Edit       | `guard`  | command guard, edit guard |
+| `PostToolUse`, `PostToolUseFailure` | `nudge`  | failure nudge             |
+| `Stop`                              | `lint`   | harness lint              |
+| `Stop`                              | `errors` | error scan (Claude only)  |
 
 A fourth `Stop` command, `judge`, runs the
 [question judge](04_harness_checks.md#the-question-judge), the code the pi
