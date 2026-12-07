@@ -84,6 +84,11 @@
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" startup",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" judge claude",
+            "timeout": 15
           }
         ]
       }

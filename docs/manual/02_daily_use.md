@@ -20,6 +20,8 @@ While you work:
   failure.
 - When the agent stops, the files it edited are linted, and new findings send
   it back to fix them, at most three times a session.
+- A question the agent asks you is scored for format and plain words; a
+  weak one is rewritten, at most twice, then shown with its score.
 
 ## Slash commands
 

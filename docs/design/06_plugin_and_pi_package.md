@@ -49,6 +49,10 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 | `Stop`                              | `lint`              | harness lint                     |
 | `Stop`                              | `errors`            | error scan (Claude Code only)    |
 
+A fourth `Stop` command, `judge`, runs the
+[question judge](04_harness_checks.md#the-question-judge), the code the pi
+extension of that name uses; Codex runs it from its own `Stop` hook.
+
 `errors` scans the turn's tool output for failed calls and error signs, and the
 session for an MCP server that did not connect or a hook that failed. It never
 holds the stop: each new hit goes to `~/.local/state/agent1/errors.log`, once

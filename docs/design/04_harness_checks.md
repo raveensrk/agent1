@@ -121,6 +121,33 @@ One hard tool error is noise; two in a row is a pattern. When the streak reaches
 two, the user gets one line offering to learn from the failure. It stays quiet
 until a success resets the streak, and it runs only in interactive sessions.
 
+## The question judge
+
+A question the agent asks the user is checked before it stands, in Claude
+Code, pi and Codex. A reply is a question when it has a heading led by ❓,
+the form the grill rule requires; every other reply is left alone.
+
+#. A program checks the countable rules: one question, a context
+   blockquote of at most 3 lines, lettered choices in the grill form, at
+   most 4 choices with at most 3 detail lines each, no table, plain
+   letters, at most 120 words. A failure goes back at once, with the fix.
+#. Jev then answers four small questions about the text: are the words
+   easy, is the decision plain after one read, is every line needed, do
+   the choices differ. Code weights the answers into a score out of 10.
+   9 and 10 pass.
+
+A failed question goes back to the agent with the rule or the weak part
+named, at most twice. The third draft is shown whatever it scores, with
+one line such as `⚠️ judge: 7/10`. When Jev does not answer within 5
+seconds, or no key is set, the question is shown with `⚠️ judge offline,
+format only`: a judge that is down never silences the agent.
+
+Each judged question adds one line to a machine-local log: the time, the
+agent, the result, the score, the rewrite count and the names of the
+rules that failed. The log never holds the question's text. The text
+itself is sent to Jev, so a question can carry session details off the
+machine.
+
 ## Other pi extensions
 
 pi also gets a reminder when its own version changes (the first run only records

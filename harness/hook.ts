@@ -35,6 +35,12 @@
  *                                 session (loaded names in
  *                                 <session_id>.triggered.json); Claude Code
  *                                 and Codex
+ *   judge [AGENT]  Stop           question_judge: a reply that asks the user
+ *                                 a question is checked for format and
+ *                                 readability; a weak one is sent back for a
+ *                                 rewrite, at most MAX_REWRITES times, then
+ *                                 shown with its score. AGENT names the
+ *                                 harness in the log: claude (default), codex
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
@@ -71,6 +77,7 @@ import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./e
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
+import { step } from "./extensions/question_judge.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 
@@ -85,6 +92,7 @@ type Event = {
 	hook_event_name?: string;
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
+	last_assistant_message?: string | null;
 };
 
 type State = { reported: string[]; continuations: number; streak: number; trees: Trees };
@@ -342,8 +350,31 @@ function triggered(event: Event): number {
 	return 0;
 }
 
+/**
+ * Judge a question the reply asks the user. The rewrite count is in a state
+ * file of its own: the other Stop hooks run at once and would overwrite it.
+ */
+async function judgeQuestion(event: Event, agent: string): Promise<number> {
+	if (!event.last_assistant_message) return 0;
+	const path = statePath(event).replace(/\.json$/, ".judge.json");
+	let before = 0;
+	try {
+		before = Number(JSON.parse(readFileSync(path, "utf8")).rewrites) || 0;
+	} catch {
+		// no question sent back yet this session
+	}
+	const { verdict, rewrites } = await step(agent, event.last_assistant_message, before);
+	if (rewrites !== before) {
+		mkdirSync(STATE_DIR, { recursive: true });
+		writeFileSync(path, `${JSON.stringify({ rewrites })}\n`);
+	}
+	if (verdict.kind === "rewrite") process.stdout.write(`${JSON.stringify({ decision: "block", reason: verdict.reason })}\n`);
+	if (verdict.kind === "show") process.stdout.write(`${JSON.stringify({ systemMessage: verdict.warning })}\n`);
+	return 0;
+}
+
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
 	"       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -371,6 +402,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "nudge") return nudge(readStdin());
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "lint") return stop(readStdin());
+	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
 	process.stderr.write(USAGE);
 	return 1;
 }

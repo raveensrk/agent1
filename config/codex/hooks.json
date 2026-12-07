@@ -11,6 +11,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${REPO}/harness/hook.ts\" judge codex",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }
