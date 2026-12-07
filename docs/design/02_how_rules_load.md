@@ -51,6 +51,17 @@ rules file. The switch is one small state file under
 `status` flip or show it; pi applies it on the next request, Claude Code on the
 next session.
 
+## The "Talk like me" voice
+
+A trial rule in [experimental.md](../rules/experimental.md) has the agent
+answer in the user's own writing style, learned again in each session. The
+telegraph switch is off while it is tried.
+
+A written rule is read once, at session start, so Claude Code also repeats
+it: a hook on each prompt the user sends adds a one-paragraph reminder. The
+hook stays silent for a command and for a prompt under 4 words, which show
+no style. pi and Codex have the written rule only.
+
 ## When the agent stops
 
 The Stop step lints the files the session edited and hands new findings back to
