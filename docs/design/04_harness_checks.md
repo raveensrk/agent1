@@ -132,7 +132,8 @@ the form the grill rule requires; every other reply is left alone.
    most 4 choices with at most 3 detail lines each, no table, plain
    letters, at most 120 words. A failure goes back at once, with the fix.
 #. Jev then answers five small questions about the text: are the words
-   easy, is the decision plain after one read, could a newbie answer from
+   easy (a technical term the question defines counts as easy), is the
+   decision plain after one read, could a newbie answer from
    the text alone, does every line bear on the decision, do the choices
    differ. Each answer at 0.7 or above counts in full, at 0.3 or below as
    nothing. The score is their mean out of 10, rounded down, so one

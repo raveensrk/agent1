@@ -115,14 +115,15 @@ export function formatFindings(question: string): Finding[] {
  */
 export const QUESTIONS = {
 	plain_words: {
-		fix: "Use short everyday words; explain or drop each technical term and abbreviation.",
+		fix: "Keep each correct technical term and define it in the sentence before its first use; never swap it for a vaguer word. Use short everyday words around it.",
 		ask: {
 			type: "score",
-			instructions: "How easy are the words in `question` for a reader who is new to the topic?",
+			instructions:
+				"How easy are the words in `question` for a reader who is new to the topic? A technical term that `question` defines counts as easy.",
 			criteria: [
-				"Many words the reader would have to look up: jargon, abbreviations or technical terms with no explanation",
-				"Mostly everyday words, with a few terms the reader would have to look up",
-				"Everyday words throughout; any technical term is explained where it appears",
+				"Several technical terms, abbreviations or jargon words appear with no definition",
+				"Mostly everyday words, with one or two technical terms that have no definition",
+				"Everyday words throughout; each technical term is defined where it first appears",
 			],
 		},
 	},
@@ -138,7 +139,7 @@ export const QUESTIONS = {
 		},
 	},
 	newbie: {
-		fix: "Write for a newbie: give, in plain words, everything needed to answer; assume no background.",
+		fix: "Write for a newbie: define each term and give everything needed to answer; assume no background.",
 		ask: {
 			type: "score",
 			instructions: "How well would a person who is new to the topic understand `question`?",
