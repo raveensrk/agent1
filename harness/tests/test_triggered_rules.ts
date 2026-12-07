@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { contextFor, loadRules, RULES_DIR, touchedPaths, triggerOf } from "../extensions/triggered_rules.ts";
+import { contextFor, isAgentRuleFile, loadRules, RULES_DIR, touchedPaths, triggerOf } from "../extensions/triggered_rules.ts";
 
 // Calls that touch a .md file: reads, creates, edits, in every harness's shape.
 const TOUCH: [string, Record<string, unknown>][] = [
@@ -42,12 +42,15 @@ const SKIP: [string, Record<string, unknown>][] = [
 	["empty", {}],
 	["failed read", { command: "cat missing.md" }],
 	["failed Read", { file_path: "docs/missing.md" }],
+	["agent rule file in agent1", { command: "cat ~/repos/agent1/docs/triggered_rules/README.md" }],
+	["AGENTS.md anywhere", { file_path: "AGENTS.md" }],
+	["CLAUDE.md anywhere", { command: "cat docs/CLAUDE.md" }],
 ];
 
 // The files the TOUCH calls leave behind: a path counts only when it exists.
 const work = mkdtempSync(join(homedir(), "tmp", "trigwork-"));
 mkdirSync(join(work, "docs"));
-for (const name of ["notes.md", "a.MD", "b.md", "new.md", "README.md", "app.py", "docs/README.md", "docs/guide.markdown", "docs/notes.md", "docs/new.md", "docs/my notes.md"]) {
+for (const name of ["AGENTS.md", "docs/CLAUDE.md", "notes.md", "a.MD", "b.md", "new.md", "README.md", "app.py", "docs/README.md", "docs/guide.markdown", "docs/notes.md", "docs/new.md", "docs/my notes.md"]) {
 	writeFileSync(join(work, name), "");
 }
 
@@ -62,6 +65,15 @@ for (const [name, input] of TOUCH) {
 }
 for (const [name, input] of SKIP) assert.equal(contextFor(input, new Set(), undefined, work), "", `should skip: ${name}`);
 assert.deepEqual(touchedPaths(undefined), []);
+
+// Agent rule files: the folders and the two names, nothing else.
+assert.ok(isAgentRuleFile(join(homedir(), ".codex/AGENTS.md")));
+assert.ok(isAgentRuleFile(join(homedir(), "repos/agent2/email.md")));
+assert.ok(isAgentRuleFile(join(homedir(), ".pi/agent/notes.md")));
+assert.ok(isAgentRuleFile("/any/where/CLAUDE.md"));
+assert.ok(!isAgentRuleFile(join(homedir(), "repos/agent1/README.md")), "agent1 outside docs/ is ordinary work");
+assert.ok(!isAgentRuleFile(join(homedir(), "repos/agent10/notes.md")), "a prefix is a folder, not a name start");
+assert.ok(!isAgentRuleFile("/x/notes.md"));
 
 // Loaded once: the set remembers it.
 const loaded = new Set<string>();

@@ -23,6 +23,10 @@
  * path counts only when the file exists after the call. Codex hands the hook
  * the output text alone, with no exit code, and on 2026-12-07 a failed
  * `cat ~/repos/agent1/common.md` spent the session's one load.
+ * Nor does an agent rule file (the user chose it on 2026-12-07): anything
+ * under AGENT_DIRS, or a file named AGENTS.md or CLAUDE.md. Codex's startup
+ * `cat`s its rule files, which loaded the Markdown rules in every session
+ * before the user touched any Markdown of their own.
  *
  * One function, contextFor, decides it for all three harnesses: pi through the
  * tool_result handler below, Claude Code and Codex through `hook.ts triggered`
@@ -149,10 +153,20 @@ export function ruleText(rule: Rule, touched: string): string {
 	].join("\n");
 }
 
-/** PATH, with a leading ~ expanded, exists on disk relative to CWD. */
-function exists(path: string, cwd: string): boolean {
-	const full = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : resolve(cwd, path);
-	return existsSync(full);
+/** Folders whose files are the agent's own rules, relative to the home folder. */
+export const AGENT_DIRS = ["repos/agent1/docs", "repos/agent2", ".codex", ".claude", ".pi"];
+const AGENT_FILES = new Set(["agents.md", "claude.md"]);
+
+/** PATH, with a leading ~ expanded, made absolute against CWD. */
+function absolute(path: string, cwd: string): string {
+	return path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : resolve(cwd, path);
+}
+
+/** FULL is an agent rule file: under AGENT_DIRS, or named AGENTS.md or CLAUDE.md. */
+export function isAgentRuleFile(full: string): boolean {
+	if (AGENT_FILES.has(basename(full).toLowerCase())) return true;
+	const home = homedir();
+	return AGENT_DIRS.some((dir) => full.startsWith(`${join(home, dir)}/`));
 }
 
 /** The context text for one tool call, adding what it loads to LOADED; "" when nothing is due. */
@@ -162,7 +176,10 @@ export function contextFor(
 	dir: string = RULES_DIR,
 	cwd: string = process.cwd(),
 ): string {
-	const paths = touchedPaths(input).filter((path) => exists(path, cwd));
+	const paths = touchedPaths(input).filter((path) => {
+		const full = absolute(path, cwd);
+		return existsSync(full) && !isAgentRuleFile(full);
+	});
 	if (paths.length === 0) return "";
 	const due = dueRules(paths, loaded, loadRules(dir));
 	for (const [rule] of due) loaded.add(rule.name);

@@ -11,7 +11,10 @@ trigger: "*.md, *.markdown"
 
 `trigger` is a comma-separated list of globs matched against a file's name.
 The first read, create or edit of a matching file in a session adds the whole
-rule file to the context, once. A delete does not count.
+rule file to the context, once. These do not count: a delete, a call that
+failed (the file is not there after it), and an agent rule file - anything
+under `~/repos/agent1/docs`, `~/repos/agent2`, `~/.codex`, `~/.claude` or
+`~/.pi`, or a file named `AGENTS.md` or `CLAUDE.md`.
 
 [triggered_rules.ts](../../harness/extensions/triggered_rules.ts) does it: pi
 loads it as an extension, and Claude Code and Codex run it through
