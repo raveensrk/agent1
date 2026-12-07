@@ -28,11 +28,13 @@
  *                                 and warn about missing and extra files
  *   rules      SessionStart       rules_context plus the telegraph rule, as
  *                                 additionalContext
- *   markdown   PostToolUse        markdown_rules: the first call that reads,
- *                                 creates or edits a .md file adds
- *                                 docs/rules/markdown.md as additionalContext,
- *                                 once per session (marker
- *                                 <session_id>.markdown); Claude Code and Codex
+ *   triggered  PostToolUse        triggered_rules: the first call that reads,
+ *                                 creates or edits a file a rule in
+ *                                 docs/triggered_rules/ names in its `trigger`
+ *                                 adds that rule as additionalContext, once per
+ *                                 session (loaded names in
+ *                                 <session_id>.triggered.json); Claude Code
+ *                                 and Codex
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
@@ -67,7 +69,7 @@ import { freshHits, hitList, LOG_PATH, turnHits } from "./extensions/error_scan.
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
-import { mdPaths, rulesText } from "./extensions/markdown_rules.ts";
+import { contextFor } from "./extensions/triggered_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
@@ -317,23 +319,23 @@ function telegraph(word: string): number {
 }
 
 /**
- * Add the Markdown rules after the first call that touches a .md file. A
- * marker file of its own, not State: nudge runs on the same PostToolUse and
+ * Add each triggered rule after the first call that touches a matching file.
+ * A state file of its own, not State: nudge runs on the same PostToolUse and
  * would overwrite a shared file.
  */
-function markdown(event: Event): number {
-	const touched = mdPaths(event.tool_input);
-	if (touched.length === 0) return 0;
-	const marker = statePath(event).replace(/\.json$/, ".markdown");
+function triggered(event: Event): number {
+	const path = statePath(event).replace(/\.json$/, ".triggered.json");
+	let names: string[] = [];
 	try {
-		readFileSync(marker);
-		return 0;
+		names = JSON.parse(readFileSync(path, "utf8"));
 	} catch {
-		// not loaded yet this session
+		// nothing loaded yet this session
 	}
+	const loaded = new Set(names);
+	const context = contextFor(event.tool_input, loaded);
+	if (!context) return 0;
 	mkdirSync(STATE_DIR, { recursive: true });
-	writeFileSync(marker, `${touched[0]}\n`);
-	const context = rulesText(undefined, touched);
+	writeFileSync(path, `${JSON.stringify([...loaded])}\n`);
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name ?? "PostToolUse", additionalContext: context } })}\n`,
 	);
@@ -341,7 +343,7 @@ function markdown(event: Event): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|rules|markdown < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered < event.json\n       hook.ts telegraph on|off|status\n" +
 	"       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -367,7 +369,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "startup") return startup(readStdin());
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
-	if (command === "markdown") return markdown(readStdin());
+	if (command === "triggered") return triggered(readStdin());
 	if (command === "lint") return stop(readStdin());
 	process.stderr.write(USAGE);
 	return 1;

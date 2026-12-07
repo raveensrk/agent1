@@ -1,5 +1,6 @@
 ---
 last_reviewed: 2026-11-02
+trigger: "*.md, *.markdown"
 ---
 
 # Markdown

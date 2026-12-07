@@ -1,0 +1,178 @@
+/**
+ * triggered rules: a rule file in docs/triggered_rules/ enters the context
+ * only when a session reads, creates or edits a file its trigger matches, once
+ * per session.
+ *
+ * The user asked for it on 2026-12-07, starting with docs/triggered_rules/markdown.md:
+ * a session that never touches a .md file should not carry the Markdown rules,
+ * and one that does must not be able to skip them. Loading the file at session
+ * start spent context in every session; naming it as a topic file left the read
+ * to the agent, which skipped it.
+ *
+ * A rule names its trigger in frontmatter, `trigger: "*.md, *.markdown"`:
+ * comma-separated globs matched against a file's name (`*` and `?`). A file
+ * with no trigger never loads, so the folder's README.md stays out.
+ *
+ * What counts as touching a file:
+ * - a read, write or edit tool call on its path (Claude Code Read, Write,
+ *   Edit, MultiEdit, NotebookEdit; pi read, write, edit);
+ * - a shell command that names it (cat, sed -i, echo >, mv, cp);
+ * - a Codex apply_patch that adds or updates it.
+ * A delete does not count: `rm`, `git rm` and a patch's Delete File write
+ * nothing, so the rules have nothing to shape.
+ *
+ * One function, contextFor, decides it for all three harnesses: pi through the
+ * tool_result handler below, Claude Code and Codex through `hook.ts triggered`
+ * on PostToolUse.
+ */
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+
+export const RULES_DIR = join(homedir(), "repos/agent1/docs/triggered_rules");
+
+const PATH_KEYS = ["file_path", "path", "notebook_path"];
+const COMMAND_KEYS = ["command", "cmd"];
+const PATCH_KEYS = ["patch", "input"];
+const DELETERS = /^(?:rm|unlink|trash|git\s+rm)$/;
+
+export type Rule = { name: string; path: string; patterns: RegExp[]; body: string };
+
+function strings(input: Record<string, unknown>, keys: string[]): string[] {
+	const found: string[] = [];
+	for (const key of keys) {
+		const value = input[key];
+		if (typeof value === "string") found.push(value);
+		else if (Array.isArray(value)) found.push(value.filter((v) => typeof v === "string").join(" "));
+	}
+	return found;
+}
+
+/** The words a shell COMMAND names, skipping segments that only delete. */
+export function commandPaths(command: string): string[] {
+	const found: string[] = [];
+	for (const segment of command.split(/\|\||&&|[;|\n]/)) {
+		const words = segment.trim().split(/\s+/).filter(Boolean);
+		const head = words[0] === "git" ? `git ${words[1] ?? ""}` : (words[0] ?? "");
+		if (DELETERS.test(head.split("/").pop() ?? "")) continue;
+		for (const word of words) {
+			const bare = word.replace(/^\d?>>?/, "").replace(/^[<>]+|^["'`(]+|["'`);,]+$/g, "");
+			if (bare && !bare.startsWith("-")) found.push(bare);
+		}
+	}
+	return found;
+}
+
+/** The files a Codex PATCH adds, updates or moves to; Delete File is left out. */
+export function patchPaths(patch: string): string[] {
+	const found: string[] = [];
+	for (const line of patch.split("\n")) {
+		const hit = line.match(/^\*\*\* (?:Add|Update) File: (.+)$/) ?? line.match(/^\*\*\* Move to: (.+)$/);
+		if (hit) found.push(hit[1].trim());
+	}
+	return found;
+}
+
+/** Every path one tool call reads, creates or edits. */
+export function touchedPaths(input: Record<string, unknown> | undefined): string[] {
+	if (!input) return [];
+	const found = strings(input, PATH_KEYS);
+	for (const command of strings(input, COMMAND_KEYS)) found.push(...commandPaths(command));
+	for (const patch of strings(input, PATCH_KEYS)) found.push(...patchPaths(patch));
+	return found;
+}
+
+/** A name glob (`*`, `?`) as a whole-name, case-blind RegExp. */
+export function globRegExp(glob: string): RegExp {
+	const body = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+	return new RegExp(`^${body}$`, "i");
+}
+
+/** A rule's trigger globs from its frontmatter TEXT, or [] when it has none. */
+export function triggerOf(text: string): RegExp[] {
+	const front = text.match(/^---\n([\s\S]*?)\n---\n/);
+	const line = front?.[1].match(/^trigger:\s*(.+)$/m);
+	if (!line) return [];
+	return line[1]
+		.trim()
+		.replace(/^["']|["']$/g, "")
+		.split(",")
+		.map((glob) => glob.trim())
+		.filter(Boolean)
+		.map(globRegExp);
+}
+
+/** Every rule in DIR that has a trigger. */
+export function loadRules(dir: string = RULES_DIR): Rule[] {
+	let names: string[];
+	try {
+		names = readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
+	} catch {
+		return [];
+	}
+	const rules: Rule[] = [];
+	for (const name of names) {
+		const path = join(dir, name);
+		const text = readFileSync(path, "utf8");
+		const patterns = triggerOf(text);
+		if (patterns.length === 0) continue;
+		rules.push({ name, path, patterns, body: text.replace(/^---\n[\s\S]*?\n---\n/, "").trim() });
+	}
+	return rules;
+}
+
+/** Rules a call touching PATHS fires, skipping names in LOADED, each with the path that fired it. */
+export function dueRules(paths: string[], loaded: Set<string>, rules: Rule[]): [Rule, string][] {
+	const due: [Rule, string][] = [];
+	for (const rule of rules) {
+		if (loaded.has(rule.name)) continue;
+		const hit = paths.find((path) => rule.patterns.some((pattern) => pattern.test(basename(path))));
+		if (hit) due.push([rule, hit]);
+	}
+	return due;
+}
+
+/** RULE framed for the context, naming the file that fired it. */
+export function ruleText(rule: Rule, touched: string): string {
+	const home = homedir();
+	const shown = rule.path.startsWith(`${home}/`) ? `~${rule.path.slice(home.length)}` : rule.path;
+	return [
+		`## Triggered rules: ${rule.name} (loaded from ${shown}, because this session touched ${touched})`,
+		"",
+		"Loaded once. Follow them for every matching file in this session.",
+		"",
+		rule.body,
+	].join("\n");
+}
+
+/** The context text for one tool call, adding what it loads to LOADED; "" when nothing is due. */
+export function contextFor(
+	input: Record<string, unknown> | undefined,
+	loaded: Set<string>,
+	dir: string = RULES_DIR,
+): string {
+	const paths = touchedPaths(input);
+	if (paths.length === 0) return "";
+	const due = dueRules(paths, loaded, loadRules(dir));
+	for (const [rule] of due) loaded.add(rule.name);
+	return due.map(([rule, touched]) => ruleText(rule, touched)).join("\n\n");
+}
+
+export default function (pi: ExtensionAPI) {
+	let loaded = new Set<string>();
+
+	pi.on("session_start", () => {
+		loaded = new Set<string>();
+	});
+
+	pi.on("tool_result", (event) => {
+		const text = contextFor(event.input, loaded);
+		if (!text) return;
+		// Replacing content drops structuredContent unless it is passed back.
+		return {
+			content: [...event.content, { type: "text", text: `\n\n${text}` }],
+			structuredContent: event.structuredContent,
+		};
+	});
+}

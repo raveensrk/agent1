@@ -47,7 +47,7 @@ const TOPICS: [string, string][] = [
 	["docs/rules/browser.md", "browser and computer use rules"],
 	["docs/rules/macos.md", "macOS command traps"],
 	["docs/rules/agent1.md", "writing a CLI app (read section CLI)"],
-	["docs/rules/markdown.md", "writing Markdown (a hook adds it once a .md file is read or written)"],
+	["docs/triggered_rules/markdown.md", "writing Markdown (a hook adds it once a .md file is read or written)"],
 	["docs/rules/pi.md", "pi package management"],
 	["docs/rules/removal.md", "removing apps, packages and harnesses"],
 ];

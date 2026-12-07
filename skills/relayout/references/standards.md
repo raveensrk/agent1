@@ -81,7 +81,7 @@ with this file. A repo's own Layout section in its `AGENTS.md` wins over it.
    `index.md`.
 2. Images sit next to the doc that shows them, or in `assets/`.
 3. A move breaks relative links. Fix them
-   ([docs/rules/markdown.md](../../../docs/rules/markdown.md)).
+   ([docs/triggered_rules/markdown.md](../../../docs/triggered_rules/markdown.md)).
 
 ## Agent skills
 

@@ -701,7 +701,7 @@ def test_markdown_check_skips_a_code_span_that_wraps_a_line():
 
 
 def test_markdown_check_leaves_at_imports_alone():
-    """docs/rules/markdown.md sanctions `@~/path` in AGENTS.md; a link there stops being an import."""
+    """docs/triggered_rules/markdown.md sanctions `@~/path` in AGENTS.md; a link there stops being an import."""
     check = os.path.join(CHECKS, "markdown_bare_path.py")
     with tempfile.TemporaryDirectory() as tmp:
         doc = os.path.join(tmp, "AGENTS.md")

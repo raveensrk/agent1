@@ -2,7 +2,7 @@
 # harness-check: {"id": "markdown_list_indent", "applies": ["*.md", "!**/archive/**"], "quadrant": "feedback/computational"}
 """Markdown list items nest in steps of 4 spaces, one space after the marker.
 
-docs/rules/markdown.md: a list item's indent is a multiple of 4, and a bullet
+docs/triggered_rules/markdown.md: a list item's indent is a multiple of 4, and a bullet
 (`-`, `*`, `+`) or number (`1.`, `1)`) is followed by exactly one space. So:
 
     - Shell

@@ -71,11 +71,11 @@ Loaded at session start as `@` imports:
   remove.
 
 Loaded by a hook the first time a session reads, creates or edits a
-`.md` file ([markdown_rules.ts](../../harness/extensions/markdown_rules.ts)),
-in Claude Code, pi and Codex:
+matching file, in Claude Code, pi and Codex - see
+[triggered_rules](../triggered_rules/README.md):
 
-- [markdown.md](markdown.md) - file links, link paths, 80 columns, aligned
-  tables, Pandoc Markdown default
+- [markdown.md](../triggered_rules/markdown.md) - `*.md`: file links, link
+  paths, 80 columns, aligned tables, Pandoc Markdown default
 
 Opt-in, loaded only by a repo whose `AGENTS.md` imports it:
 
