@@ -19,7 +19,10 @@ its checkout, through each harness's own load path:
           ./.agents). Measured with claude 2.1.293 and 2.1.294, 2026-10-09.
           Needs the claude CLI on PATH (or CLAUDE_BIN); the state is read from
           ~/.claude/plugins/*.json, so a dry run and --check need no CLI.
-  codex   not wired yet; skipped with a note while ~/.codex exists.
+  codex   config/codex/hooks.json, when the repo has one, is merged into
+          ~/.codex/hooks.json with ${REPO} replaced by the checkout path. An
+          entry is ours when a command names the checkout; every other entry
+          is kept. Codex asks once to trust a new or changed hook.
 
 A repo may also name skills that live in someone else's GitHub repo (`skills=`
 in `main`). Each is copied, at one pinned commit, into ~/.agents/skills/NAME
@@ -69,6 +72,7 @@ CLAUDE_KNOWN = os.path.join(HOME, ".claude", "plugins", "known_marketplaces.json
 CLAUDE_INSTALLED = os.path.join(HOME, ".claude", "plugins", "installed_plugins.json")
 CLAUDE_INSTALL = "curl -fsSL --max-time 60 https://claude.ai/install.sh | bash"
 CODEX_HOME = os.path.join(HOME, ".codex")
+CODEX_HOOKS = os.path.join(CODEX_HOME, "hooks.json")
 
 # Where a skill from another repo is copied: (skills folder, harness home).
 SKILL_DIRS = [("~/.agents/skills", "~/.agents"), ("~/.claude/skills", "~/.claude")]
@@ -217,10 +221,38 @@ def claude(run: Run, repo: str, remove: bool) -> None:
         run.say("ok", CLAUDE_HOME, "plugins: %s" % ", ".join(plugins))
 
 
+def ours(entry: dict, repo: str) -> bool:
+    """A hooks.json entry that runs a command from REPO."""
+    return any(repo in str(hook.get("command", "")) for hook in entry.get("hooks", []))
+
+
+def codex_hooks(current: dict, wanted: dict, repo: str) -> dict:
+    """CURRENT hooks.json with REPO's entries replaced by WANTED's."""
+    merged = {k: v for k, v in current.items() if k != "hooks"}
+    events = {}
+    for event, entries in current.get("hooks", {}).items():
+        kept = [e for e in entries if not ours(e, repo)]
+        if kept:
+            events[event] = kept
+    for event, entries in wanted.get("hooks", {}).items():
+        events[event] = events.get(event, []) + entries
+    merged["hooks"] = events
+    return merged
+
+
 def codex(run: Run, repo: str, remove: bool) -> None:
     if not os.path.isdir(CODEX_HOME):
         return run.say("skip", CODEX_HOME, "codex not installed")
-    run.say("skip", CODEX_HOME, "codex wiring not written yet")
+    source = os.path.join(repo, "config", "codex", "hooks.json")
+    if not os.path.isfile(source):
+        return run.say("skip", CODEX_HOOKS, "repo has no config/codex/hooks.json")
+    with open(source) as handle:
+        wanted = json.loads(handle.read().replace("${REPO}", repo))
+    current = load(CODEX_HOOKS)
+    merged = codex_hooks(current, {} if remove else wanted, repo)
+    if merged == current or (remove and not current):
+        return run.say("ok", CODEX_HOOKS, "hooks from %s" % tilde(repo))
+    run.write(CODEX_HOOKS, merged, "%s hooks from %s" % ("-=" if remove else "+=", tilde(repo)))
 
 
 def fetch(url: str) -> bytes:

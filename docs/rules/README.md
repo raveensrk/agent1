@@ -32,8 +32,6 @@ Loaded at session start as `@` imports:
 - @jobs.md - ETA rules for long-running jobs
 - @harness.md - checks over prose, deterministic first, guards that
   steer
-- @markdown.md - file links, link paths, 80 columns, aligned tables,
-  Pandoc Markdown default
 - @parallel_sessions.md - a second session on one repo takes
   its own worktree and branch
 - @theme.md - dark by default
@@ -71,6 +69,13 @@ Loaded at session start as `@` imports:
 - @skill_install.md - a tool that ships a skill: install a
   stub that runs the tool for its guide, the way Rex does; marker, dry run,
   remove.
+
+Loaded by a hook the first time a session reads, creates or edits a
+`.md` file ([markdown_rules.ts](../../harness/extensions/markdown_rules.ts)),
+in Claude Code, pi and Codex:
+
+- [markdown.md](markdown.md) - file links, link paths, 80 columns, aligned
+  tables, Pandoc Markdown default
 
 Opt-in, loaded only by a repo whose `AGENTS.md` imports it:
 

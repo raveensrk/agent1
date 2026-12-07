@@ -83,7 +83,8 @@ class InstallLib(unittest.TestCase):
 
         self.saved = {k: getattr(install_lib, k) for k in (
             "HOME", "TRASH", "PI_HOME", "PI_SETTINGS", "CLAUDE_HOME",
-            "CLAUDE_SETTINGS", "CLAUDE_KNOWN", "CLAUDE_INSTALLED", "CODEX_HOME")}
+            "CLAUDE_SETTINGS", "CLAUDE_KNOWN", "CLAUDE_INSTALLED", "CODEX_HOME",
+            "CODEX_HOOKS")}
         self.saved_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_BIN")}
         install_lib.HOME = home
         install_lib.TRASH = os.path.join(home, ".Trash")
@@ -94,6 +95,7 @@ class InstallLib(unittest.TestCase):
         install_lib.CLAUDE_KNOWN = os.path.join(home, ".claude", "plugins", "known_marketplaces.json")
         install_lib.CLAUDE_INSTALLED = os.path.join(home, ".claude", "plugins", "installed_plugins.json")
         install_lib.CODEX_HOME = os.path.join(home, ".codex")
+        install_lib.CODEX_HOOKS = os.path.join(home, ".codex", "hooks.json")
         os.environ["HOME"] = home  # LEGACY_DIRS expand ~
         os.environ["CLAUDE_BIN"] = self.cli
 
@@ -278,6 +280,42 @@ class InstallLib(unittest.TestCase):
         os.chmod(self.pi, 0o600)
         self.run_main("--apply")
         self.assertEqual(os.stat(self.pi).st_mode & 0o777, 0o600)
+
+
+    def test_codex_hooks_merge_keep_others_and_remove(self):
+        os.makedirs(os.path.join(self.repo, "config", "codex"))
+        command = 'node "${REPO}/harness/hook.ts" markdown'
+        self.dump(os.path.join(self.repo, "config", "codex", "hooks.json"), {
+            "description": "ours", "hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": command}]}]}})
+        os.makedirs(install_lib.CODEX_HOME)
+        theirs = {"hooks": [{"type": "command", "command": "rex session-start"}]}
+        self.dump(install_lib.CODEX_HOOKS, {"hooks": {"SessionStart": [theirs]}})
+        quiet = contextlib.redirect_stdout(io.StringIO())
+
+        with quiet:
+            install_lib.codex(install_lib.Run(True), self.repo, False)
+        hooks = self.read(install_lib.CODEX_HOOKS)["hooks"]
+        self.assertEqual(hooks["SessionStart"], [theirs])
+        self.assertEqual(hooks["PostToolUse"][0]["hooks"][0]["command"],
+                         'node "%s/harness/hook.ts" markdown' % self.repo)
+
+        run = install_lib.Run(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            install_lib.codex(run, self.repo, False)
+        self.assertEqual(run.changes, 0, "a second install changes nothing")
+        self.assertEqual(len(self.read(install_lib.CODEX_HOOKS)["hooks"]["PostToolUse"]), 1)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            install_lib.codex(install_lib.Run(True), self.repo, True)
+        self.assertEqual(self.read(install_lib.CODEX_HOOKS)["hooks"], {"SessionStart": [theirs]})
+
+    def test_codex_skipped_without_config(self):
+        os.makedirs(install_lib.CODEX_HOME)
+        run = install_lib.Run(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            install_lib.codex(run, self.repo, False)
+        self.assertEqual(run.changes, 0)
+        self.assertFalse(os.path.exists(install_lib.CODEX_HOOKS))
 
 
 if __name__ == "__main__":
