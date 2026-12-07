@@ -55,7 +55,7 @@ Open a PR only when asked. PR descriptions should explain what changed, why the 
 ## Command gotchas
 
 - For Git operations, use Git CLI and preserve unrelated staged and unstaged changes.
-- `git mv` needs its destination directory to exist. `mkdir -p` the parent first, or the move fails and a `set -e` batch stops there.
+- `git mv` needs its destination directory to exist. `mkdir -p` the parent first, or the move fails and a `set -e` batch stops there. [command_guard.ts](../../harness/extensions/command_guard.ts) blocks a `git mv` whose parent is missing.
 
 ## Push and Pull Rhythm
 

@@ -126,7 +126,7 @@ function guard(event: Event): number {
 function guardCall(event: Event): number {
 	const input = event.tool_input ?? {};
 	if (event.tool_name === "Bash" && typeof input.command === "string") {
-		const reason = commandBlock(input.command);
+		const reason = commandBlock(input.command, event.cwd ?? process.cwd());
 		if (!reason) return 0;
 		process.stderr.write(`${reason}\n`);
 		return BLOCK;

@@ -19,7 +19,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 const GREP_NAMES = new Set(["grep", "egrep", "fgrep", "rgrep", "ggrep"]);
 const FETCHERS = new Set(["curl", "wget"]);
@@ -156,8 +157,75 @@ function cookieCopyWithoutDelete(command: string): string | null {
 	return removed.test(text) ? null : dest;
 }
 
+/** PATH with a leading ~ expanded, resolved against CWD. */
+function resolvePath(path: string, cwd: string): string {
+	if (path === "~") return homedir();
+	if (path.startsWith("~/")) return join(homedir(), path.slice(2));
+	return resolve(cwd, path);
+}
+
+function isDir(path: string): boolean {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The destination of a `git mv` whose parent directory does not exist, or null.
+ * git refuses the move ("destination directory does not exist"), and a `set -e`
+ * batch stops there (docs/rules/git.md). Follows a literal `cd DIR` and `git -C
+ * DIR` and counts a `mkdir -p` earlier in the same command; a quoted or
+ * variable path is skipped, since it cannot be read without running the shell.
+ */
+export function gitMvMissingParent(command: string, cwd: string): string | null {
+	let here = cwd;
+	const made = new Set<string>();
+	for (const words of wordsOf(command)) {
+		const plain = (word: string) => word !== "" && !/["'$`]/.test(word);
+		if (words[0] === "cd") {
+			if (!plain(words[1] ?? "")) return null;
+			here = resolvePath(words[1], here);
+			continue;
+		}
+		if (words[0] === "mkdir") {
+			for (const word of words.slice(1)) if (plain(word) && !word.startsWith("-")) made.add(resolvePath(word, here));
+			continue;
+		}
+		if (words[0] !== "git") continue;
+		let at = 1;
+		let root = here;
+		while (words[at] === "-C") {
+			if (!plain(words[at + 1] ?? "")) return null;
+			root = resolvePath(words[at + 1], root);
+			at += 2;
+		}
+		if (words[at] !== "mv") continue;
+		const paths = words.slice(at + 1).filter((word) => !word.startsWith("-"));
+		if (paths.length < 2 || !paths.every(plain)) continue;
+		const dest = resolvePath(paths[paths.length - 1], root);
+		if (existsSync(dest)) continue;
+		const parent = paths.length > 2 ? dest : dirname(dest);
+		if (isDir(parent) || made.has(parent)) continue;
+		return paths[paths.length - 1];
+	}
+	return null;
+}
+
 /** The command shape that would hang, or null when it is safe. */
-export function guardHit(command: string): Hit | null {
+export function guardHit(command: string, cwd: string = process.cwd()): Hit | null {
+	const moved = gitMvMissingParent(command, cwd);
+	if (moved) {
+		return {
+			name: `git mv into ${moved}, whose directory does not exist`,
+			measured: "git refuses the move, and a set -e batch stops there (docs/rules/git.md).",
+			fix: [
+				"Make the parent first, in the same command:",
+				`  mkdir -p ${dirname(moved)} && git mv SRC ${moved}`,
+			].join("\n"),
+		};
+	}
 	if (lsSuppressedThenPrint(command)) {
 		return {
 			name: "ls with a suppressed error, chained to a print",
@@ -283,8 +351,8 @@ export function guardHit(command: string): Hit | null {
 }
 
 /** The refusal for COMMAND, or null when it may run. Shared with harness/hook.ts. */
-export function commandBlock(command: string): string | null {
-	const hit = guardHit(command);
+export function commandBlock(command: string, cwd: string = process.cwd()): string | null {
+	const hit = guardHit(command, cwd);
 	if (!hit) return null;
 	return `Blocked: ${hit.name}. ${hit.measured}\n${hit.fix}`;
 }

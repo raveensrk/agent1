@@ -171,3 +171,44 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 		assert.equal(Boolean(guardHit(command)?.measured), true, command);
 	}
 }
+// git mv into a directory that does not exist: git refuses, a set -e batch stops
+{
+	const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { homedir } = await import("node:os");
+	const root = mkdtempSync(join(homedir(), "tmp", "gitmv-"));
+	try {
+		mkdirSync(join(root, "docs"));
+		writeFileSync(join(root, "a.md"), "");
+		const blocked = [
+			"git mv a.md new/a.md",
+			"git mv -f a.md new/deep/a.md",
+			`git -C ${root} mv a.md new/a.md`,
+			"git mv a.md b.md new/",
+			"mkdir -p other && git mv a.md new/a.md",
+		];
+		const allowed = [
+			"git mv a.md b.md",
+			"git mv a.md docs/a.md",
+			"git mv a.md docs",
+			"mkdir -p new && git mv a.md new/a.md",
+			"mkdir -p new/deep && git mv a.md new/deep/a.md",
+			`cd ${root}/docs && git mv x.md ../docs/x.md`,
+			'git mv a.md "new dir/a.md"',
+			"git mv a.md $DEST/a.md",
+			"git status",
+		];
+		for (const command of blocked) {
+			const hit = guardHit(command, root);
+			assert.match(hit?.name ?? "", /^git mv into /, command);
+			assert.match(hit?.fix ?? "", /mkdir -p /, command);
+		}
+		for (const command of allowed) {
+			assert.equal(guardHit(command, root), null, command);
+		}
+		assert.match(commandBlock("git mv a.md new/a.md", root) ?? "", /mkdir -p new && git mv SRC new\/a\.md/);
+		console.log(`git mv guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
