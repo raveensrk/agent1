@@ -446,8 +446,12 @@ def build_sources(src: str) -> list[str]:
         for root, _, names in os.walk(os.path.join(src, "Sources")):
             found += [os.path.join(root, name) for name in names if name.endswith(".swift")]
         return found
-    return [os.path.join(src, name) for name in os.listdir(src)
-            if name.endswith(".go") or name in ("go.mod", "go.sum")]
+    found = [os.path.join(src, name) for name in os.listdir(src)
+             if name.endswith(".go") or name in ("go.mod", "go.sum")]
+    for root, _, names in os.walk(src):          # files a Go program embeds
+        if root != src:
+            found += [os.path.join(root, name) for name in names]
+    return found
 
 
 def build_step(run: Run, repo: str, src: str, dest: str) -> None:
@@ -461,6 +465,9 @@ def build_step(run: Run, repo: str, src: str, dest: str) -> None:
     built = os.path.getmtime(dest) if os.path.isfile(dest) else 0
     if max(os.path.getmtime(path) for path in build_sources(src)) <= built:
         return run.say("ok", dest)
+    if not shutil.which(tool.split()[0]):
+        return run.say("skip", dest, "%s missing: install it (brew install %s), then run this again"
+                       % (tool.split()[0], {"cargo": "rust", "swift": "swift"}.get(tool.split()[0], "go")))
     run.changes += 1
     run.say("build", dest, "%s from %s" % (tool, tilde(src)))
     if not run.apply:

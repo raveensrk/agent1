@@ -30,6 +30,13 @@ Pushing is still only on request.
 Never run a formatter that rewrites a file's layout, by hand or in a check,
 hook or script.
 
+Write every reply and every Markdown file in Pandoc Markdown, and use its
+extras where they fit: `H~2~O`, `x^2^`, `[^1]` footnotes, definition lists,
+`::: {.warning}` divs, `[text]{.class}` spans, `#.` and `(@)` lists, line
+blocks, `$math$`. Keep it valid Pandoc: a blank line before a list, pipe
+tables with a rule line, fenced code with a language, two spaces after a
+lettered marker (`A.  Vim`).
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a

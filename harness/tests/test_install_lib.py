@@ -276,6 +276,25 @@ class InstallLib(unittest.TestCase):
         self.assertEqual(open(dest).read().strip(), "build -c release --product demo")
         self.assertEqual((first.changes, first.conflicts, again.changes), (1, 0, 0))
 
+    def test_build_is_skipped_when_its_toolchain_is_missing(self):
+        tool = os.path.join(self.repo, "gotool")
+        os.makedirs(os.path.join(tool, "assets"))
+        for name in ("main.go", "go.mod", os.path.join("assets", "data.txt")):
+            with open(os.path.join(tool, name), "w") as handle:
+                handle.write("x\n")
+        self.assertIn(os.path.join(tool, "assets", "data.txt"), install_lib.build_sources(tool))
+        dest = os.path.join(self.home, ".local", "bin", "gotool")
+        saved_path = os.environ["PATH"]
+        os.environ["PATH"] = os.path.join(self.home, "empty")
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                run = install_lib.Run(True)
+                install_lib.build_step(run, self.repo, "gotool", dest)
+        finally:
+            os.environ["PATH"] = saved_path
+        self.assertIn("go missing", out.getvalue())
+        self.assertEqual((run.changes, run.conflicts, os.path.exists(dest)), (0, 0, False))
+
     def test_save_keeps_mode(self):
         os.chmod(self.pi, 0o600)
         self.run_main("--apply")

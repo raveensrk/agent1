@@ -1,0 +1,270 @@
+%YAML 1.2
+---
+# Pandoc Markdown for bat. Colors the source; hides nothing.
+name: Pandoc Markdown
+file_extensions: [pmd]
+scope: text.pandoc
+variables:
+  fence_end: '^\s*(?:```+|~~~+)\s*$'
+contexts:
+  main:
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:python|py)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.python
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:bash|sh|zsh|shell)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.shell.bash
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:json)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.json
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:yaml|yml)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.yaml
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:rust|rs)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.rust
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:lua)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.lua
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:toml)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.toml
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:javascript|js)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.js
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:c)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.c
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:go)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.go
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+).*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      push: fenced
+    - match: '^\s*\$\$\s*$'
+      scope: punctuation.definition.markup.pandoc
+      push: math_block
+    - match: '^\s*\|[\s:|+-]+\|\s*$'
+      scope: punctuation.definition.table.pandoc.rule
+    - match: '^\s*(?=\|.*\|\s*$)'
+      push: table_row
+    - match: '^(?=.*⭐)'
+      push: recommended
+    - match: '^(?=.*❓)'
+      push: question
+    - match: '^\s*:::+.*$'
+      scope: markup.div.pandoc
+    - match: '^(#\s+)'
+      captures: {1: punctuation.definition.markup.pandoc}
+      push: [heading1]
+    - match: '^(##\s+)'
+      captures: {1: punctuation.definition.markup.pandoc}
+      push: [heading2]
+    - match: '^(#{3,6}\s+)'
+      captures: {1: punctuation.definition.markup.pandoc}
+      push: [heading3]
+    - match: '^\s{0,3}([-*_])(\s*\1){2,}\s*$'
+      scope: meta.separator.pandoc
+    - match: '^=+\s*$'
+      scope: markup.heading.1.pandoc
+    - match: '^\s*((?:>\s?)+)'
+      captures: {1: punctuation.definition.blockquote.pandoc}
+      push: quote
+    - match: '^\s*(\[\^[^\]]+\]:)'
+      captures: {1: markup.footnote.pandoc.ref}
+    - match: '^\s{0,3}\[[^\]^][^\]]*\]:\s*\S+.*$'
+      scope: meta.link.definition.pandoc
+    - match: '^\s*([-*+])\s+(\[ \])'
+      captures: {1: punctuation.definition.list.pandoc, 2: markup.task.open.pandoc}
+    - match: '^\s*([-*+])\s+(\[[xX]\])'
+      captures: {1: punctuation.definition.list.pandoc, 2: markup.task.done.pandoc}
+    - match: '^\s+([-*+])\s'
+      captures: {1: punctuation.definition.list.pandoc.nested}
+    - match: '^\s*([-*+])\s'
+      captures: {1: punctuation.definition.list.pandoc}
+    - match: '^\s*(\(?(?:\d+|#|@[\w-]*|[A-Za-z]|[ivxIVX]+)[.)])\s'
+      captures: {1: punctuation.definition.list.pandoc}
+    - match: '^\s*([:~])\s+'
+      captures: {1: punctuation.definition.definition.pandoc}
+    - match: '^\s*(\|\s)'
+      captures: {1: punctuation.definition.markup.pandoc}
+    - include: inline
+
+  fenced:
+    - meta_content_scope: markup.raw.block.pandoc
+    - match: '{{fence_end}}'
+      scope: punctuation.definition.fence.pandoc
+      pop: true
+
+  math_block:
+    - meta_content_scope: markup.math.pandoc
+    - match: '^\s*\$\$\s*$'
+      scope: punctuation.definition.markup.pandoc
+      pop: true
+
+  eol:
+    - match: '$'
+      pop: true
+
+  recommended:
+    - meta_scope: markup.recommended.pandoc
+    - match: '^\s*(\(?(?:\d+|#|@[\w-]*|[A-Za-z]|[ivxIVX]+)[.)])\s'
+      captures: {1: punctuation.definition.list.pandoc}
+    - include: eol
+    - include: inline
+  question:
+    - meta_scope: markup.question.pandoc
+    - match: '^#{1,6}\s+'
+      scope: punctuation.definition.markup.pandoc
+    - include: eol
+    - include: inline
+  heading1:
+    - meta_content_scope: markup.heading.1.pandoc
+    - include: eol
+    - include: inline
+  heading2:
+    - meta_content_scope: markup.heading.2.pandoc
+    - include: eol
+    - include: inline
+  heading3:
+    - meta_content_scope: markup.heading.3.pandoc
+    - include: eol
+    - include: inline
+  quote:
+    - meta_content_scope: markup.quote.pandoc
+    - include: eol
+    - include: inline
+  table_row:
+    - include: eol
+    - match: '\|'
+      scope: punctuation.definition.table.pandoc
+    - include: inline
+
+  inline:
+    - match: '(\\)[\\`*_{}\[\]()>#+\-.!~^$|@=]'
+      captures: {1: punctuation.definition.markup.pandoc}
+    - match: '(`+)(?!`)(.+?)(?<!`)(\1)(?!`)(\{[^}]*\})?'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.raw.inline.pandoc
+        3: punctuation.definition.markup.pandoc
+        4: entity.other.attribute.pandoc
+    - match: '(\$)(?=\S)([^$\n]+?)(?<=\S)(\$)(?!\d)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.math.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '\[\^[^\]\s]+\]'
+      scope: markup.footnote.pandoc.ref
+    - match: '(\^\[)([^\]]+)(\])'
+      captures:
+        1: punctuation.definition.markup.pandoc.note
+        2: markup.footnote.pandoc.note
+        3: punctuation.definition.markup.pandoc
+    - match: '\[-?@[^\]]+\]|(?<![\w@.])@[A-Za-z_][\w:-]*'
+      scope: markup.citation.pandoc
+    - match: '(!?\[)([^\]]*)(\]\()([^)\s]+)([^)]*\))'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.link.text.pandoc
+        3: punctuation.definition.markup.pandoc
+        4: markup.underline.link.pandoc
+        5: punctuation.definition.markup.pandoc
+    - match: '(\[)([^\]]+)(\]\[[^\]]*\])'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.link.text.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(\[)([^\]]+)(\]\{\.smallcaps\})'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.smallcaps.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(\[)([^\]]+)(\])(\{[^}]*\})'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.span.pandoc
+        3: punctuation.definition.markup.pandoc
+        4: entity.other.attribute.pandoc
+    - match: '(<)((?:https?|ftp|mailto):[^>\s]+)(>)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.underline.link.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '\s*\{[#.][^}]*\}'
+      scope: entity.other.attribute.pandoc
+    - match: '(\*\*\*)(?=\S)(.+?)(?<=\S)(\*\*\*)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.bold.pandoc markup.italic.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(\*\*)(?=\S)(.+?)(?<=\S)(\*\*)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.bold.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(__)(?=\S)(.+?)(?<=\S)(__)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.bold.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(?<![\w*])(\*)(?=[^\s*])(.+?)(?<=[^\s*])(\*)(?![\w*])'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.italic.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(?<![\w_])(_)(?=[^\s_])(.+?)(?<=[^\s_])(_)(?![\w_])'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.italic.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(~~)(?=\S)(.+?)(?<=\S)(~~)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.strike.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(==)(?=\S)(.+?)(?<=\S)(==)'
+      captures:
+        1: punctuation.definition.markup.pandoc
+        2: markup.mark.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(\^)([^\s^]+)(\^)'
+      captures:
+        1: punctuation.definition.markup.pandoc.sup
+        2: markup.superscript.pandoc
+        3: punctuation.definition.markup.pandoc
+    - match: '(?<!~)(~)([^\s~]+)(~)(?!~)'
+      captures:
+        1: punctuation.definition.markup.pandoc.sub
+        2: markup.subscript.pandoc
+        3: punctuation.definition.markup.pandoc

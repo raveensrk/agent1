@@ -1,5 +1,5 @@
 {
-  "description": "agent1 harness: the pi extensions' guards, lint, nudge and rules, through harness/hook.ts",
+  "description": "agent1 harness: the pi extensions' guards, lint, nudge and rules, through harness/hook.ts; the reply painter, through agent1-paint",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,17 @@
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" rules",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "MessageDisplay": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x ~/.local/bin/agent1-paint ] && ~/.local/bin/agent1-paint hook || true",
+            "timeout": 5
           }
         ]
       }
