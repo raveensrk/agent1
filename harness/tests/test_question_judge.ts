@@ -58,10 +58,12 @@ assert.deepEqual(rules(`${GOOD}\n\n${"word ".repeat(LIMITS.words)}`), ["word_cou
 assert.ok(formatFindings(GOOD.replace("B.  **Blue**", "B. **Blue**"))[0].message.includes("`A.  **Name**`"), "a finding carries its fix");
 
 // the score: weighted mean out of 10; choices question only when there are choices
-const all = { plain_words: { type: "score", score: 2 }, clear_ask: { type: "noul", noul: 1 }, only_needed: { type: "noul", noul: 1 }, distinct_choices: { type: "noul", noul: 1 } };
+const all = { plain_words: { type: "score", score: 2 }, clear_ask: { type: "noul", noul: 1 }, newbie: { type: "score", score: 2 }, only_needed: { type: "score", score: 2 }, distinct_choices: { type: "noul", noul: 1 } };
 assert.equal(scoreOf(all)?.score, 10);
-assert.equal(scoreOf({ ...all, plain_words: { type: "score", score: 0 } })?.score, 7, "hard words cost their weight");
-assert.equal(scoreOf({ plain_words: all.plain_words, clear_ask: all.clear_ask, only_needed: all.only_needed })?.score, 10, "a missing part is left out, not counted as zero");
+assert.equal(scoreOf({ ...all, plain_words: { type: "score", score: 0 } })?.score, 8, "hard words cost their share, rounded down");
+assert.equal(scoreOf({ ...all, distinct_choices: { type: "noul", noul: 0.1 } })?.score, 8, "one part at nothing never passes");
+assert.equal(scoreOf({ ...all, clear_ask: { type: "noul", noul: 0.75 } })?.score, 10, "a settled yes counts in full");
+assert.equal(scoreOf({ plain_words: all.plain_words, clear_ask: all.clear_ask, newbie: all.newbie, only_needed: all.only_needed })?.score, 10, "a missing part is left out, not counted as zero");
 assert.equal(scoreOf({}), null);
 assert.equal(scoreOf({ ...all, clear_ask: { type: "noul" } }), null, "a bad answer is no score, never a low one");
 const sent = payload(GOOD, false) as { state: { question: string }; questions: Record<string, unknown> };
@@ -69,7 +71,7 @@ assert.equal(sent.state.question, GOOD);
 assert.ok(!("distinct_choices" in sent.questions) && "distinct_choices" in (payload(GOOD, true) as typeof sent).questions);
 
 // the verdict
-const jev = (score: number): Ask => async () => ({ score, parts: { plain_words: score / 10, clear_ask: 1 } });
+const jev = (score: number): Ask => async () => ({ score, parts: { plain_words: 0.5, clear_ask: 1 } });
 let asked = 0;
 const counting: Ask = async () => (asked++, { score: 10, parts: {} });
 assert.deepEqual(await judge("No question here.", 0, counting), { kind: "none" });

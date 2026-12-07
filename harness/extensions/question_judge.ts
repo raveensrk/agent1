@@ -110,12 +110,11 @@ export function formatFindings(question: string): Finding[] {
 
 /**
  * What Jev is asked. Each entry is one small judgment a person could make at
- * a glance; `weight` is its share of the score, `fix` what the agent is told
- * when it is the weak one.
+ * a glance; each has an equal share of the score, and `fix` is what the agent
+ * is told when it is the weak one.
  */
 export const QUESTIONS = {
 	plain_words: {
-		weight: 0.35,
 		fix: "Use short everyday words; explain or drop each technical term and abbreviation.",
 		ask: {
 			type: "score",
@@ -128,7 +127,6 @@ export const QUESTIONS = {
 		},
 	},
 	clear_ask: {
-		weight: 0.35,
 		fix: "Say plainly what the user has to decide, in the heading.",
 		ask: {
 			type: "noul",
@@ -139,20 +137,31 @@ export const QUESTIONS = {
 			},
 		},
 	},
+	newbie: {
+		fix: "Write for a newbie: give, in plain words, everything needed to answer; assume no background.",
+		ask: {
+			type: "score",
+			instructions: "How well would a person who is new to the topic understand `question`?",
+			criteria: [
+				"They would not understand what is being asked",
+				"They would understand what is being asked, but not what some of the choices or details mean",
+				"They would understand what is being asked and what each choice or detail means",
+			],
+		},
+	},
 	only_needed: {
-		weight: 0.15,
 		fix: "Remove every line the user does not need in order to answer.",
 		ask: {
-			type: "noul",
-			instructions: "Does every part of `question` help the reader choose an answer?",
-			criteria: {
-				true: "Each line gives something the reader needs in order to answer",
-				false: "Some lines are background, implementation detail or repetition the reader could answer without",
-			},
+			type: "score",
+			instructions: "How much of `question` bears on the decision it asks for?",
+			criteria: [
+				"Several lines are unrelated to the decision",
+				"One line is unrelated to the decision",
+				"Every line bears on the decision",
+			],
 		},
 	},
 	distinct_choices: {
-		weight: 0.15,
 		fix: "Make plain how each choice differs from the others.",
 		ask: {
 			type: "noul",
@@ -167,7 +176,16 @@ export const QUESTIONS = {
 type Name = keyof typeof QUESTIONS;
 type Answer = { type?: string; noul?: number; score?: number };
 
-/** The score out of 10 from Jev's answers: the weighted mean of each part, 0 to 1. */
+// A part at YES or above counts in full, at NO or below as nothing, and in
+// between by how far along it is: TypeSafe's starting thresholds, not fitted.
+const YES = 0.7;
+const NO = 0.3;
+const settle = (value: number) => Math.min(1, Math.max(0, (value - NO) / (YES - NO)));
+
+/**
+ * The score out of 10 from Jev's answers: the mean of the settled parts,
+ * rounded down, so one part at nothing can never pass.
+ */
 export function scoreOf(answers: Record<string, Answer>): Jev | null {
 	const parts: Parts = {};
 	let total = 0;
@@ -179,11 +197,11 @@ export function scoreOf(answers: Record<string, Answer>): Jev | null {
 		const value = (answer.type === "score" ? answer.score : answer.noul) ?? Number.NaN;
 		if (!Number.isFinite(value)) return null;
 		parts[name] = Math.round((value / top) * 100) / 100;
-		total += (value / top) * QUESTIONS[name].weight;
-		weight += QUESTIONS[name].weight;
+		total += settle(value / top);
+		weight += 1;
 	}
 	if (weight === 0) return null;
-	return { score: Math.round((total / weight) * 10), parts };
+	return { score: Math.floor((total / weight) * 10 + 1e-9), parts };
 }
 
 /** The request body for QUESTION; the choices question only when it has choices. */
@@ -222,9 +240,9 @@ function formatReason(found: Finding[]): string {
 }
 
 function scoreReason(jev: Jev): string {
-	const weak = (Object.keys(jev.parts) as Name[]).filter((name) => jev.parts[name] < PASS / 10).sort((a, b) => jev.parts[a] - jev.parts[b]);
+	const weak = (Object.keys(jev.parts) as Name[]).filter((name) => jev.parts[name] < YES).sort((a, b) => jev.parts[a] - jev.parts[b]);
 	return [
-		`question judge: readability ${jev.score}/10, ${PASS} passes. A user new to the topic must understand it in one read.`,
+		`question judge: readability ${jev.score}/10, ${PASS} passes. A newbie must understand it in one read.`,
 		...weak.map((name) => `- ${QUESTIONS[name].fix}`),
 		"",
 		TAIL,
@@ -247,7 +265,7 @@ export async function judge(reply: string, rewrites: number, ask: Ask = askJev):
 	const jev = await ask(question, /^[A-Z]\. {2}/m.test(question));
 	if (!jev) return { kind: "show", warning: "⚠️ judge offline, format only", failed: [], offline: true };
 	if (jev.score >= PASS) return { kind: "pass", score: jev.score };
-	const failed = Object.keys(jev.parts).filter((name) => jev.parts[name] < PASS / 10);
+	const failed = Object.keys(jev.parts).filter((name) => jev.parts[name] < YES);
 	if (!last) return { kind: "rewrite", reason: scoreReason(jev), score: jev.score, failed };
 	return { kind: "show", warning: `⚠️ judge: ${jev.score}/10`, score: jev.score, failed };
 }

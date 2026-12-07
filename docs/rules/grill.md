@@ -53,6 +53,8 @@ Other question types can also be used if they fit the context.
 5. Write in simple language, with short everyday words. Do not use
    complex words; when a technical term is needed, say what it means.
 6. Do not overwhelm: give only what is needed to answer.
+7. Write for a newbie: someone new to the topic must understand the
+   question and be able to answer it from what it says alone.
 
 **Example:**
 

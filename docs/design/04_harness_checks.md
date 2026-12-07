@@ -131,10 +131,12 @@ the form the grill rule requires; every other reply is left alone.
    blockquote of at most 3 lines, lettered choices in the grill form, at
    most 4 choices with at most 3 detail lines each, no table, plain
    letters, at most 120 words. A failure goes back at once, with the fix.
-#. Jev then answers four small questions about the text: are the words
-   easy, is the decision plain after one read, is every line needed, do
-   the choices differ. Code weights the answers into a score out of 10.
-   9 and 10 pass.
+#. Jev then answers five small questions about the text: are the words
+   easy, is the decision plain after one read, could a newbie answer from
+   the text alone, does every line bear on the decision, do the choices
+   differ. Each answer at 0.7 or above counts in full, at 0.3 or below as
+   nothing. The score is their mean out of 10, rounded down, so one
+   failed part never passes. 9 and 10 pass.
 
 A failed question goes back to the agent with the rule or the weak part
 named, at most twice. The third draft is shown whatever it scores, with
