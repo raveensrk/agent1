@@ -13,6 +13,9 @@ such as Performance. Pick the factors that fit the input, score each 0 to 10,
 then give one overall score. Never change what is scored.
 
 This skill checks no spec. "Does it do what was asked" is not a factor here.
+Correctness is a factor the judge may pick: it checks the work against what
+the work says about itself, such as a script's own help text, never against
+a spec.
 
 ## No user to ask
 
@@ -34,16 +37,17 @@ Read the input first, then pick 3 to 6 factors that fit it.
 
 - Factors the user names win: score those and add none.
 - Leave out a factor that does not fit. Performance does not fit a document.
-- Say in one line what each picked factor means for this input.
+- Say in one line what each picked factor means for this input. It goes in
+  the report's table.
 
 Where to start, by kind of input. Add, drop or change as the input needs:
 
-| Input              | Factors to start from                  |
-| ------------------ | -------------------------------------- |
-| Code               | Performance, Code quality, Ease of use |
-| A screen or its UI | Appearance, Ease of use, Performance   |
-| A document         | Clarity, Correctness, Completeness     |
-| A plan             | Clarity, Completeness, Risk            |
+| Input              | Factors to start from                               |
+| ------------------ | --------------------------------------------------- |
+| Code               | Correctness, Performance, Code quality, Ease of use |
+| A screen or its UI | Appearance, Ease of use, Performance                |
+| A document         | Clarity, Correctness, Completeness                  |
+| A plan             | Clarity, Completeness, Risk                         |
 
 ## Proof
 
@@ -69,12 +73,16 @@ measured time, a picture of the screen.
 ## Report
 
 1. **Score**: the overall score and pass or fail, then a table with one row
-   for each factor: its score, why, and the proof.
+   for each factor: what it means for this input, its score, why, and the
+   proof.
 2. **Gaps**: a gap is anything that keeps a score short of 10. Write each as
    a fix someone can make without asking a question: the factor, what is
    wrong, where, and what to do.
-3. **Bugs**: a bug is a gap where the work itself behaves wrongly. List bugs
-   apart from the other gaps. A missing or weak test is a gap, never a bug.
+3. **Bugs**: a bug is a gap where the work itself behaves wrongly: code
+   that gives a wrong result, or a line in a document or plan that makes
+   the reader fail. Write it like a gap, with the factor it counts against.
+   List each bug once, here, and not under Gaps. A missing or weak test is
+   a gap, never a bug.
 4. **Notes**: each `not measured` factor and what would measure it, each
    safe check that was run, and each question answered without the user.
 
