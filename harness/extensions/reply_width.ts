@@ -10,6 +10,10 @@
  * fenced or indented code block, and a line whose only overflow is one
  * unbreakable token - the token that crosses the limit is the line's last.
  *
+ * In Claude Code the reply painter (harness/paint) wraps prose on screen, so
+ * there only a table row is sent back: it must stay one line, and the painter
+ * cannot fix it. The caller says so with tablesOnly.
+ *
  * After MAX_REWRITES rewrites in a row the reply is shown anyway, with a
  * warning, so a reply that cannot fit never loops.
  */
@@ -74,14 +78,14 @@ function listed(wide: Wide[]): string {
 	return rows.join("\n");
 }
 
-/** What to do with REPLY after REWRITES rewrites in a row. */
-export function judge(reply: string, rewrites: number): Verdict {
-	const wide = wideLines(reply);
+/** What to do with REPLY after REWRITES rewrites in a row. With tablesOnly, wide prose is let through. */
+export function judge(reply: string, rewrites: number, tablesOnly = false): Verdict {
+	const wide = wideLines(reply).filter((w) => !tablesOnly || w.kind === "table");
 	if (wide.length === 0) return { kind: "pass" };
 	const count = `${wide.length} ${wide.length === 1 ? "line is" : "lines are"} over ${LIMIT} characters`;
 	if (rewrites >= MAX_REWRITES) return { kind: "show", warning: `⚠️ width: ${count}` };
 	const fixes = [
-		"- prose and list items: break the line at a space before column 81; a list item's next line is indented under its text",
+		...(wide.some((w) => w.kind === "prose") ? ["- prose and list items: break the line at a space before column 81; a list item's next line is indented under its text"] : []),
 		...(wide.some((w) => w.kind === "table") ? ["- table: split it into narrower tables, or turn its cells into a nested list"] : []),
 		"- output, a diff, a long command or path: put it in a fenced code block, which is exempt",
 	];
@@ -89,8 +93,8 @@ export function judge(reply: string, rewrites: number): Verdict {
 }
 
 /** judge, plus the rewrite count to keep: one more after a rewrite, 0 otherwise. */
-export function step(reply: string, rewrites: number): { verdict: Verdict; rewrites: number } {
-	const verdict = judge(reply, rewrites);
+export function step(reply: string, rewrites: number, tablesOnly = false): { verdict: Verdict; rewrites: number } {
+	const verdict = judge(reply, rewrites, tablesOnly);
 	return { verdict, rewrites: verdict.kind === "rewrite" ? rewrites + 1 : 0 };
 }
 

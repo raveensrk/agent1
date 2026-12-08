@@ -4,6 +4,9 @@
 // lines of a reply at a time. bat colors them with the Pandoc Markdown syntax
 // and the pandoc-dark theme carried in this program, and the colored lines go
 // back as displayContent. bat only colors: every marker stays on screen.
+// Before that, a line of prose over 80 characters is wrapped at a space
+// (wrap.go), so the reply rule holds on screen without a rewrite; a table row,
+// a heading and text inside a code block are left as they are.
 // Display only: the transcript and the model keep the original text.
 //
 // Two things bat cannot do alone:
@@ -40,7 +43,8 @@ var assets embed.FS
 
 const short = `usage: agent1-paint hook|on|off|status|help
 
-bat paints Claude Code's replies as Pandoc Markdown (MessageDisplay hook).
+bat paints Claude Code's replies as Pandoc Markdown (MessageDisplay hook),
+and wraps their prose at 80 characters.
 
   hook     paint one MessageDisplay event: JSON on stdin, JSON on stdout
   on, off  turn painting on or off, from the next reply (/paint on|off)
@@ -263,7 +267,7 @@ func hook(in io.Reader, out io.Writer) {
 	}
 
 	newline := strings.HasSuffix(batch.Delta, "\n")
-	lines := strings.Split(strings.TrimSuffix(batch.Delta, "\n"), "\n")
+	lines := wrap(strings.Split(strings.TrimSuffix(batch.Delta, "\n"), "\n"), open)
 	painted, ok := paint(lines, open, env)
 	if !ok {
 		return

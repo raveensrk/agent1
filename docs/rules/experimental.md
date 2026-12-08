@@ -67,9 +67,12 @@ or its cells become a nested list.
    URL, a path or a command.
 2. Exempt: text shown as it is, such as command output, a diff or a quote
    of a file. Put it in a fenced code block: the check exempts those.
-3. In Claude Code and pi a check measures each reply and sends a wide one
-   back: [reply_width.ts](../../harness/extensions/reply_width.ts),
-   `hook.ts width`.
+3. In Claude Code the reply painter wraps wide prose on screen
+   ([wrap.go](../../harness/paint/wrap.go)), so nothing is written twice.
+   A wide table row cannot be wrapped: a check sends that reply back
+   ([reply_width.ts](../../harness/extensions/reply_width.ts),
+   `hook.ts width`). In pi, and with the painter off, the check sends back
+   wide prose too.
 
 ## Self improvement
 

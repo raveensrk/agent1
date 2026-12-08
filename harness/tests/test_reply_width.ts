@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +46,12 @@ assert.doesNotMatch((judge(long(20), 0) as { reason: string }).reason, /table/, 
 assert.deepEqual(judge(long(20), MAX_REWRITES), { kind: "show", warning: "⚠️ width: 1 line is over 80 characters" });
 assert.match((judge(Array.from({ length: 12 }, () => long(20)).join("\n"), 0) as { reason: string }).reason, /- and 4 more/);
 
+// tablesOnly: wide prose is let through, a wide table is not
+assert.deepEqual(judge(long(20), 0, true), { kind: "pass" });
+const table = judge(`${long(20)}\n| a | ${long(20)} |`, 0, true) as { reason: string };
+assert.match(table.reason, /^reply width: 1 line is over 80 characters\.\n- line 2, /);
+assert.doesNotMatch(table.reason, /prose and list items/);
+
 // step: the count rises on a rewrite and resets on anything else
 assert.equal(step(long(20), 0).rewrites, 1);
 assert.equal(step("fine", 2).rewrites, 0);
@@ -67,6 +73,14 @@ try {
 	assert.equal(JSON.parse(run(long(20)).stdout).decision, "block", "the count starts again after a shown reply");
 	assert.equal(run("fine").status, 0);
 	assert.equal(JSON.parse(run(long(20)).stdout).decision, "block");
+	// the painter installed and on: prose passes, a table still goes back; switched off: prose goes back again
+	mkdirSync(join(dir, ".local/bin"), { recursive: true });
+	writeFileSync(join(dir, ".local/bin/agent1-paint"), "");
+	assert.equal(run(long(20)).stdout, "", "the painter wraps prose");
+	assert.equal(JSON.parse(run(`| a | ${long(20)} |`).stdout).decision, "block", "a wide table goes back");
+	mkdirSync(join(dir, ".local/state/agent1"), { recursive: true });
+	writeFileSync(join(dir, ".local/state/agent1/paint.json"), '{"enabled": false}');
+	assert.equal(JSON.parse(run(long(20)).stdout).decision, "block", "painter off: prose goes back");
 } finally {
 	rmSync(dir, { recursive: true, force: true });
 }

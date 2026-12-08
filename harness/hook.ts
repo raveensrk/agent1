@@ -51,7 +51,10 @@
  *                                 characters is sent back for a rewrite, at
  *                                 most MAX_REWRITES times in a row, then shown
  *                                 with a warning; code blocks and a line whose
- *                                 last token cannot be wrapped are exempt
+ *                                 last token cannot be wrapped are exempt.
+ *                                 While the reply painter is installed and on
+ *                                 it wraps prose on screen, so only a wide
+ *                                 table row is sent back
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
@@ -82,7 +85,7 @@
  * Example: node --experimental-strip-types harness/hook.ts telegraph status
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { commandBlock } from "./extensions/command_guard.ts";
@@ -458,11 +461,21 @@ async function judgeQuestion(event: Event, agent: string): Promise<number> {
  * Measure the reply's lines. The rewrite count is in a state file of its own:
  * the other Stop hooks run at once and would overwrite it.
  */
+/** The reply painter is installed and switched on, so it wraps prose on screen. */
+function painterWraps(): boolean {
+	if (!existsSync(join(homedir(), ".local/bin/agent1-paint"))) return false;
+	try {
+		return JSON.parse(readOr(join(homedir(), ".local/state/agent1/paint.json"), "{}")).enabled !== false;
+	} catch {
+		return true; // a malformed switch means on, as in the painter
+	}
+}
+
 function replyWidth(event: Event): number {
 	if (!event.last_assistant_message) return 0;
 	const path = statePath(event).replace(/\.json$/, ".width.json");
 	const before = Number(JSON.parse(readOr(path, "{}")).rewrites) || 0;
-	const { verdict, rewrites } = widthStep(event.last_assistant_message, before);
+	const { verdict, rewrites } = widthStep(event.last_assistant_message, before, painterWraps());
 	if (rewrites !== before) {
 		mkdirSync(STATE_DIR, { recursive: true });
 		writeFileSync(path, `${JSON.stringify({ rewrites })}\n`);
