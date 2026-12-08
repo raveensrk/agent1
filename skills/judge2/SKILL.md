@@ -2,37 +2,98 @@
 name: judge2
 metadata:
   scope: global
-description: Score the given input 0-10 in a combination of factors: Performance, Code Quality, Design/Appearance and Ease of use. Read only - never changes the code it scores. 
-argument-hint: "[text]"
+description: "Score how good a piece of work is, 0-10 for each factor that fits it (such as Performance, Code quality, Appearance, Ease of use) plus an overall score, with the gaps written as fixes. Scores anything given - code, a document, a plan, a picture of a screen. Read only - never changes what it scores, and checks no spec. Use when the user says judge this, score this, rate this, how good is this, or runs /judge2."
+argument-hint: "[file, folder or text] [factors to score]"
 ---
 
 # Judge
 
-Score the given input 0-10 in a combination of factors: Performance, Code Quality, Design/Appearance and Ease of use. Read only - never changes the code it scores. 
-Never change the code or the spec.
+Score how good the given work is. A factor is one thing the score looks at,
+such as Performance. Pick the factors that fit the input, score each 0 to 10,
+then give one overall score. Never change what is scored.
 
-## What is scored
+This skill checks no spec. "Does it do what was asked" is not a factor here.
 
-- **Behaviours**: does the code behave as each one says?
-- **Invariants**: does each one hold?
-- Performance
-- Design and Appearance
-- Code Quality
-- Ease of use
+## No user to ask
+
+Another agent called the skill: never wait. Take the recommended answer, go
+on, and list each question with the answer taken under Notes.
+
+## Steps
+
+1. Input: the file, folder or text given. None given: ask what to score.
+2. Pick the factors: [Factors](#factors).
+3. Get proof for each factor: [Proof](#proof).
+4. Score: [Score](#score).
+5. Reply in the session with the [Report](#report), then stop. Fix nothing
+   and offer nothing: the user decides what happens next.
+
+## Factors
+
+Read the input first, then pick 3 to 6 factors that fit it.
+
+- Factors the user names win: score those and add none.
+- Leave out a factor that does not fit. Performance does not fit a document.
+- Say in one line what each picked factor means for this input.
+
+Where to start, by kind of input. Add, drop or change as the input needs:
+
+| Input              | Factors to start from                  |
+| ------------------ | -------------------------------------- |
+| Code               | Performance, Code quality, Ease of use |
+| A screen or its UI | Appearance, Ease of use, Performance   |
+| A document         | Clarity, Correctness, Completeness     |
+| A plan             | Clarity, Completeness, Risk            |
+
+## Proof
+
+Every factor's score rests on proof named in the report: a file and line, a
+measured time, a picture of the screen.
+
+- Read first.
+- Safe checks are allowed when reading cannot show it: time a command, or
+  start the app on made-up data and take a picture of the screen.
+- A check never changes a file being scored, never touches real data, and
+  writes its own files only under `~/tmp`.
+- A factor with no proof is marked `not measured`. It gets no number, and
+  the report says what would measure it. Never guess a number.
 
 ## Score
 
-- 0 to 10
-- 9 or 10 passes
+- Each factor: 0 to 10, with one line of why.
+- Overall: 0 to 10. It is a judgement, never an average of the factors.
+- Pass: the overall is 9 or 10 and no factor is under 7. Anything else
+  fails.
+- A `not measured` factor is left out of the pass rule.
 
 ## Report
 
-- **Gap**: anything short of 10. Write each as a short report.
-- **Bug**: a gap where the code itself behaves wrongly. Repeat it word for word
-  in bugs. A missing or weak test is a gap, never a bug.
-- Improvements
-- Notes
+1. **Score**: the overall score and pass or fail, then a table with one row
+   for each factor: its score, why, and the proof.
+2. **Gaps**: a gap is anything that keeps a score short of 10. Write each as
+   a fix someone can make without asking a question: the factor, what is
+   wrong, where, and what to do.
+3. **Bugs**: a bug is a gap where the work itself behaves wrongly. List bugs
+   apart from the other gaps. A missing or weak test is a gap, never a bug.
+4. **Notes**: each `not measured` factor and what would measure it, each
+   safe check that was run, and each question answered without the user.
 
-## Self Improvement
+## Improve this skill
 
-This skill is a self improving skill so once this skill is run. It will review itself and suggest improvements as tasks which can be added to task router.
+When: after the report. Judge this skill, not the work.
+Signals, from this run only. No signal: say nothing. One suggestion a run.
+
+1. The user showed a factor's score was wrong, with evidence.
+2. The user added, dropped or renamed a factor the skill picked.
+3. A gap was not a fix: someone had to ask what to change.
+4. A number was given with no proof, or a check changed a scored file.
+5. A bug was listed as a gap, or a gap as a bug.
+
+Every suggestion follows
+[skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
+Change nothing without a yes.
+
+No user to ask: never ask and never edit. Leave the `Skill note:` line that
+file describes.
+
+Where it goes: this file.
