@@ -43,7 +43,7 @@ import (
 //go:embed bat/syntaxes/Pandoc.sublime-syntax bat/themes/pandoc-dark.tmTheme
 var assets embed.FS
 
-const short = `usage: agent1-paint hook|lint|on|off|status|help
+const short = `usage: agent1-paint hook|lint|on|off|status|show|help
 
 Shows each Claude Code reply once, when it is complete: fixed, linted,
 formatted within 80 characters and painted by bat as Pandoc Markdown.
@@ -52,6 +52,7 @@ formatted within 80 characters and painted by bat as Pandoc Markdown.
   lint     print what no program could fix in the reply on stdin, as JSON
   on, off  turn painting on or off, from the next reply (/paint on|off)
   status   say whether it is on, and whether bat is found
+  show     open a page of every Markdown example, raw beside painted
   help     long help
 
   -h, --help  this text
@@ -60,7 +61,8 @@ example: agent1-paint status
 `
 
 const long = short + `
-A bare call prints this usage and exits 1; hook, lint, on, off and status run.
+A bare call prints this usage and exits 1; hook, lint, on, off, status and
+show run.
 
 Files
   read     ~/.local/state/agent1/paint.json   {"enabled": bool}; absent means on
@@ -68,6 +70,7 @@ Files
            ~/.cache/agent1/paint/bat/         the syntax, the theme and bat's
                                               compiled cache, rebuilt when this
                                               program's copy changes
+           ~/.cache/agent1/paint/show.html    the page show builds and opens
            ~/.cache/agent1/paint/state/       a reply held until it ends
                                               (removed then, or after 1 h), and
                                               one not shown because it is sent
@@ -445,6 +448,8 @@ func main() {
 		fmt.Println(status())
 	case "status":
 		fmt.Println(status())
+	case "show":
+		os.Exit(showCommand(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "agent1-paint: '%s' is not a command, see 'agent1-paint --help'\n", command)
 		os.Exit(1)

@@ -25,7 +25,7 @@ import (
 // The rules of rumdl that clash with the reply rules: a first line that must
 // be a top heading, two spaces after a list marker, and line length, which
 // the formatter settles. Nested lists indent 4 spaces.
-var rumdlArgs = []string{"-", "--no-config", "--flavor", "pandoc", "-d", "MD041,MD064,MD013", "-c", "MD007.indent = 4"}
+var rumdlArgs = []string{"-", "--no-config", "--flavor", "pandoc", "-d", "MD041,MD064,MD013,MD018", "-c", "MD007.indent = 4"}
 
 var panacheArgs = []string{"--isolated", "--flavor", "pandoc"}
 

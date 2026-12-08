@@ -1,6 +1,6 @@
 ---
-description: Turn the bat reply painter on or off, or show its state
-argument-hint: "on|off|status"
+description: Turn the bat reply painter on or off, show its state, or open a page of every Markdown example raw beside painted
+argument-hint: "on|off|status|show"
 allowed-tools: Bash(~/.local/bin/agent1-paint:*)
 ---
 

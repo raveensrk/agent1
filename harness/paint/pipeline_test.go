@@ -189,3 +189,13 @@ func TestGridHeaderShowsNoBackslash(t *testing.T) {
 		}
 	}
 }
+
+func TestHashListIsNotAHeading(t *testing.T) {
+	if _, err := exec.LookPath("rumdl"); err != nil {
+		t.Skip("needs rumdl")
+	}
+	shown, _ := process("#. First step\n#. Second step\n")
+	if !strings.Contains(shown, "#. First step") || !strings.Contains(shown, "#. Second step") {
+		t.Errorf("a #. list was changed: %q", shown)
+	}
+}

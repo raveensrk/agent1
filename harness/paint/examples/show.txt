@@ -1,0 +1,188 @@
+@@ Headings | Level 1 | markup.heading.1.pandoc punctuation.definition.markup.pandoc
+# A level 1 heading
+
+@@ Headings | Level 2 | markup.heading.2.pandoc
+## A level 2 heading
+
+@@ Headings | Level 3 and below | markup.heading.3.pandoc
+### A level 3 heading
+
+#### A level 4 heading
+
+@@ Headings | Underlined with = | markup.heading.1.pandoc
+A heading
+=========
+
+@@ Text | Bold | markup.bold.pandoc
+Some **bold words** and some __more bold__.
+
+@@ Text | Italic | markup.italic.pandoc
+Some *italic words* and some _more italic_.
+
+@@ Text | Bold and italic | markup.bold.pandoc markup.italic.pandoc
+Some ***bold italic words***.
+
+@@ Text | Strikeout | markup.strike.pandoc
+A ~~deleted~~ word.
+
+@@ Text | Highlight | markup.mark.pandoc
+A ==marked== word.
+
+@@ Text | Superscript and subscript | markup.superscript.pandoc punctuation.definition.markup.pandoc.sup markup.subscript.pandoc punctuation.definition.markup.pandoc.sub
+Area x^2^, and water is H~2~O.
+
+@@ Text | Small caps | markup.smallcaps.pandoc
+A word in [Small Caps]{.smallcaps}.
+
+@@ Text | Span with a class | markup.span.pandoc entity.other.attribute.pandoc
+A [span of words]{.note} with a class.
+
+@@ Text | Backslash escapes | punctuation.definition.markup.pandoc
+Not italic: \*stars\*, and a literal \# sign.
+
+@@ Text | Inline code | markup.raw.inline.pandoc
+Run `make deploy` from the site folder.
+
+@@ Text | Inline math | markup.math.pandoc
+The area is $\pi r^2$.
+
+@@ Links | Inline link | markup.link.text.pandoc markup.underline.link.pandoc
+Read the [Pandoc manual](https://pandoc.org/MANUAL.html).
+
+@@ Links | Reference link | markup.link.text.pandoc meta.link.definition.pandoc
+Read the [Pandoc manual][manual].
+
+[manual]: https://pandoc.org/MANUAL.html
+
+@@ Links | Bare link | markup.underline.link.pandoc
+See <https://pandoc.org> for more.
+
+@@ Links | Image | markup.link.text.pandoc
+![A diagram of the pipeline](pipeline.svg)
+
+@@ Links | Citation | markup.citation.pandoc
+[@doe2020, p. 12] shows the same result.
+
+@@ Links | Heading attributes | entity.other.attribute.pandoc
+### Install {#install .unnumbered}
+
+@@ Footnotes | Footnote | markup.footnote.pandoc.ref
+A claim that needs a source.[^1]
+
+[^1]: The source, in a footnote.
+
+@@ Footnotes | Inline note | markup.footnote.pandoc.note punctuation.definition.markup.pandoc.note
+A claim with its note right here.^[The note, written inline.]
+
+@@ Lists | Bullet list | punctuation.definition.list.pandoc punctuation.definition.list.pandoc.nested
+- First item
+- Second item
+    - A nested item
+
+@@ Lists | Numbered list | punctuation.definition.list.pandoc
+1. First step
+2. Second step
+
+@@ Lists | Auto-numbered list | punctuation.definition.list.pandoc
+#. First step
+#. Second step
+
+@@ Lists | Example list | punctuation.definition.list.pandoc
+(@) The first example.
+(@) The second example.
+
+@@ Lists | Lettered list | punctuation.definition.list.pandoc
+A.  Vim
+B.  Emacs
+
+@@ Lists | Task list | markup.task.open.pandoc markup.task.done.pandoc
+- [ ] Write the post
+- [x] Draw the diagram
+
+@@ Lists | Definition list | punctuation.definition.definition.pandoc
+Hook
+:   A program that Claude Code runs at a set moment.
+
+@@ Blocks | Block quote | markup.quote.pandoc punctuation.definition.blockquote.pandoc
+> Text displayed in place of the delta.
+
+@@ Blocks | Line block | punctuation.definition.markup.pandoc
+| The first line,
+| and the second, kept as written.
+
+@@ Blocks | Horizontal rule | meta.separator.pandoc
+Above the line.
+
+* * *
+
+Below the line.
+
+@@ Blocks | Fenced div | markup.div.pandoc
+::: {.sidebar}
+Text inside a div.
+:::
+
+@@ Blocks | Code block | markup.raw.block.pandoc punctuation.definition.fence.pandoc
+```sh
+make deploy
+```
+
+@@ Blocks | Code block with a language | punctuation.definition.fence.pandoc
+```python
+def greet(name):
+    return f"Hello, {name}"
+```
+
+@@ Blocks | Math block | markup.math.pandoc
+$$
+E = mc^2
+$$
+
+@@ Tables | Pipe table | punctuation.definition.table.pandoc punctuation.definition.table.pandoc.header punctuation.definition.table.pandoc.rule
+| Tool    | Job     |
+| ------- | ------- |
+| rumdl   | lint    |
+| panache | format  |
+
+@@ Tables | Table wider than 80, redrawn | punctuation.definition.table.pandoc.header
+| Laptop            | Screen                        | Weight | Battery                     |
+| ----------------- | ----------------------------- | ------ | --------------------------- |
+| Kestrel 14        | 14.0 inch 2880x1800 OLED      | 1.2 kg | 14 hours of web browsing    |
+| Bison Workstation | 17.3 inch 3840x2160 IPS panel | 3.1 kg | 6 hours of video playback   |
+
+@@ Status | Warning | markup.status.warning.pandoc
+Warning: the disk is nearly full.
+
+::: {.warning}
+A warning in a div.
+:::
+
+⚠️ A line with the warning sign.
+
+@@ Status | Error | markup.status.error.pandoc
+Error: the build failed.
+
+❌ A line with the error sign.
+
+@@ Status | Success | markup.status.success.pandoc
+Success: 87 tests pass.
+
+✅ A line with the success sign.
+
+@@ Status | Note | markup.status.note.pandoc
+Note: nothing changed.
+
+ℹ️ A line with the note sign.
+
+@@ Questions | A question | markup.question.pandoc markup.recommended.pandoc
+## ❓ Which editor do you use?
+
+> The answer sets the key bindings.
+
+A.  **Vim** ⭐ ***(recommended)***
+    - Modal editing.
+
+B.  **Emacs**
+    - Chords.
+
+Answer with one letter.
