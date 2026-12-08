@@ -1,0 +1,216 @@
+package main
+
+// The reply pipeline: fix what a program can fix, lint what is left, format.
+//
+// The painter runs it on a finished reply before the reply is shown, and
+// `agent1-paint lint` runs the first two steps for the Stop hook, so both
+// see the same findings. Each tool is optional: one that is not installed
+// is skipped, and the reply goes on unchanged.
+//
+//	fix     the lettered-marker fix here, then `rumdl fmt`
+//	lint    `rumdl check` and `panache lint`
+//	format  `panache format`, then pandoc for a table still over the limit
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// The rules of rumdl that clash with the reply rules: a first line that must
+// be a top heading, two spaces after a list marker, and line length, which
+// the formatter settles. Nested lists indent 4 spaces.
+var rumdlArgs = []string{"-", "--no-config", "--flavor", "pandoc", "-d", "MD041,MD064,MD013", "-c", "MD007.indent = 4"}
+
+var panacheArgs = []string{"--isolated", "--flavor", "pandoc"}
+
+type finding struct {
+	Tool    string `json:"tool"`
+	Rule    string `json:"rule"`
+	Line    int    `json:"line"`
+	Message string `json:"message"`
+	Text    string `json:"text"`
+}
+
+// tool runs name on input and returns what it printed. ok is false when the
+// tool is not installed or could not run; an exit code alone is not a failure,
+// since a linter exits 1 on a finding.
+func tool(input, name string, args ...string) (string, bool) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", false
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Dir, cmd.Stdin = "/", strings.NewReader(input) // no project config applies
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		if _, exited := err.(*exec.ExitError); !exited {
+			return "", false
+		}
+	}
+	return out.String(), true
+}
+
+var lettered = regexp.MustCompile(`^(\s*(?:>\s*)*[A-Z]\.) (\S)`)
+
+// outsideCode applies change to each line that is not in a fenced code block.
+func outsideCode(text string, change func(string) string) string {
+	lines := strings.Split(text, "\n")
+	var open []string
+	for i, line := range lines {
+		after := stillOpen([]string{line}, open)
+		if len(open) == 0 && len(after) == 0 {
+			lines[i] = change(line)
+		}
+		open = after
+	}
+	return strings.Join(lines, "\n")
+}
+
+// fixLettered gives a lettered list marker its second space: `A. x` is not a
+// list in Pandoc Markdown, `A.  x` is.
+func fixLettered(text string) string {
+	return outsideCode(text, func(line string) string { return lettered.ReplaceAllString(line, "$1  $2") })
+}
+
+func fix(text string) string {
+	text = fixLettered(text)
+	if fixed, ok := tool(text, "rumdl", append([]string{"fmt", "--quiet"}, rumdlArgs...)...); ok && strings.TrimSpace(fixed) != "" {
+		return fixed
+	}
+	return text
+}
+
+var panacheLine = regexp.MustCompile(`^<stdin>:(\d+):\d+: (?:warning|error)\[([^\]]+)\]: (.*)$`)
+
+func lint(text string) []finding {
+	found := []finding{}
+	lines := strings.Split(text, "\n")
+	add := func(tool, rule string, line int, message string) {
+		at := ""
+		if line >= 1 && line <= len(lines) {
+			at = strings.TrimSpace(lines[line-1])
+		}
+		found = append(found, finding{tool, rule, line, message, at})
+	}
+	if out, ok := tool(text, "rumdl", append([]string{"check", "--output-format", "json"}, rumdlArgs...)...); ok {
+		var hits []struct {
+			Line    int    `json:"line"`
+			Rule    string `json:"rule"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal([]byte(out), &hits) == nil {
+			for _, hit := range hits {
+				add("rumdl", hit.Rule, hit.Line, hit.Message)
+			}
+		}
+	}
+	if out, ok := tool(text, "panache", append([]string{"lint", "--message-format", "short", "-"}, panacheArgs...)...); ok {
+		for _, row := range strings.Split(out, "\n") {
+			if m := panacheLine.FindStringSubmatch(row); m != nil {
+				line, _ := strconv.Atoi(m[1])
+				add("panache", m[2], line, m[3])
+			}
+		}
+	}
+	return found
+}
+
+func widest(lines []string) int {
+	most := 0
+	for _, line := range lines {
+		if n := utf8.RuneCountInString(line); n > most {
+			most = n
+		}
+	}
+	return most
+}
+
+// grid has pandoc redraw one pipe table as a grid table whose cells wrap, the
+// widest setting that fits the limit. ok is false when none fits.
+func grid(table []string) ([]string, bool) {
+	indent := table[0][:len(table[0])-len(strings.TrimLeft(table[0], " "))]
+	room := limit - len(indent)
+	for i, line := range table {
+		table[i] = strings.TrimPrefix(line, indent)
+	}
+	for columns := room; columns >= 40; columns -= 4 {
+		out, ok := tool(strings.Join(table, "\n")+"\n", "pandoc", "-f", "markdown",
+			"-t", "markdown-simple_tables-multiline_tables-pipe_tables+grid_tables", fmt.Sprintf("--columns=%d", columns))
+		if !ok {
+			return nil, false
+		}
+		drawn := strings.Split(strings.TrimRight(out, "\n"), "\n")
+		if widest(drawn) <= room && strings.HasPrefix(strings.TrimSpace(drawn[0]), "+") {
+			for i, line := range drawn {
+				drawn[i] = indent + line
+			}
+			return drawn, true
+		}
+	}
+	return nil, false
+}
+
+var tableRule = regexp.MustCompile(`^\s*\|[\s:|-]+\|?\s*$`)
+
+// fitTables redraws each pipe table wider than the limit. A table that still
+// does not fit is left as it is and reported.
+func fitTables(text string) (string, []finding) {
+	lines := strings.Split(text, "\n")
+	var out, open []string
+	var found []finding
+	for i := 0; i < len(lines); {
+		after := stillOpen([]string{lines[i]}, open)
+		row := len(open) == 0 && len(after) == 0 && strings.HasPrefix(strings.TrimSpace(lines[i]), "|")
+		open = after
+		if !row {
+			out = append(out, lines[i])
+			i++
+			continue
+		}
+		end := i
+		for end < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[end]), "|") {
+			end++
+		}
+		table := append([]string{}, lines[i:end]...)
+		if widest(table) > limit && len(table) >= 2 && tableRule.MatchString(table[1]) {
+			if drawn, ok := grid(append([]string{}, table...)); ok {
+				table = drawn
+			} else {
+				found = append(found, finding{"agent1-paint", "wide-table", i + 1,
+					fmt.Sprintf("table is %d characters wide and cannot be drawn within %d: split it, or turn its cells into a nested list", widest(table), limit),
+					strings.TrimSpace(table[0])})
+			}
+		}
+		out = append(out, table...)
+		i = end
+	}
+	return strings.Join(out, "\n"), found
+}
+
+// format lays the reply out within the limit: Panache when it is installed,
+// this program's own wrap when it is not.
+func format(text string) (string, []finding) {
+	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
+	if out, ok := tool(text, "panache", args...); ok && strings.TrimSpace(out) != "" {
+		text = out
+	} else {
+		text = strings.Join(wrap(strings.Split(text, "\n"), nil), "\n")
+	}
+	return fitTables(text)
+}
+
+// process runs the whole pipeline: the text to show, and what a program could
+// not fix.
+func process(text string) (string, []finding) {
+	fixed := fix(text)
+	found := lint(fixed)
+	shown, tables := format(fixed)
+	return shown, append(found, tables...)
+}

@@ -47,14 +47,17 @@
  *                                 draft may be printed. A draft cleared here
  *                                 is skipped by `judge`. Reads the draft's
  *                                 Markdown on stdin and CLAUDE_CODE_SESSION_ID
- *   width      Stop               reply_width: a reply with a line over 80
- *                                 characters is sent back for a rewrite, at
- *                                 most MAX_REWRITES times in a row, then shown
- *                                 with a warning; code blocks and a line whose
- *                                 last token cannot be wrapped are exempt.
- *                                 While the reply painter is installed and on
- *                                 it wraps prose on screen, so only a wide
- *                                 table row is sent back
+ *   reply      Stop               the reply pipeline's lint: `agent1-paint
+ *                                 lint` fixes what a program can fix in the
+ *                                 reply and names what is left; a reply with a
+ *                                 finding is sent back for a rewrite, at most
+ *                                 MAX_REPLY_REWRITES times in a row, then let
+ *                                 through with a warning. The verdict goes to
+ *                                 <session_id>.reply.json, where the painter
+ *                                 reads it and does not show a reply that is
+ *                                 sent back. With the painter not installed or
+ *                                 off: reply_width, a line over 80 characters
+ *                                 is sent back
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
@@ -85,6 +88,7 @@
  * Example: node --experimental-strip-types harness/hook.ts telegraph status
  */
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -458,7 +462,7 @@ async function judgeQuestion(event: Event, agent: string): Promise<number> {
 }
 
 /**
- * Measure the reply's lines. The rewrite count is in a state file of its own:
+ * Measure the reply's lines, where no painter formats them. The rewrite count is in a state file of its own:
  * the other Stop hooks run at once and would overwrite it.
  */
 /** The reply painter is installed and switched on, so it wraps prose on screen. */
@@ -485,8 +489,51 @@ function replyWidth(event: Event): number {
 	return 0;
 }
 
+const MAX_REPLY_REWRITES = 2; // agent1-paint keeps the same number, as maxRewrites
+type ReplyFinding = { tool: string; rule: string; line: number; message: string; text: string };
+
+/**
+ * Lint the reply with the painter's own pipeline and write the verdict the
+ * painter reads. The verdict is in a state file of its own: the other Stop
+ * hooks run at once and would overwrite it.
+ */
+function replyLint(event: Event): number {
+	const text = event.last_assistant_message;
+	if (!text) return 0;
+	if (!painterWraps()) return replyWidth(event);
+	const ran = spawnSync(join(homedir(), ".local/bin/agent1-paint"), ["lint"], { input: text, encoding: "utf8", timeout: 10_000 });
+	let findings: ReplyFinding[];
+	let before = 0;
+	const path = statePath(event).replace(/\.json$/, ".reply.json");
+	try {
+		findings = JSON.parse(ran.stdout).findings;
+		if (!Array.isArray(findings)) return 0;
+	} catch {
+		return 0; // a painter without `lint`: nothing to judge with
+	}
+	try {
+		before = Number(JSON.parse(readOr(path, "{}")).rewrites) || 0;
+	} catch {
+		// a malformed verdict counts as none
+	}
+	const block = findings.length > 0 && before < MAX_REPLY_REWRITES;
+	const hash = createHash("sha256").update(text.trim()).digest("hex");
+	mkdirSync(STATE_DIR, { recursive: true });
+	writeFileSync(path, `${JSON.stringify({ rewrites: block ? before + 1 : 0, hash, decision: block ? "block" : "show" })}\n`);
+	if (findings.length === 0) return 0;
+	const count = `${findings.length} ${findings.length === 1 ? "finding" : "findings"}`;
+	if (!block) {
+		process.stdout.write(`${JSON.stringify({ systemMessage: `⚠️ reply lint: ${count} left` })}\n`);
+		return 0;
+	}
+	const rows = findings.slice(0, 8).map((f) => `- [${f.rule}] ${f.message}: ${[...f.text].slice(0, 60).join("")}`);
+	const reason = `reply lint: ${count} that no program could fix.\n${rows.join("\n")}\nThe user was not shown that reply. Write the whole reply again with these fixed. Say nothing about this check or the earlier reply.`;
+	process.stdout.write(`${JSON.stringify({ decision: "block", reason })}\n`);
+	return 0;
+}
+
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice|width < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -515,7 +562,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "voice") return voice(readStdin());
 	if (command === "lint") return stop(readStdin());
-	if (command === "width") return replyWidth(readStdin());
+	if (command === "reply") return replyLint(readStdin());
 	if (command === "judge-draft") return judgeDraft();
 	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
 	process.stderr.write(USAGE);

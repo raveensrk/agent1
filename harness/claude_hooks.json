@@ -29,7 +29,7 @@
           {
             "type": "command",
             "command": "[ -x ~/.local/bin/agent1-paint ] && ~/.local/bin/agent1-paint hook || true",
-            "timeout": 5
+            "timeout": 10
           }
         ]
       }
@@ -103,8 +103,8 @@
           },
           {
             "type": "command",
-            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" width",
-            "timeout": 5
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" reply",
+            "timeout": 15
           }
         ]
       }

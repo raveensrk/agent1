@@ -4,21 +4,23 @@
 // lines of a reply at a time. bat colors them with the Pandoc Markdown syntax
 // and the pandoc-dark theme carried in this program, and the colored lines go
 // back as displayContent. bat only colors: every marker stays on screen.
-// Before that, a line of prose over 80 characters is wrapped at a space
-// (wrap.go), so the reply rule holds on screen without a rewrite; a table row,
-// a heading and text inside a code block are left as they are.
 // Display only: the transcript and the model keep the original text.
 //
-// Two things bat cannot do alone:
-//   - Remember across calls. A code block, math block or div can start in one
-//     call and end in a later one, so the lines that opened them are kept in a state file
-//     and put in front of the next call's text.
+// The painter holds a reply back until its last batch, then runs the reply
+// pipeline (pipeline.go) on the whole of it and shows it once: programs fix
+// what they can, lint what is left, and format it within 80 characters. A
+// reply that lint still faults is not shown, because the Stop hook
+// (`hook.ts reply`) sends it back for a rewrite; `agent1-paint lint` gives
+// that hook the same findings.
+//
+// One thing bat cannot do alone:
 //   - Stop Claude Code reading the painted text as Markdown once more and
 //     eating the markers. Each marker character gets a backslash, which
 //     Claude Code removes again when it draws the line.
 //
-// Anything that goes wrong (bat missing, bad input, switch off) prints
-// nothing and exits 0, and Claude Code shows the reply unpainted.
+// A tool that is missing is skipped, and bat missing leaves the reply
+// unpainted. Bad input or the switch off prints nothing and exits 0, and
+// Claude Code shows the reply as it came.
 package main
 
 import (
@@ -41,12 +43,13 @@ import (
 //go:embed bat/syntaxes/Pandoc.sublime-syntax bat/themes/pandoc-dark.tmTheme
 var assets embed.FS
 
-const short = `usage: agent1-paint hook|on|off|status|help
+const short = `usage: agent1-paint hook|lint|on|off|status|help
 
-bat paints Claude Code's replies as Pandoc Markdown (MessageDisplay hook),
-and wraps their prose at 80 characters.
+Shows each Claude Code reply once, when it is complete: fixed, linted,
+formatted within 80 characters and painted by bat as Pandoc Markdown.
 
-  hook     paint one MessageDisplay event: JSON on stdin, JSON on stdout
+  hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
+  lint     print what no program could fix in the reply on stdin, as JSON
   on, off  turn painting on or off, from the next reply (/paint on|off)
   status   say whether it is on, and whether bat is found
   help     long help
@@ -57,7 +60,7 @@ example: agent1-paint status
 `
 
 const long = short + `
-A bare call prints this usage and exits 1; hook, on, off and status run.
+A bare call prints this usage and exits 1; hook, lint, on, off and status run.
 
 Files
   read     ~/.local/state/agent1/paint.json   {"enabled": bool}; absent means on
@@ -65,13 +68,20 @@ Files
            ~/.cache/agent1/paint/bat/         the syntax, the theme and bat's
                                               compiled cache, rebuilt when this
                                               program's copy changes
-           ~/.cache/agent1/paint/state/       one small file per reply that has
-                                              a code block, math block or div open; removed
-                                              when the reply ends, or after 1 h
+           ~/.cache/agent1/paint/state/       a reply held until it ends
+                                              (removed then, or after 1 h), and
+                                              one not shown because it is sent
+                                              back for a rewrite
+  read     ~/.local/state/agent1/sessions/<session_id>.reply.json
+                                              the Stop hook's verdict on the
+                                              last reply: block or show
+
+Programs run when installed, skipped when not: rumdl (fix, lint), panache
+(lint, format), pandoc (a table wider than 80), bat (color).
 
 Environment
   HOME     where the files above live
-  PATH     where bat is looked up
+  PATH     where bat, rumdl, panache and pandoc are looked up
 
 Exit codes
   0  done; for hook also "left unpainted" (off, bat missing, bad input)
@@ -241,65 +251,165 @@ func escape(line string) string {
 }
 
 type event struct {
+	SessionID string `json:"session_id"`
 	MessageID string `json:"message_id"`
 	Delta     string `json:"delta"`
 	Final     bool   `json:"final"`
 }
 
-// hook paints one event. It returns nil output to leave the text unpainted.
-func hook(in io.Reader, out io.Writer) {
-	var batch event
-	if json.NewDecoder(in).Decode(&batch) != nil || batch.Delta == "" || !enabled() {
-		return
-	}
-	if _, err := exec.LookPath("bat"); err != nil {
-		return
-	}
-	env, err := batEnv()
-	if err != nil {
-		return
-	}
-	stateDir := filepath.Join(cacheDir(), "state")
-	state := filepath.Join(stateDir, filepath.Base(batch.MessageID)+".open")
-	var open []string
-	if saved, _ := os.ReadFile(state); len(saved) > 0 {
-		open = strings.Split(string(saved), "\n")
-	}
+// maxRewrites is how many times in a row a reply is sent back before it is
+// shown anyway. hook.ts keeps the same number.
+const maxRewrites = 2
 
-	newline := strings.HasSuffix(batch.Delta, "\n")
-	lines := wrap(strings.Split(strings.TrimSuffix(batch.Delta, "\n"), "\n"), open)
-	painted, ok := paint(lines, open, env)
+// verdict is what the Stop hook wrote about the last reply it judged: its
+// rewrites so far, and that reply's hash and decision, "block" or "show".
+type verdict struct {
+	Rewrites int    `json:"rewrites"`
+	Hash     string `json:"hash"`
+	Decision string `json:"decision"`
+}
+
+func name(id string) string { return regexp.MustCompile(`[^\w-]`).ReplaceAllString(id, "_") }
+
+func hashOf(text string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(text)))
+	return hex.EncodeToString(sum[:])
+}
+
+// stopVerdict is absent until the Stop hook has judged one reply of the
+// session; a session started before that hook was installed never has one.
+func stopVerdict(session string) (verdict, bool) {
+	var v verdict
+	data, err := os.ReadFile(home(".local", "state", "agent1", "sessions", name(session)+".reply.json"))
+	return v, err == nil && json.Unmarshal(data, &v) == nil
+}
+
+// sentBack says whether the Stop hook sends text back for a rewrite. When the
+// hook has judged this very text, its decision; before that, what it will
+// decide: it blocks a reply with findings until maxRewrites in a row. With no
+// verdict yet, nothing says the hook runs in this session, so the reply is
+// shown rather than risk hiding one that is never sent back.
+func sentBack(session, text string) bool {
+	v, ok := stopVerdict(session)
 	if !ok {
-		return
+		return false
 	}
-	if open = stillOpen(lines, open); len(open) > 0 && !batch.Final {
-		os.MkdirAll(stateDir, 0o755)
-		os.WriteFile(state, []byte(strings.Join(open, "\n")), 0o644)
-		// an interrupted reply never sends final: drop what it left behind
-		old, _ := filepath.Glob(filepath.Join(stateDir, "*.open"))
-		for _, path := range old {
-			if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) > time.Hour {
-				os.Remove(path)
-			}
-		}
-	} else {
-		os.Remove(state)
+	if v.Hash == hashOf(text) {
+		return v.Decision == "block"
 	}
-	for i, line := range painted {
-		if strings.TrimSpace(line) != "" {
-			painted[i] = escape(line)
-		}
-	}
-	text := strings.Join(painted, "\n")
-	if newline {
-		text += "\n"
-	}
+	return v.Rewrites < maxRewrites
+}
+
+// withheld is a reply the painter did not show, because lint had findings and
+// the Stop hook sends it back.
+type withheld struct {
+	Hash  string `json:"hash"`
+	Shown string `json:"shown"`
+}
+
+func show(out io.Writer, text string) {
 	var reply bytes.Buffer
 	encoder := json.NewEncoder(&reply)
 	encoder.SetEscapeHTML(false)
 	encoder.Encode(map[string]any{"hookSpecificOutput": map[string]string{
 		"hookEventName": "MessageDisplay", "displayContent": text}})
 	out.Write(reply.Bytes())
+}
+
+// colored has bat paint the whole reply. Unpainted text comes back as it is.
+func colored(text string) string {
+	if _, err := exec.LookPath("bat"); err != nil {
+		return text
+	}
+	env, err := batEnv()
+	if err != nil {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	painted, ok := paint(lines, nil, env)
+	if !ok {
+		return text
+	}
+	for i, line := range painted {
+		if strings.TrimSpace(line) != "" {
+			painted[i] = escape(line)
+		}
+	}
+	return strings.Join(painted, "\n")
+}
+
+// hook holds a reply back until its last batch, then runs the pipeline on the
+// whole of it and shows it once. Nothing is printed while the switch is off,
+// and Claude Code then shows the reply as it came.
+//
+// A reply with findings that the Stop hook sends back is not shown: the
+// rewrite takes its place. It is kept, and shown in front of the next reply
+// if the Stop hook did not send it back after all - a note before a tool call
+// is never judged by that hook.
+func hook(in io.Reader, out io.Writer) {
+	var batch event
+	if json.NewDecoder(in).Decode(&batch) != nil || !enabled() {
+		return
+	}
+	stateDir := filepath.Join(cacheDir(), "state")
+	os.MkdirAll(stateDir, 0o755)
+	held := filepath.Join(stateDir, name(batch.MessageID)+".held")
+	before, _ := os.ReadFile(held)
+	text := string(before) + batch.Delta
+	if !batch.Final {
+		if os.WriteFile(held, []byte(text), 0o644) != nil {
+			return // cannot hold: this batch is shown as it came
+		}
+		// an interrupted reply never sends final: drop what it left behind
+		old, _ := filepath.Glob(filepath.Join(stateDir, "*.held"))
+		for _, path := range old {
+			if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) > time.Hour {
+				os.Remove(path)
+			}
+		}
+		show(out, "")
+		return
+	}
+	os.Remove(held)
+	defer func() { // whatever goes wrong, the reply is shown
+		if recover() != nil {
+			show(out, text)
+		}
+	}()
+
+	var parts []string
+	kept := filepath.Join(stateDir, name(batch.SessionID)+".withheld")
+	if data, err := os.ReadFile(kept); err == nil {
+		var last withheld
+		v, _ := stopVerdict(batch.SessionID)
+		if json.Unmarshal(data, &last) == nil && !(v.Hash == last.Hash && v.Decision == "block") {
+			parts = append(parts, last.Shown)
+		}
+		os.Remove(kept)
+	}
+	if strings.TrimSpace(text) != "" {
+		shown, found := process(text)
+		if len(found) > 0 && batch.SessionID != "" && sentBack(batch.SessionID, text) {
+			data, _ := json.Marshal(withheld{hashOf(text), shown})
+			if os.WriteFile(kept, data, 0o644) != nil {
+				parts = append(parts, shown)
+			}
+		} else {
+			parts = append(parts, shown)
+		}
+	}
+	show(out, colored(strings.Join(parts, "\n\n")))
+}
+
+// lintCommand prints what the pipeline could not fix in the reply on stdin,
+// as JSON, for the Stop hook.
+func lintCommand(in io.Reader, out io.Writer) {
+	text, _ := io.ReadAll(in)
+	_, found := process(string(text))
+	if found == nil {
+		found = []finding{}
+	}
+	json.NewEncoder(out).Encode(map[string]any{"findings": found})
 }
 
 func status() string {
@@ -325,6 +435,8 @@ func main() {
 		fmt.Print(long)
 	case "hook":
 		hook(os.Stdin, os.Stdout)
+	case "lint":
+		lintCommand(os.Stdin, os.Stdout)
 	case "on", "off":
 		if err := setEnabled(command == "on"); err != nil {
 			fmt.Fprintf(os.Stderr, "agent1-paint: %v\n", err)

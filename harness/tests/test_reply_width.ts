@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,10 +57,10 @@ assert.equal(step(long(20), 0).rewrites, 1);
 assert.equal(step("fine", 2).rewrites, 0);
 assert.equal(step(long(20), MAX_REWRITES).rewrites, 0);
 
-// hook.ts width: blocks twice in a row, then shows; a good reply is quiet and resets the count
+// hook.ts reply, no painter: blocks twice in a row, then shows; a good reply is quiet and resets the count
 const dir = mkdtempSync(join(homedir(), "tmp", "reply-width-"));
 const run = (reply: string | null) =>
-	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "width"], {
+	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "reply"], {
 		input: JSON.stringify({ session_id: "w", last_assistant_message: reply }),
 		encoding: "utf8",
 		env: { ...process.env, HOME: dir },
@@ -73,11 +73,26 @@ try {
 	assert.equal(JSON.parse(run(long(20)).stdout).decision, "block", "the count starts again after a shown reply");
 	assert.equal(run("fine").status, 0);
 	assert.equal(JSON.parse(run(long(20)).stdout).decision, "block");
-	// the painter installed and on: prose passes, a table still goes back; switched off: prose goes back again
+	// the painter installed and on: its lint decides, and the verdict is written for it
 	mkdirSync(join(dir, ".local/bin"), { recursive: true });
-	writeFileSync(join(dir, ".local/bin/agent1-paint"), "");
-	assert.equal(run(long(20)).stdout, "", "the painter wraps prose");
-	assert.equal(JSON.parse(run(`| a | ${long(20)} |`).stdout).decision, "block", "a wide table goes back");
+	const painter = join(dir, ".local/bin/agent1-paint");
+	const found = '{"findings":[{"tool":"t","rule":"R1","line":1,"message":"a bad thing","text":"BAD line"}]}';
+	writeFileSync(painter, `#!/bin/sh\nif grep -q BAD; then echo '${found}'; else echo '{"findings":[]}'; fi\n`);
+	chmodSync(painter, 0o755);
+	const verdict = () => JSON.parse(readFileSync(join(dir, ".local/state/agent1/sessions/w.reply.json"), "utf8"));
+	assert.equal(run(long(20)).stdout, "", "wide prose is the formatter's job, not a finding");
+	assert.deepEqual([verdict().rewrites, verdict().decision], [0, "show"]);
+	for (const turn of [1, 2]) {
+		const sent = JSON.parse(run("BAD line").stdout);
+		assert.equal(sent.decision, "block", `reply ${turn} with a finding goes back`);
+		assert.match(sent.reason, /^reply lint: 1 finding that no program could fix\.\n- \[R1\] a bad thing: BAD line\nThe user was not shown/);
+		assert.deepEqual([verdict().rewrites, verdict().decision], [turn, "block"]);
+	}
+	assert.equal(verdict().hash.length, 64);
+	assert.equal(JSON.parse(run("BAD line").stdout).systemMessage, "⚠️ reply lint: 1 finding left", "then it is let through");
+	assert.deepEqual([verdict().rewrites, verdict().decision], [0, "show"]);
+	writeFileSync(painter, "#!/bin/sh\necho 'agent1-paint: lint is not a command' >&2; exit 1\n");
+	assert.equal(run("BAD line").stdout, "", "a painter without lint judges nothing");
 	mkdirSync(join(dir, ".local/state/agent1"), { recursive: true });
 	writeFileSync(join(dir, ".local/state/agent1/paint.json"), '{"enabled": false}');
 	assert.equal(JSON.parse(run(long(20)).stdout).decision, "block", "painter off: prose goes back");

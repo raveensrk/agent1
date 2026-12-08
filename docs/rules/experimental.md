@@ -59,24 +59,35 @@ and a new session starts fresh.
 6. The telegraph voice is off while this rule lives (`/telegraph off`).
 7. In Claude Code a hook repeats this on every prompt: `hook.ts voice`.
 
-Keep every line of a reply to 80 characters or fewer, tables included. A
-table that would run wider is split, or its cells become a nested list.
+Keep every line of a reply to 80 characters or fewer, tables included.
 
-In Claude Code, never break a paragraph or a list item by hand: write it as
-one line and the reply painter wraps it at 80. A line broken early stays
-short, because the painter cannot join lines. Where no painter runs (pi, or
-the painter off), wrap prose at a space before column 81.
+In Claude Code a pipeline does this before a reply is shown, so write the
+reply plainly and leave the layout to it. The reply painter holds the reply
+until it is complete, then:
 
-1. Exempt: a line whose only overflow is one unbreakable token, such as a
-   URL, a path or a command.
-2. Exempt: text shown as it is, such as command output, a diff or a quote
-   of a file. Put it in a fenced code block: the check exempts those.
-3. In Claude Code the reply painter wraps wide prose on screen
-   ([wrap.go](../../harness/paint/wrap.go)), so nothing is written twice.
-   A wide table row cannot be wrapped: a check sends that reply back
-   ([reply_width.ts](../../harness/extensions/reply_width.ts),
-   `hook.ts width`). In pi, and with the painter off, the check sends back
-   wide prose too.
+1. Fix: programs repair what has one clear answer, such as a list with no
+   blank line above it (`rumdl fmt`, and one space after a lettered marker).
+2. Lint: `rumdl check` and `panache lint` name what is left, such as a
+   footnote mark with no footnote.
+3. Rewrite: a reply with a finding is not shown. The Stop hook
+   (`hook.ts reply`) sends it back, 2 times in a row at most.
+4. Format: `panache format` wraps prose at 80 and joins lines broken early;
+   pandoc redraws a table still wider than 80 with wrapped cells.
+5. Paint and show, once.
+
+So in Claude Code, never break a paragraph or a list item by hand: write it
+as one line. The code is in [pipeline.go](../../harness/paint/pipeline.go).
+The switch is `agent1-paint off`.
+
+Where no painter runs (pi, or the painter off), wrap prose at a space before
+column 81, and split a table that would run wider or turn its cells into a
+nested list; [reply_width.ts](../../harness/extensions/reply_width.ts) sends
+a wide reply back. Exempt there:
+
+1. A line whose only overflow is one unbreakable token, such as a URL, a
+   path or a command.
+2. Text shown as it is, such as command output, a diff or a quote of a file.
+   Put it in a fenced code block.
 
 ## Self improvement
 

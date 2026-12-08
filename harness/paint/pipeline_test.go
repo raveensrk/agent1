@@ -1,0 +1,149 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func need(t *testing.T, tools ...string) {
+	for _, name := range tools {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skipf("%s is not installed", name)
+		}
+	}
+}
+
+func TestFixLettered(t *testing.T) {
+	in := "A. one space\nB.  two already\n    C. nested\n> D. quoted\nA sentence. Not a marker.\n```\nE. in code\n```"
+	want := "A.  one space\nB.  two already\n    C.  nested\n> D.  quoted\nA sentence. Not a marker.\n```\nE. in code\n```"
+	if got := fixLettered(in); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestFixAndLint(t *testing.T) {
+	need(t, "rumdl", "panache")
+	fixed := fix("Steps:\n- one\n- two\n\n```\ncode\n```\n")
+	for _, want := range []string{"Steps:\n\n- one", "```text\ncode"} {
+		if !strings.Contains(fixed, want) {
+			t.Errorf("fix left %q out of %q", want, fixed)
+		}
+	}
+	if found := lint(fixed); len(found) != 0 {
+		t.Errorf("a fixed reply still has findings: %+v", found)
+	}
+	found := lint("A note.[^9]\n")
+	if len(found) == 0 || found[0].Line != 1 || found[0].Text != "A note.[^9]" {
+		t.Errorf("an undefined footnote is not found: %+v", found)
+	}
+	good := "## ❓ Pick one\n\n> Context.\n\nA.  **Yes** ⭐ ***(recommended)***\n    - Detail.\n\nB.  **No**\n\n::: {.warning}\nCareful.\n:::\n"
+	if found := lint(fix(good)); len(found) != 0 {
+		t.Errorf("a good reply has findings: %+v", found)
+	}
+}
+
+func TestFormat(t *testing.T) {
+	need(t, "panache", "pandoc")
+	cell := strings.TrimSpace(strings.Repeat("word ", 30))
+	shown, found := format(strings.TrimSpace(strings.Repeat("word ", 40)) + "\n\n| a | b |\n| - | - |\n| " + cell + " | y |\n\n```text\n" + cell + "\n```\n")
+	if len(found) != 0 {
+		t.Errorf("findings: %+v", found)
+	}
+	fence := false
+	for _, line := range strings.Split(shown, "\n") {
+		if strings.HasPrefix(line, "```") {
+			fence = !fence
+		}
+		if !fence && len([]rune(line)) > limit {
+			t.Errorf("line over the limit: %q", line)
+		}
+	}
+	if !strings.Contains(shown, "+---") || !strings.Contains(shown, cell) {
+		t.Errorf("the wide table is not a grid table, or the code block changed:\n%s", shown)
+	}
+	// a table no setting can fit is left alone and reported
+	wide := "| " + strings.Repeat("c | ", 60) + "\n|" + strings.Repeat(" - |", 60) + "\n| " + strings.Repeat("1 | ", 60)
+	if _, found := fitTables(wide); len(found) != 1 || found[0].Rule != "wide-table" {
+		t.Errorf("an unfittable table is not reported: %+v", found)
+	}
+}
+
+// send gives hook one event and returns what would be displayed: the text,
+// "" for hidden, or "<original>" when hook printed nothing.
+func send(session, message, delta string, final bool) string {
+	in, _ := json.Marshal(event{session, message, delta, final})
+	var out bytes.Buffer
+	hook(bytes.NewReader(in), &out)
+	if out.Len() == 0 {
+		return "<original>"
+	}
+	var reply struct {
+		Output struct {
+			Text string `json:"displayContent"`
+		} `json:"hookSpecificOutput"`
+	}
+	json.Unmarshal(out.Bytes(), &reply)
+	return ansi.ReplaceAllString(reply.Output.Text, "")
+}
+
+func TestHookHoldsThenShowsOnce(t *testing.T) {
+	need(t, "rumdl", "panache")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	judged := func(session, body string) {
+		dir := filepath.Join(home, ".local", "state", "agent1", "sessions")
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, session+".reply.json"), []byte(body), 0o644)
+	}
+	blocked := func(text string) string {
+		return `{"rewrites":1,"hash":"` + hashOf(text) + `","decision":"block"}`
+	}
+	bad, good := "A note.[^9]\n", "The rewrite, clean.\n"
+
+	// held until final, then shown whole
+	if got := send("s", "m1", "First line.\n", false); got != "" {
+		t.Errorf("a batch before the last is shown: %q", got)
+	}
+	if got := send("s", "m1", "", true); !strings.Contains(got, "First line.") {
+		t.Errorf("the reply is not shown at its end: %q", got)
+	}
+	// no verdict yet in this session: a reply with a finding is shown, not risked
+	if got := send("s", "m2", bad, true); !strings.Contains(got, "A note.") {
+		t.Errorf("without a Stop verdict the reply is hidden: %q", got)
+	}
+	// the Stop hook runs here: the reply is hidden, and the rewrite takes its place
+	judged("a", `{"rewrites":0,"hash":"","decision":"show"}`)
+	if got := send("a", "m1", bad, true); got != "" {
+		t.Errorf("a reply that is sent back is shown: %q", got)
+	}
+	judged("a", blocked(bad))
+	if got := send("a", "m2", good, true); strings.Contains(got, "A note.") || !strings.Contains(got, "The rewrite") {
+		t.Errorf("after a block: %q", got)
+	}
+	// a note before a tool call is never judged: it is shown with the next reply
+	judged("b", `{"rewrites":0,"hash":"","decision":"show"}`)
+	send("b", "m1", bad, true)
+	if got := send("b", "m2", good, true); !strings.Contains(got, "A note.") || !strings.Contains(got, "The rewrite") {
+		t.Errorf("an unjudged note is lost: %q", got)
+	}
+	// after maxRewrites in a row the reply is shown
+	judged("c", `{"rewrites":2,"hash":"x","decision":"block"}`)
+	if got := send("c", "m1", bad, true); !strings.Contains(got, "A note.") {
+		t.Errorf("the reply after the last rewrite is hidden: %q", got)
+	}
+	// the Stop hook already let this very text through
+	judged("d", `{"rewrites":0,"hash":"`+hashOf(bad)+`","decision":"show"}`)
+	if got := send("d", "m1", bad, true); !strings.Contains(got, "A note.") {
+		t.Errorf("a reply the Stop hook let through is hidden: %q", got)
+	}
+	// switched off: nothing is printed, Claude Code shows the reply as it came
+	setEnabled(false)
+	if got := send("s", "m9", good, true); got != "<original>" {
+		t.Errorf("switched off: %q", got)
+	}
+}
