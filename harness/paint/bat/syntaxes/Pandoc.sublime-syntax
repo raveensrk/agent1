@@ -76,12 +76,15 @@ contexts:
       push: math_block
     - match: '^\s*\|[\s:|+-]+\|\s*$'
       scope: punctuation.definition.table.pandoc.rule
-    # A grid table's border, such as +----+ or +====+ under the header. Its
-    # = signs are not ==highlight== marks.
+    # A table starts here. Its header's borders get their own color: in a
+    # grid table, everything down to the +====+ line; in a pipe table, the
+    # first row and the | --- | line under it. The = signs of a grid border
+    # are not ==highlight== marks.
     - match: '^\s*\+[-=:+]+\+\s*$'
-      scope: punctuation.definition.table.pandoc.rule
+      scope: punctuation.definition.table.pandoc.header
+      push: grid_head
     - match: '^\s*(?=\|.*\|\s*$)'
-      push: table_row
+      push: pipe_head
     - match: '^(?=.*⭐)'
       push: recommended
     - match: '^(?=.*❓)'
@@ -248,8 +251,35 @@ contexts:
     - meta_content_scope: markup.quote.pandoc
     - include: eol
     - include: inline
-  table_row:
-    - include: eol
+  grid_head:
+    - match: '^\s*\+=[=:+]*\+\s*$'
+      scope: punctuation.definition.table.pandoc.header
+      set: table_body
+    - match: '^\s*\+[-:+]+\+\s*$'
+      scope: punctuation.definition.table.pandoc.header
+    - match: '^(?!\s*[|+])'
+      pop: true
+    - match: '\|'
+      scope: punctuation.definition.table.pandoc.header
+    - include: inline
+
+  pipe_head:
+    - match: '^\s*\|[\s:|+-]+\|\s*$'
+      scope: punctuation.definition.table.pandoc.header
+      set: table_body
+    - match: '^(?!\s*\|)'
+      pop: true
+    - match: '\|'
+      scope: punctuation.definition.table.pandoc.header
+    - include: inline
+
+  table_body:
+    - match: '^(?!\s*[|+])'
+      pop: true
+    - match: '^\s*\+[-=:+]+\+\s*$'
+      scope: punctuation.definition.table.pandoc.rule
+    - match: '^\s*\|[\s:|+-]+\|\s*$'
+      scope: punctuation.definition.table.pandoc.rule
     - match: '\|'
       scope: punctuation.definition.table.pandoc
     - include: inline
