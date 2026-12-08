@@ -47,6 +47,11 @@
  *                                 draft may be printed. A draft cleared here
  *                                 is skipped by `judge`. Reads the draft's
  *                                 Markdown on stdin and CLAUDE_CODE_SESSION_ID
+ *   width      Stop               reply_width: a reply with a line over 80
+ *                                 characters is sent back for a rewrite, at
+ *                                 most MAX_REWRITES times in a row, then shown
+ *                                 with a warning; code blocks and a line whose
+ *                                 last token cannot be wrapped are exempt
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
@@ -89,6 +94,7 @@ import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shar
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
 import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
+import { step as widthStep } from "./extensions/reply_width.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 
@@ -448,8 +454,26 @@ async function judgeQuestion(event: Event, agent: string): Promise<number> {
 	return 0;
 }
 
+/**
+ * Measure the reply's lines. The rewrite count is in a state file of its own:
+ * the other Stop hooks run at once and would overwrite it.
+ */
+function replyWidth(event: Event): number {
+	if (!event.last_assistant_message) return 0;
+	const path = statePath(event).replace(/\.json$/, ".width.json");
+	const before = Number(JSON.parse(readOr(path, "{}")).rewrites) || 0;
+	const { verdict, rewrites } = widthStep(event.last_assistant_message, before);
+	if (rewrites !== before) {
+		mkdirSync(STATE_DIR, { recursive: true });
+		writeFileSync(path, `${JSON.stringify({ rewrites })}\n`);
+	}
+	if (verdict.kind === "rewrite") process.stdout.write(`${JSON.stringify({ decision: "block", reason: verdict.reason })}\n`);
+	if (verdict.kind === "show") process.stdout.write(`${JSON.stringify({ systemMessage: verdict.warning })}\n`);
+	return 0;
+}
+
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice|width < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -478,6 +502,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "voice") return voice(readStdin());
 	if (command === "lint") return stop(readStdin());
+	if (command === "width") return replyWidth(readStdin());
 	if (command === "judge-draft") return judgeDraft();
 	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
 	process.stderr.write(USAGE);

@@ -66,7 +66,10 @@ or its cells become a nested list.
 1. Exempt: a line whose only overflow is one unbreakable token, such as a
    URL, a path or a command.
 2. Exempt: text shown as it is, such as command output, a diff or a quote
-   of a file.
+   of a file. Put it in a fenced code block: the check exempts those.
+3. In Claude Code and pi a check measures each reply and sends a wide one
+   back: [reply_width.ts](../../harness/extensions/reply_width.ts),
+   `hook.ts width`.
 
 ## Self improvement
 
