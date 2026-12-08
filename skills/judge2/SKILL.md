@@ -28,8 +28,8 @@ on, and list each question with the answer taken under Notes.
 2. Pick the factors: [Factors](#factors).
 3. Get proof for each factor: [Proof](#proof).
 4. Score: [Score](#score).
-5. Reply in the session with the [Report](#report), then stop. Fix nothing
-   and offer nothing: the user decides what happens next.
+5. Reply in the session with the [Report](#report).
+6. Pass: stop. Fail: go on to [Rounds](#rounds).
 
 ## Factors
 
@@ -69,6 +69,25 @@ measured time, a picture of the screen.
 - Pass: the overall is 9 or 10 and no factor is under 7. Anything else
   fails.
 - A `not measured` factor is left out of the pass rule.
+
+## Rounds
+
+A round is one run of steps 2 to 5. A failed round is followed by fixes and
+a new round, 5 rounds at most.
+
+1. The judge never fixes. After a failed report, the session that ran the
+   skill fixes the gaps and bugs, then runs steps 2 to 5 again on the changed
+   work.
+2. Stop at the first pass, or after round 5.
+3. Keep the same factors in every round, so the scores can be compared.
+4. A new round reads the changed work fresh and gets new proof. It never
+   reuses an old score.
+5. Work this session did not make: ask once before the first fix. A no ends
+   it at round 1.
+6. No user to ask: one round only. The caller decides what to fix.
+7. The last reply has one table with a row for each round: the overall
+   score, each factor's score, and what was fixed before it. After round 5
+   with no pass, say so and list the gaps left.
 
 ## Report
 
