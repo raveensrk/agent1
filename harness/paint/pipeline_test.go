@@ -147,3 +147,45 @@ func TestHookHoldsThenShowsOnce(t *testing.T) {
 		t.Errorf("switched off: %q", got)
 	}
 }
+
+func TestUnescapeRowKeepsBordersInLine(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{`| \# | Check |`, `| #  | Check |`},
+		{`| a \* b | \$5 |`, `| a * b  | $5  |`},
+		{"| `a\\*b` | x |", "| `a\\*b` | x |"},
+		{`| a \| b | x |`, `| a \| b | x |`},
+		{`| \\ | x |`, `| \  | x |`},
+		{`+====+=====+`, `+====+=====+`},
+	}
+	for _, c := range cases {
+		if got := unescapeRow(c.in); got != c.want {
+			t.Errorf("unescapeRow(%q) = %q, want %q", c.in, got, c.want)
+		}
+		if len(unescapeRow(c.in)) != len(c.in) {
+			t.Errorf("unescapeRow(%q) changed the width", c.in)
+		}
+	}
+}
+
+func TestGridHeaderShowsNoBackslash(t *testing.T) {
+	if _, err := exec.LookPath("pandoc"); err != nil {
+		t.Skip("needs pandoc")
+	}
+	table := []string{
+		"| # | Check               | Detail                                                                   |",
+		"| - | ------------------- | ------------------------------------------------------------------------ |",
+		"| 1 | Git state           | agent1 and the site are clean and pushed, and a few more words to wrap |",
+	}
+	drawn, ok := grid(table)
+	if !ok {
+		t.Fatal("grid did not fit the table")
+	}
+	if strings.Contains(drawn[1], `\#`) {
+		t.Errorf("header still has a backslash: %q", drawn[1])
+	}
+	for _, line := range drawn {
+		if len(line) != len(drawn[0]) {
+			t.Errorf("row %q is not as wide as the border %q", line, drawn[0])
+		}
+	}
+}

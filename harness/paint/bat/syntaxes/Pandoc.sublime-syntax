@@ -76,6 +76,10 @@ contexts:
       push: math_block
     - match: '^\s*\|[\s:|+-]+\|\s*$'
       scope: punctuation.definition.table.pandoc.rule
+    # A grid table's border, such as +----+ or +====+ under the header. Its
+    # = signs are not ==highlight== marks.
+    - match: '^\s*\+[-=:+]+\+\s*$'
+      scope: punctuation.definition.table.pandoc.rule
     - match: '^\s*(?=\|.*\|\s*$)'
       push: table_row
     - match: '^(?=.*⭐)'

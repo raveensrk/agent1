@@ -149,12 +149,42 @@ func grid(table []string) ([]string, bool) {
 		drawn := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		if widest(drawn) <= room && strings.HasPrefix(strings.TrimSpace(drawn[0]), "+") {
 			for i, line := range drawn {
-				drawn[i] = indent + line
+				drawn[i] = indent + unescapeRow(line)
 			}
 			return drawn, true
 		}
 	}
 	return nil, false
+}
+
+// unescapeRow drops the backslashes pandoc puts before punctuation in a grid
+// table row, such as \# at the start of a cell, so a reader sees # and not \#.
+// Each dropped backslash becomes a space at the end of its cell, so the
+// borders stay in line. An escaped | stays escaped: unescaped it would read as
+// a border. Code spans are left alone: pandoc escapes nothing inside them.
+func unescapeRow(line string) string {
+	if !strings.HasPrefix(strings.TrimSpace(line), "|") {
+		return line
+	}
+	var b strings.Builder
+	dropped, code := 0, false
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case c == '`':
+			code = !code
+		case c == '\\' && !code && i+1 < len(line) && line[i+1] != '|' && strings.IndexByte("!\"#$%&'()*+,-./:;<=>?@[\\]^_{}~", line[i+1]) >= 0:
+			dropped++
+			i++
+			b.WriteByte(line[i])
+			continue
+		case c == '|' && !code && (i == 0 || line[i-1] != '\\'):
+			b.WriteString(strings.Repeat(" ", dropped))
+			dropped = 0
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 var tableRule = regexp.MustCompile(`^\s*\|[\s:|-]+\|?\s*$`)
