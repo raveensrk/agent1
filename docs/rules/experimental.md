@@ -59,6 +59,15 @@ and a new session starts fresh.
 6. The telegraph voice is off while this rule lives (`/telegraph off`).
 7. In Claude Code a hook repeats this on every prompt: `hook.ts voice`.
 
+Keep every line of a reply to 80 characters or fewer, tables included. Wrap
+prose at a space before column 81. A table that would run wider is split,
+or its cells become a nested list.
+
+1. Exempt: a line whose only overflow is one unbreakable token, such as a
+   URL, a path or a command.
+2. Exempt: text shown as it is, such as command output, a diff or a quote
+   of a file.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
