@@ -59,9 +59,13 @@ and a new session starts fresh.
 6. The telegraph voice is off while this rule lives (`/telegraph off`).
 7. In Claude Code a hook repeats this on every prompt: `hook.ts voice`.
 
-Keep every line of a reply to 80 characters or fewer, tables included. Wrap
-prose at a space before column 81. A table that would run wider is split,
-or its cells become a nested list.
+Keep every line of a reply to 80 characters or fewer, tables included. A
+table that would run wider is split, or its cells become a nested list.
+
+In Claude Code, never break a paragraph or a list item by hand: write it as
+one line and the reply painter wraps it at 80. A line broken early stays
+short, because the painter cannot join lines. Where no painter runs (pi, or
+the painter off), wrap prose at a space before column 81.
 
 1. Exempt: a line whose only overflow is one unbreakable token, such as a
    URL, a path or a command.
