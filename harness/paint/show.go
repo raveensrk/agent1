@@ -241,7 +241,7 @@ func reply(all []example) string {
 			fmt.Fprintf(&b, "# %s\n\n", group)
 		}
 		f := codeFence(ex.Text)
-		fmt.Fprintf(&b, "**%s**\n\n%smarkdown\n%s\n%s\n\n%s\n\n---\n\n", ex.Name, f, ex.Text, f, ex.Text)
+		fmt.Fprintf(&b, "**%s**\n\n%stext\n%s\n%s\n\n%s\n\n---\n\n", ex.Name, f, ex.Text, f, ex.Text)
 	}
 	return strings.TrimSuffix(b.String(), "---\n\n")
 }
