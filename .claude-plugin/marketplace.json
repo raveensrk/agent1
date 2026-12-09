@@ -9,6 +9,11 @@
       "name": "agents",
       "source": "./",
       "description": "agent1 harness: skills, commands, guards, lint and rules hooks"
+    },
+    {
+      "name": "paint-pane",
+      "source": "./mods/paint-pane",
+      "description": "Paints each assistant reply in place with agent1-paint"
     }
   ]
 }
