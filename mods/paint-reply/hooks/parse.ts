@@ -13,6 +13,7 @@ export function parse(text: string): Line[] {
     let m: RegExpExecArray | null
     const push = (t: string) => {
       t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~^=:<>@$"'])/g, '$1')
+      t = t.replace(/\u200a$/, '') // the painter's hair space after a URL
       if (t) line.push({ t, ...style })
     }
     while ((m = re.exec(raw))) {

@@ -24,3 +24,8 @@ test('a background color is kept', () => {
   const [line] = parse('\x1b[38;2;0;0;0;48;2;255;215;95mmarked\x1b[0m')
   expect(line).toEqual([{ t: 'marked', c: '#000000', bg: '#ffd75f' }])
 })
+
+test('the hair space after a URL is dropped', () => {
+  const [line] = parse('\x1b[38;2;1;2;3mhttps://example.com\u200a\x1b[0m)')
+  expect(line?.[0]?.t).toBe('https://example.com')
+})
