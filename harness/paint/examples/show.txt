@@ -133,6 +133,29 @@ def greet(name):
     return f"Hello, {name}"
 ```
 
+@@ Blocks | Diff block | punctuation.definition.fence.pandoc
+```diff
+@@ -1,2 +1,2 @@
+ keep this line
+-old line
++new line
+```
+
+@@ Blocks | TypeScript block | punctuation.definition.fence.pandoc
+```ts
+const total: number = items.length;
+```
+
+@@ Blocks | HTML block | punctuation.definition.fence.pandoc
+```html
+<p class="note">Hello</p>
+```
+
+@@ Blocks | Markdown block | punctuation.definition.fence.pandoc
+```markdown
+# A heading inside a code block
+```
+
 @@ Blocks | Math block | markup.math.pandoc
 $$
 E = mc^2
