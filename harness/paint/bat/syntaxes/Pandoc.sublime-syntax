@@ -209,7 +209,7 @@ contexts:
     - meta_scope: markup.recommended.pandoc
     - match: '^\s*(\(?(?:\d+|#|@[\w-]*|[A-Za-z]|[ivxIVX]+)[.)])\s'
       captures: {1: punctuation.definition.list.pandoc}
-    - match: '⭐[^\n]*?(?=$)'
+    - match: '⭐'
       scope: markup.recommended.mark.pandoc
     - include: eol
     - include: inline
