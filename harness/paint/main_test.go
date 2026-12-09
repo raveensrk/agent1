@@ -80,7 +80,7 @@ func TestSetextHeadingText(t *testing.T) {
 
 func TestHideMarkers(t *testing.T) {
 	in := "\x1b[38;2;88;88;89m**\x1b[0m\x1b[1mbold\x1b[0m\x1b[38;2;88;88;89m**\x1b[0m \x1b[38;2;88;88;90m\\*\x1b[0m"
-	got := ansi.ReplaceAllString(hideMarkers(in), "")
+	got := ansi.ReplaceAllString(hideMarkers(in, false), "")
 	if got != "bold *" {
 		t.Fatalf("got %q", got)
 	}
@@ -95,13 +95,16 @@ func TestPlainTablesRealigns(t *testing.T) {
 }
 
 func TestHideEscapesAndQuote(t *testing.T) {
-	got := ansi.ReplaceAllString(hideMarkers("\x1b[38;2;208;208;208m\\*s\\*\x1b[0m"), "")
+	got := ansi.ReplaceAllString(hideMarkers("\x1b[38;2;208;208;208m\\*s\\*\x1b[0m", false), "")
 	if got != "*s*" {
 		t.Fatalf("escape: %q", got)
 	}
-	got = ansi.ReplaceAllString(hideMarkers("\x1b[38;2;128;128;131m> \x1b[0mA"), "")
-	if got != "A" {
+	got = ansi.ReplaceAllString(hideMarkers("\x1b[38;2;128;128;131m> \x1b[0mA", false), "")
+	if got != "│ A" {
 		t.Fatalf("quote: %q", got)
+	}
+	if got := hideMarkers("\\*s\\*", true); got != "\\*s\\*" {
+		t.Fatalf("code: %q", got)
 	}
 }
 
@@ -120,7 +123,7 @@ func TestRealBatHidesMarkers(t *testing.T) {
 	got = regexp.MustCompile(`\\(.)`).ReplaceAllString(got, "$1") // the mod's unescape
 	got = strings.ReplaceAll(got, " ", "")
 	want := "Some bold and it, code, gone, hi, *star*.\n\n" +
-		"A quote.\n\nIn a div.\n\n" +
+		"│ A quote.\n\nIn a div.\n\n" +
 		"Read the manual (https://example.com/m).\n\n" +
 		"| A   | B   |\n| --- | --- |\n| x   | y   |"
 	if got != want {

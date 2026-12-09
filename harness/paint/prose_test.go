@@ -1,0 +1,33 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestProseRenders(t *testing.T) {
+	cases := map[string]string{
+		"Area x^2^, and water is H~2~O.":         "Area x², and water is H₂O.",
+		"The area is $\\pi r^2$.":                "The area is π r².",
+		"A word in [Small Caps]{.smallcaps}.":    "A word in Sᴍᴀʟʟ Cᴀᴘꜱ.",
+		"A [span of words]{.note} with a class.": "A span of words with a class.",
+		"[@doe2020, p. 12] shows it.":            "(doe2020, p. 12) shows it.",
+		"See <https://pandoc.org> for more.":     "See https://pandoc.org for more.",
+		"- [ ] Write\n- [x] Draw":                "☐ Write\n☑ Draw",
+		"#. One\n#. Two":                         "1. One\n2. Two",
+		"(@) One\n(@) Two":                       "(1) One\n(2) Two",
+		"Hook\n:   A program.":                   "**Hook**\n    A program.",
+		"Above.\n\n* * *\n\nBelow.":              "Above.\n\n" + strings.Repeat("─", 40) + "\n\nBelow.",
+		"Read [it][m].\n\n[m]: https://x.org":    "Read [it][m].\n",
+		"A claim.[^1]\n\n[^1]: The source.":      "A claim.¹\n\n\n¹ The source.",
+		"Here.^[Inline note.]\n\nNext.":          "Here.¹\n\n¹ Inline note.\nNext.",
+		"$$\nE = mc^2\n$$":                       "$$\nE = mc²\n$$",
+		"Run `x^2^ $a$` here.":                   "Run `x^2^ $a$` here.",
+		"```text\nx^2^ and \\*s\\*\n```":         "```text\nx^2^ and \\*s\\*\n```",
+	}
+	for in, want := range cases {
+		if got := prose(in); got != want {
+			t.Errorf("prose(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

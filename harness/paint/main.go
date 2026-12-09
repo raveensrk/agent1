@@ -364,7 +364,7 @@ func colored(text string) string {
 	}
 	hide := markersHidden()
 	if hide {
-		text = plainTables(text)
+		text = prose(plainTables(text))
 	}
 	lines := strings.Split(text, "\n")
 	painted, ok := paint(lines, nil, env)
@@ -392,7 +392,7 @@ func colored(text string) string {
 			continue // a div's ::: lines are markers too
 		}
 		if hide {
-			line = hideMarkers(line)
+			line = hideMarkers(line, inCode(open))
 			if strings.TrimSpace(ansi.ReplaceAllString(line, "")) == "" && strings.TrimSpace(lines[i]) != "" {
 				open = stillOpen(lines[i:i+1], open)
 				continue // a line that held only markers, such as $$
@@ -650,13 +650,25 @@ var (
 // hideMarkers renders a painted line: markers go, an escaped character
 // stays plain, strikeout gets its line, a link's URL follows its text in
 // brackets.
-func hideMarkers(line string) string {
+func hideMarkers(line string, code bool) string {
+	if code {
+		return line // a code block shows its text as written
+	}
 	line = linkURL.ReplaceAllString(line, "\x1b[38;2;108;108;108m ($1)\x1b[0m")
 	line = markerRun.ReplaceAllString(line, "")
 	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
 	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;128;128;128m")
-	return quoteMark.ReplaceAllString(line, "")
+	return quoteMark.ReplaceAllString(line, "\x1b[38;2;108;108;108m│ \x1b[0m")
+}
+
+// inCode says whether the innermost open block is a code block.
+func inCode(open []string) bool {
+	if len(open) == 0 {
+		return false
+	}
+	top := strings.TrimSpace(open[len(open)-1])
+	return strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~")
 }
 
 var (
