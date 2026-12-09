@@ -69,8 +69,10 @@ readability.
 3. When it says to print, print that text unchanged, as the end of the
    reply. A note line it gives, such as `⚠️ judge: 8/10`, goes above the
    heading.
-4. The Stop hook skips a question cleared this way. A changed one is judged
-   again after it is printed.
+4. The Stop hook skips a question cleared this way. A changed or skipped
+   one meets the painter's gate: the gate judges it before it is shown, and
+   one that fails is sent back unseen. With the painter off, the Stop hook
+   judges it after it is printed.
 
 **Example:**
 

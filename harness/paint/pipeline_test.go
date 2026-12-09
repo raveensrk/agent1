@@ -148,6 +148,32 @@ func TestHookHoldsThenShowsOnce(t *testing.T) {
 	}
 }
 
+// The gate: a question the judge fails is never shown, one it passes is, and
+// a gate that cannot run hides nothing.
+func TestGateHidesFailedQuestion(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	gate := filepath.Join(home, "gate.sh")
+	os.WriteFile(gate, []byte("#!/bin/sh\nif grep -q Weak; then echo block; else echo show; fi\n"), 0o755)
+	saved := gateCommand
+	defer func() { gateCommand = saved }()
+	gateCommand = []string{gate}
+	weak, fine := "## ❓ Weak question?\n", "## ❓ Fine question?\n"
+	if got := send("q", "m1", weak, true); got != "" {
+		t.Errorf("a question the gate fails is shown: %q", got)
+	}
+	if got := send("q", "m2", fine, true); strings.Contains(got, "Weak") || !strings.Contains(got, "Fine question") {
+		t.Errorf("after a gate block: %q", got)
+	}
+	if got := send("", "m3", weak, true); !strings.Contains(got, "Weak") {
+		t.Errorf("without a session the gate hides the reply: %q", got)
+	}
+	gateCommand = []string{filepath.Join(home, "missing")}
+	if got := send("q", "m4", weak, true); !strings.Contains(got, "Weak") {
+		t.Errorf("a gate that cannot run hides the reply: %q", got)
+	}
+}
+
 func TestUnescapeRowKeepsBordersInLine(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{`| \# | Check |`, `| #  | Check |`},

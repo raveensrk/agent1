@@ -114,6 +114,15 @@ const printed = { session_id: "draft", last_assistant_message: `⚠️ judge: fo
 assert.equal(run(["judge"], printed, dir).stdout, "", "a cleared question is not judged again");
 const other = { session_id: "draft", last_assistant_message: bare.replace("one", "two") };
 assert.equal(JSON.parse(run(["judge"], other, dir).stdout).decision, "block", "any other question still is");
+// judge-gate: the painter's gate judges before the user sees it; judge reuses that verdict
+const gateRun = (session: string, input: string) =>
+	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "judge-gate", session], { input, encoding: "utf8", env: { ...process.env, HOME: dir } });
+assert.equal(gateRun("gate", bare).stdout, "block\n", "the gate holds a failing question back");
+const reused = JSON.parse(run(["judge"], { session_id: "gate", last_assistant_message: bare }, dir).stdout);
+assert.match(reused.reason, /No context/, "judge sends back with the gate's reason");
+assert.equal(gateRun("draft", printed.last_assistant_message).stdout, "show\n", "a cleared question passes the gate");
+assert.equal(gateRun("gate", "no question").stdout, "show\n", "a reply with no question passes");
+assert.equal(gateRun("", bare).status, 1, "the gate needs a session");
 const none = draftRun("no question here");
 assert.equal(none.status, 1);
 assert.match(none.stderr, /^hook\.ts: judge-draft found no question/);

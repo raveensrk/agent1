@@ -47,6 +47,11 @@
  *                                 draft may be printed. A draft cleared here
  *                                 is skipped by `judge`. Reads the draft's
  *                                 Markdown on stdin and CLAUDE_CODE_SESSION_ID
+ *   judge-gate SESSION_ID < REPLY.md
+ *                                 the reply painter's gate: judges a question
+ *                                 in the reply before the user sees it and
+ *                                 prints block or show; `judge` reuses the
+ *                                 verdict. A draft judge-draft cleared shows
  *   reply      Stop               the reply pipeline's lint: `agent1-paint
  *                                 lint` fixes what a program can fix in the
  *                                 reply and names what is left; a reply with a
@@ -460,13 +465,20 @@ function triggered(event: Event): number {
 	return 0;
 }
 
-/** rewrites: sent back after printing; drafts: sent back before; cleared: keys of drafts judge-draft let through. */
-type Judged = { rewrites: number; drafts: number; cleared: string[] };
+/** The painter's gate verdict on one question, kept for the Stop hook so it is not judged twice. */
+type Gate = { key: string; decision: "block" | "show"; message: string };
+
+/**
+ * rewrites: sent back after printing; drafts: sent back before; cleared: keys
+ * of drafts judge-draft let through; gate: the painter's last verdict.
+ */
+type Judged = { rewrites: number; drafts: number; cleared: string[]; gate?: Gate };
 
 function loadJudge(path: string): Judged {
 	try {
 		const saved = JSON.parse(readFileSync(path, "utf8"));
-		return { rewrites: Number(saved.rewrites) || 0, drafts: Number(saved.drafts) || 0, cleared: Array.isArray(saved.cleared) ? saved.cleared : [] };
+		const gate = saved.gate && typeof saved.gate.key === "string" ? saved.gate : undefined;
+		return { rewrites: Number(saved.rewrites) || 0, drafts: Number(saved.drafts) || 0, cleared: Array.isArray(saved.cleared) ? saved.cleared : [], gate };
 	} catch {
 		return { rewrites: 0, drafts: 0, cleared: [] }; // no question judged yet this session
 	}
@@ -513,14 +525,50 @@ async function judgeDraft(): Promise<number> {
 }
 
 /**
- * Judge a question the reply asks the user. The rewrite count is in a state
+ * The painter's gate: judge a question in the reply on stdin before the user
+ * sees it, and print `block` (hold it back) or `show`. A question judge-draft
+ * cleared is shown unjudged. The verdict is saved for `judge`, the Stop hook,
+ * so the same reply is not judged twice.
+ */
+async function judgeGate(session: string): Promise<number> {
+	if (!session) {
+		process.stderr.write("hook.ts: judge-gate needs a SESSION_ID: hook.ts judge-gate SESSION_ID < REPLY.md\n");
+		return 1;
+	}
+	const reply = readOr("/dev/stdin", "");
+	const key = questionKey(reply);
+	const path = statePath({ session_id: session }).replace(/\.json$/, ".judge.json");
+	const state = loadJudge(path);
+	if (!key || state.cleared.includes(key)) {
+		process.stdout.write("show\n");
+		return 0;
+	}
+	const { verdict, rewrites } = await step("claude", reply, state.rewrites);
+	const decision = verdict.kind === "rewrite" ? "block" : "show";
+	const message = verdict.kind === "rewrite" ? verdict.reason : verdict.kind === "show" ? verdict.warning : "";
+	saveJudge(path, { ...state, rewrites, gate: { key, decision, message } });
+	process.stdout.write(`${decision}\n`);
+	return 0;
+}
+
+/**
+ * Judge a question the reply asks the user. When the painter's gate already
+ * judged this question, its saved verdict is used. The rewrite count is in a state
  * file of its own: the other Stop hooks run at once and would overwrite it.
  */
 async function judgeQuestion(event: Event, agent: string): Promise<number> {
 	if (!event.last_assistant_message) return 0;
 	const path = statePath(event).replace(/\.json$/, ".judge.json");
 	const state = loadJudge(path);
-	if (state.cleared.includes(questionKey(event.last_assistant_message))) return 0;
+	const key = questionKey(event.last_assistant_message);
+	if (state.cleared.includes(key)) return 0;
+	if (key && state.gate?.key === key) {
+		const { decision, message } = state.gate;
+		saveJudge(path, { ...state, gate: undefined });
+		if (decision === "block") process.stdout.write(`${JSON.stringify({ decision: "block", reason: message })}\n`);
+		else if (message) process.stdout.write(`${JSON.stringify({ systemMessage: message })}\n`);
+		return 0;
+	}
 	const { verdict, rewrites } = await step(agent, event.last_assistant_message, state.rewrites);
 	if (rewrites !== state.rewrites) saveJudge(path, { ...state, rewrites });
 	if (verdict.kind === "rewrite") process.stdout.write(`${JSON.stringify({ decision: "block", reason: verdict.reason })}\n`);
@@ -601,7 +649,7 @@ function replyLint(event: Event): number {
 
 const USAGE =
 	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash on|off|status\n" +
-	"       hook.ts judge-draft < DRAFT.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
+	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -642,6 +690,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "lint") return stop(readStdin());
 	if (command === "reply") return replyLint(readStdin());
 	if (command === "judge-draft") return judgeDraft();
+	if (command === "judge-gate") return judgeGate(arg.trim());
 	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
 	process.stderr.write(USAGE);
 	return 1;

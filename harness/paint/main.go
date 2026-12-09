@@ -25,6 +25,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -343,10 +344,34 @@ func sentBack(session, text string) bool {
 }
 
 // withheld is a reply the painter did not show, because lint had findings and
-// the Stop hook sends it back.
+// the Stop hook sends it back, or because the gate failed its question.
 type withheld struct {
-	Hash  string `json:"hash"`
-	Shown string `json:"shown"`
+	Hash   string `json:"hash"`
+	Shown  string `json:"shown"`
+	Judged bool   `json:"judged,omitempty"`
+}
+
+// askHeading finds a question the reply asks the user: a heading led by ❓.
+var askHeading = regexp.MustCompile(`(?m)^#{1,6}[ \t]+❓`)
+
+// gateCommand runs the question judge on a reply, the session id appended:
+// hook.ts judge-gate prints block or show. Tests replace it.
+var gateCommand = []string{"node", "--experimental-strip-types", "--no-warnings",
+	home("repos", "agent1", "harness", "hook.ts"), "judge-gate"}
+
+// gateBlocks says whether the question judge fails the question in text, so
+// the user never sees it: the Stop hook sends it back. Any error shows it.
+func gateBlocks(session, text string) bool {
+	if session == "" || !askHeading.MatchString(text) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	args := append(append([]string{}, gateCommand[1:]...), session)
+	cmd := exec.CommandContext(ctx, gateCommand[0], args...)
+	cmd.Stdin = strings.NewReader(text)
+	got, err := cmd.Output()
+	return err == nil && strings.TrimSpace(string(got)) == "block"
 }
 
 func show(out io.Writer, text string) {
@@ -536,6 +561,10 @@ func headingBox(level int, text string) []string {
 // rewrite takes its place. It is kept, and shown in front of the next reply
 // if the Stop hook did not send it back after all - a note before a tool call
 // is never judged by that hook.
+//
+// A reply that asks the user a question (a heading led by ❓) goes through
+// the gate first: hook.ts judge-gate runs the question judge, and a question
+// it fails is never shown, not even in front of the next reply.
 func hook(in io.Reader, out io.Writer) {
 	var batch event
 	if json.NewDecoder(in).Decode(&batch) != nil || !enabled() {
@@ -572,15 +601,16 @@ func hook(in io.Reader, out io.Writer) {
 	if data, err := os.ReadFile(kept); err == nil {
 		var last withheld
 		v, _ := stopVerdict(batch.SessionID)
-		if json.Unmarshal(data, &last) == nil && !(v.Hash == last.Hash && v.Decision == "block") {
+		if json.Unmarshal(data, &last) == nil && !last.Judged && !(v.Hash == last.Hash && v.Decision == "block") {
 			parts = append(parts, last.Shown)
 		}
 		os.Remove(kept)
 	}
 	if strings.TrimSpace(text) != "" {
 		shown, found := process(text)
-		if len(found) > 0 && batch.SessionID != "" && sentBack(batch.SessionID, text) {
-			data, _ := json.Marshal(withheld{hashOf(text), shown})
+		judged := gateBlocks(batch.SessionID, text)
+		if judged || len(found) > 0 && batch.SessionID != "" && sentBack(batch.SessionID, text) {
+			data, _ := json.Marshal(withheld{hashOf(text), shown, judged})
 			if os.WriteFile(kept, data, 0o644) != nil {
 				parts = append(parts, shown)
 			}
