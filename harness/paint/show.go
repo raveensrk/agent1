@@ -26,6 +26,11 @@ var showExamples string
 //go:embed examples/selftest.md
 var selfTestGuide string
 
+// selfTestRound is what the round tab's Claude does.
+//
+//go:embed examples/selftest_round.md
+var selfTestRound string
+
 type example struct {
 	Group, Name string
 	Scopes      []string
@@ -246,9 +251,9 @@ func reply(all []example) string {
 			fmt.Fprintf(&b, "# %s\n\n", group)
 		}
 		f := codeFence(ex.Text)
-		fmt.Fprintf(&b, "**%s**\n\n%stext\n%s\n%s\n\n%s\n\n---\n\n", ex.Name, f, ex.Text, f, ex.Text)
+		fmt.Fprintf(&b, "**%s**\n\n%stext\n%s\n%s\n\n%s\n\n", ex.Name, f, ex.Text, f, ex.Text)
 	}
-	return strings.TrimSuffix(b.String(), "---\n\n")
+	return strings.TrimSuffix(b.String(), "\n\n")
 }
 
 // pick keeps the examples of one group, matched without case. ok is false

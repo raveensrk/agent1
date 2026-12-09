@@ -1,6 +1,6 @@
 ---
 description: Turn the bat reply painter on or off, show or hide the Markdown markers, show its state, show every Markdown example raw, then painted, as a reply, or self test the render
-argument-hint: "on|off|markers show|hide|status|show [GROUP] [--html]|selftest [run]"
+argument-hint: "on|off|markers show|hide|status|show [GROUP] [--html]|selftest run|round|guide"
 allowed-tools: Bash(~/.local/bin/agent1-paint:*)
 ---
 

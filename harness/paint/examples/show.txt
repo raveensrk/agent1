@@ -198,7 +198,7 @@ Note: nothing changed.
 
 ℹ️ A line with the note sign.
 
-@@ Questions | A question | markup.question.pandoc markup.recommended.pandoc
+@@ Questions | A question | markup.question.pandoc markup.recommended.pandoc markup.recommended.mark.pandoc
 ## ❓ Which editor do you use?
 
 > The answer sets the key bindings.

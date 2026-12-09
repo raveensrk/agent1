@@ -56,9 +56,10 @@ formatted within 80 characters and painted by bat as Pandoc Markdown.
   status   say whether it is on, markers too, and whether bat is found
   show     print every Markdown example raw, then as itself, for Claude to
            repeat; show GROUP for one group, show --html for the web page
-  selftest open a new Rex tab where a second Claude runs the self test:
-           show, photograph, judge and fix the render; selftest run prints
-           the steps that Claude follows
+  selftest run    print the steps the main Claude follows: rounds, fixes
+  selftest round  run one round in a new Rex tab with its own Claude, wait
+                  up to 10 min for its result, close the tab, print it
+  selftest guide  print the steps that round's Claude follows
   help     long help
 
   -h, --help  this text
@@ -68,7 +69,7 @@ example: agent1-paint status
 
 const long = short + `
 A bare call prints this usage and exits 1; hook, lint, on, off, markers,
-status, show and selftest run.
+status, show and selftest run, round and guide.
 
 Files
   read     ~/.local/state/agent1/paint.json   {"enabled": bool, "markers": "show"|"hide"};
@@ -395,10 +396,7 @@ func colored(text string) string {
 		if hide && fence.MatchString(lines[i]) {
 			was := len(open)
 			if now := stillOpen(lines[i:i+1], open); len(now) != was {
-				open = now // a code block's fence is a marker: the opener leaves its language, dim
-				if lang := strings.TrimLeft(strings.TrimSpace(lines[i]), "`~"); len(now) > was && lang != "" && lang != "text" {
-					out = append(out, "\x1b[38;2;108;108;108m"+strings.Repeat(" ", len(lines[i])-len(strings.TrimLeft(lines[i], " ")))+lang+"\x1b[0m")
-				}
+				open = now // a code block's fence is a marker, hidden with its language, as pandoc does
 				continue
 			}
 		}
@@ -661,29 +659,65 @@ func main() {
 	}
 }
 
-// selfTest opens a Rex tab with its own Claude, which runs
-// "/agents:paint selftest run" and so reads the guide; "run" prints it.
+// selfTest has three subcommands. "run" prints the guide the main Claude
+// follows: it runs rounds and fixes between them. "round" runs one round
+// in a new Rex tab with its own Claude, waits for its result file, closes
+// the tab and prints the result. "guide" prints what that tab's Claude does.
 func selfTest(args []string) int {
-	if len(args) > 0 && args[0] == "run" {
+	sub := ""
+	if len(args) > 0 {
+		sub = args[0]
+	}
+	switch sub {
+	case "run":
 		fmt.Print(selfTestGuide)
 		return 0
-	}
-	if len(args) > 0 {
-		fmt.Fprintf(os.Stderr, "agent1-paint: selftest takes run or nothing, not '%s'\n", args[0])
+	case "guide":
+		fmt.Print(selfTestRound)
+		return 0
+	case "round":
+		return selfTestRun()
+	case "":
+		fmt.Fprintln(os.Stderr, "usage: agent1-paint selftest run|round|guide")
 		return 1
 	}
+	fmt.Fprintf(os.Stderr, "agent1-paint: selftest: '%s' is not a command, see 'agent1-paint --help'\n", sub)
+	return 1
+}
+
+// selfTestWait is how long one round may take before it counts as hung.
+const selfTestWait = 10 * time.Minute
+
+// selfTestRun runs one round: a tab, its result file, the tab closed.
+func selfTestRun() int {
 	if _, err := exec.LookPath("rex"); err != nil || os.Getenv("REX_BLOCK") == "" {
-		fmt.Fprintln(os.Stderr, "agent1-paint: selftest needs a Rex pane; in another terminal run 'agent1-paint selftest run' and follow it")
+		fmt.Fprintln(os.Stderr, "agent1-paint: selftest round needs a Rex pane; in another terminal run 'agent1-paint selftest guide' and follow it")
 		return 1
 	}
-	cmd := exec.Command("rex", "run", "--interactive", "--keep-open", "--label", "paint-selftest",
-		"-c", home("repos", "agent1"), "--", "claude", "/agents:paint selftest run")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	result := home("tmp", "paint_selftest", "result.json")
+	os.Remove(result)
+	out, err := exec.Command("rex", "run", "--json", "--interactive", "--label", "paint-selftest",
+		"-c", home("repos", "agent1"), "--", "claude", "/agents:paint selftest guide").Output()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "agent1-paint: rex run failed: %v\n%s", err, out)
 		return 1
 	}
-	fmt.Println("Self test started in a new Rex tab, paint-selftest. Its own Claude prints the examples, photographs them, has them judged and fixes what fails; the report is in that tab. Keep that tab in front until it reports: the screenshots take the whole screen.")
-	return 0
+	var made struct {
+		Window string `json:"window_id"`
+	}
+	if json.Unmarshal(out, &made) != nil || made.Window == "" {
+		fmt.Fprintf(os.Stderr, "agent1-paint: rex run gave no window id:\n%s", out)
+		return 1
+	}
+	defer exec.Command("rex", "window", "close", made.Window).Run()
+	for end := time.Now().Add(selfTestWait); time.Now().Before(end); time.Sleep(5 * time.Second) {
+		if data, err := os.ReadFile(result); err == nil && json.Valid(data) {
+			fmt.Println(string(data))
+			return 0
+		}
+	}
+	fmt.Fprintf(os.Stderr, "agent1-paint: no %s after %v; the round tab is closed\n", result, selfTestWait)
+	return 1
 }
 
 // The theme paints each hideable marker in a color of its own, a step off

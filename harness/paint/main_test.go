@@ -150,12 +150,12 @@ func TestBoxGrid(t *testing.T) {
 func TestFencesAndAttrsHidden(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir()) // default settings: markers hidden
 	got := ansi.ReplaceAllString(colored("### Install {#install .unnumbered}\n\n```python\nx = 1\n```\n"), "")
-	for _, bad := range []string{"```", "{#install"} {
+	for _, bad := range []string{"```", "{#install", "python"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("%q still shown in:\n%s", bad, got)
 		}
 	}
-	for _, want := range []string{"Install", "python", "x = 1"} {
+	for _, want := range []string{"Install", "x = 1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q missing from:\n%s", want, got)
 		}
@@ -165,7 +165,7 @@ func TestFencesAndAttrsHidden(t *testing.T) {
 func TestNestedFenceShown(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	got := strings.ReplaceAll(ansi.ReplaceAllString(colored("````text\n```sh\nmake\n```\n````\n\n```sh\nmake\n```\n"), ""), "\\`", "`") // escape() guards backticks for the mod
-	if want := "```sh\nmake\n```\n\nsh\nmake\n"; got != want {
+	if want := "```sh\nmake\n```\n\nmake\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
