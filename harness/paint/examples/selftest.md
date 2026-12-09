@@ -1,0 +1,48 @@
+# Paint self test
+
+These are your instructions for this turn: run them, do not repeat them.
+The painter colors only a reply Claude prints, so the test prints the
+examples, photographs this pane, has a subagent judge the pictures, fixes
+what it finds and runs again.
+
+## Steps
+
+1. Run `~/.local/bin/agent1-paint show` and print its output as this
+   reply, exactly. End the reply there; the next steps run in the
+   following turn, so tell the user to send `go` (or anything) once the
+   reply is drawn.
+2. Next turn, empty the picture folder:
+   `rm -rf ~/tmp/paint_selftest && mkdir -p ~/tmp/paint_selftest`.
+3. Photograph the reply, page by page, top to bottom, in this pane:
+    1. Find the top: `rex block send-key -b "$REX_BLOCK" pageup` until
+       `rex block capture -b "$REX_BLOCK" --color never` shows the first
+       `Headings` box.
+    2. Each page: `screencapture -x ~/tmp/paint_selftest/NN.png`, then
+       `sips -Z 1600` on it, then `pagedown`. Stop after the `Questions`
+       section shows.
+    3. Then `rex block send-key -b "$REX_BLOCK" end`.
+4. Hand the pictures to a subagent, a fresh one each round, with the
+   brief header from `docs/prompts/agent_brief_header.md`. It runs
+   `/agents:judge2` on them with two factors, the same every round:
+    - Appearance: does it look good and read easily on a dark terminal.
+    - Correctness: does each painted example render the way pandoc reads
+      the raw copy above it, with the markers hidden.
+
+   Give it `~/repos/agent1/harness/paint/examples/show.txt` for the raw
+   text, and nothing of this session's history. It changes no file.
+5. A pass (overall 9 or more, no factor under 7): go to step 7.
+6. A fail: fix each gap and bug in `~/repos/agent1/harness/paint/`, run
+   the related Go tests (`timeout 60 go test -run NAME`), rebuild with
+   `~/repos/agent1/install.py --apply`, commit, and start again at step 1.
+   At most 5 rounds.
+7. Report: one table, a row per round (overall, Appearance, Correctness,
+   what was fixed before it), the commit ids with their diffs, and the
+   gaps left if round 5 did not pass. Pictures stay in
+   `~/tmp/paint_selftest/`, replaced each run.
+
+## Rules
+
+- Hands off the pane while pictures are taken; say so before step 3.
+- Fixes go only in the painter and its theme and syntax files. Never
+  change `show.txt` to make a test pass.
+- Never push.

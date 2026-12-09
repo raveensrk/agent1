@@ -72,6 +72,12 @@ hides them again; `/paint status` says which is on.
 reply; `/paint show lists` prints one group, and `/paint show --html` opens
 the raw-beside-painted web page.
 
+`/paint selftest` checks the render end to end: Claude prints the examples,
+photographs them in its Rex pane, has a subagent score them with
+`/agents:judge2` for appearance and correctness, fixes what fails and runs
+again, up to 5 rounds, then reports. Keep hands off the pane while it takes
+the pictures; they stay in `~/tmp/paint_selftest/`.
+
 ## Skills
 
 Skills load on demand when a task matches their description, or by name: in

@@ -21,6 +21,11 @@ import (
 //go:embed examples/show.txt
 var showExamples string
 
+// selfTestGuide is what /agents:paint selftest tells Claude to do.
+//
+//go:embed examples/selftest.md
+var selfTestGuide string
+
 type example struct {
 	Group, Name string
 	Scopes      []string

@@ -56,6 +56,8 @@ formatted within 80 characters and painted by bat as Pandoc Markdown.
   status   say whether it is on, markers too, and whether bat is found
   show     print every Markdown example raw, then as itself, for Claude to
            repeat; show GROUP for one group, show --html for the web page
+  selftest print the steps Claude follows to show, photograph, judge and
+           fix the render
   help     long help
 
   -h, --help  this text
@@ -65,7 +67,7 @@ example: agent1-paint status
 
 const long = short + `
 A bare call prints this usage and exits 1; hook, lint, on, off, markers,
-status and show run.
+status, show and selftest run.
 
 Files
   read     ~/.local/state/agent1/paint.json   {"enabled": bool, "markers": "show"|"hide"};
@@ -625,6 +627,8 @@ func main() {
 		fmt.Println(status())
 	case "show":
 		os.Exit(showCommand(os.Args[2:]))
+	case "selftest":
+		fmt.Print(selfTestGuide)
 	default:
 		fmt.Fprintf(os.Stderr, "agent1-paint: '%s' is not a command, see 'agent1-paint --help'\n", command)
 		os.Exit(1)
