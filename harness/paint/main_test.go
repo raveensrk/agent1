@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -100,5 +102,28 @@ func TestHideEscapesAndQuote(t *testing.T) {
 	got = ansi.ReplaceAllString(hideMarkers("\x1b[38;2;128;128;131m> \x1b[0mA"), "")
 	if got != "A" {
 		t.Fatalf("quote: %q", got)
+	}
+}
+
+// TestRealBatHidesMarkers runs the real bat with the carried theme, so a
+// theme edit that moves a marker color breaks this test, not the replies.
+func TestRealBatHidesMarkers(t *testing.T) {
+	if _, err := exec.LookPath("bat"); err != nil {
+		t.Skip("needs bat")
+	}
+	t.Setenv("HOME", t.TempDir()) // a fresh switch file and bat cache
+	in := "Some **bold** and *it*, `code`, ~~gone~~, ==hi==, \\*star\\*.\n\n" +
+		"> A quote.\n\n::: {.note}\nIn a div.\n:::\n\n" +
+		"Read the [manual](https://example.com/m).\n\n" +
+		"| **A** | B |\n| --- | --- |\n| x | `y` |"
+	got := ansi.ReplaceAllString(colored(in), "")
+	got = regexp.MustCompile(`\\(.)`).ReplaceAllString(got, "$1") // the mod's unescape
+	got = strings.ReplaceAll(got, " ", "")
+	want := "Some bold and it, code, gone, hi, *star*.\n\n" +
+		"A quote.\n\nIn a div.\n\n" +
+		"Read the manual (https://example.com/m).\n\n" +
+		"| A   | B   |\n| --- | --- |\n| x   | y   |"
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
