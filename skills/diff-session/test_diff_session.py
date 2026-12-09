@@ -121,6 +121,39 @@ class DiffSessionTest(unittest.TestCase):
                   T0 + 120)
         self.assertEqual(self.s.subjects(), {self.repo: ["two"]})
 
+    def test_quoted_config_value(self):
+        self.s.call(f'git -C {self.repo} -c user.name="A B" commit --allow-empty '
+                    f'-m spaced', self.root, T0 + 100)
+        self.assertEqual(self.s.subjects(), {self.repo: ["spaced"]})
+
+    def test_merge_commit(self):
+        self.s.sh("git checkout -q -b feat", self.repo, T0)
+        self.s.sh(self.commit("feat"), self.repo, T0 + 10)
+        self.s.sh("git checkout -q @{-1}", self.repo, T0 + 20)
+        self.s.sh(self.commit("main2"), self.repo, T0 + 30)
+        self.s.call(f"cd {self.repo} && git merge --no-edit feat", self.root, T0 + 100)
+        self.assertEqual(self.s.subjects(), {self.repo: ["Merge branch 'feat'"]})
+
+    def test_shell_variable_in_path(self):
+        os.environ["DS_TEST_REPO"] = self.repo
+        self.addCleanup(os.environ.pop, "DS_TEST_REPO")
+        self.s.call(f"cd $DS_TEST_REPO && {self.commit('var')}", self.root, T0 + 100)
+        self.assertEqual(self.s.subjects(), {self.repo: ["var"]})
+
+    def test_quiet_commit_takes_a_neighbour_too(self):
+        """The documented -q limit: no subject, so a same-second commit counts."""
+        self.s.call(f"cd {self.repo} && {self.commit('quiet', True)}", self.root, T0 + 100)
+        self.s.sh(self.commit("neighbour"), self.repo, T0 + 101)
+        self.assertEqual(self.s.subjects(), {self.repo: ["quiet", "neighbour"]})
+
+    def test_untracked_non_ascii_name(self):
+        for name in ("é.txt", "a b.txt"):
+            with open(os.path.join(self.repo, name), "w") as f:
+                f.write(f"in {name}\n")
+        text, _ = ds.uncommitted_diff({self.repo})
+        self.assertIn("+in é.txt", text)
+        self.assertIn("+in a b.txt", text)
+
     def test_uncommitted_shows_untracked_content_and_empty_repo(self):
         empty = os.path.join(self.root, "empty")
         self.s.sh(f"git init -q {empty} && echo hello > {empty}/new.txt", self.root, T0)

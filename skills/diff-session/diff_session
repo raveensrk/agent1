@@ -4,23 +4,38 @@
 Reads the session's transcript, the JSONL file where Claude Code saves each
 message and tool call, at ~/.claude/projects/*/<session id>.jsonl.
 
-commits mode (default): each Bash call that ran `git commit` gives a repo
-(its cwd, `cd DIR` or `git -C DIR`) and a time window (call start to result).
-A commit in that repo, on any branch, whose author date falls in a window is
-this session's. Author date survives a rebase; a commit id does not.
+commits mode (default): each Bash call that ran `git commit`, `merge`,
+`cherry-pick` or `revert` gives a repo (its cwd, the last `cd DIR` before it,
+or `git -C DIR`; `~` and set `$VARS` expanded), a time window (call start to
+result, 2 s slack) and the subjects git printed (`[main abc1234] subject`).
+A commit in that repo, on any branch, is this session's when:
+
+  - its subject is one git printed, and its author date (kept by a rebase)
+    or committer date (set by --amend) is in the window; or
+  - the call printed nothing (`git commit -q`) and its author date is in the
+    window. Then a commit another session made in the same seconds, in the
+    same repo, is counted too.
+
+A commit id is never trusted: a rebase changes it. A removed worktree's
+commits are found in the repo its `git worktree add` call came from.
+Not found: a commit whose subject was changed later (`rebase -i` reword).
 
 uncommitted mode: every repo the session touched (Edit and Write paths, the
-dirs of its git calls) shows `git diff HEAD` plus its untracked files,
-including changes another session made there.
+dirs of its git calls) shows `git diff HEAD` (the empty tree in a repo with
+no commits) and each untracked file in full, including changes another
+session made there.
 
-The combined diff is written to ~/tmp/diff-session/<id>-<mode>.diff and
-opened with delta in a Rex split on the right; `q` closes it. Outside Rex,
-or with --print, the diff goes to stdout instead.
+The combined diff is written to ~/tmp/diff-session/<id>-<mode>.diff. Inside
+Rex (REX_BLOCK set) it opens in a split on the right with delta, or `less -R`
+when delta is missing; `q` closes it. Otherwise, or with --print, the diff
+goes to stdout and the per-repo summary to stderr.
 
 Usage: diff_session [uncommitted] --session ID [--transcript FILE] [--print]
 
-Reads: the transcript, the git repos it names. Writes: the .diff file only.
-Exit codes: 0 done (also when nothing changed), 1 error.
+Reads: the transcript, the git repos it names, REX_BLOCK.
+Writes: the .diff file only.
+Exit codes: 0 done (also when nothing changed); 1 bad argument, no
+transcript, or the Rex split failed.
 """
 import functools
 import glob
@@ -45,10 +60,10 @@ Diff what one Claude Code session changed, across every repo it touched.
 
 Example: diff_session --session b6387514-2204-43db-a553-9991d4fe3e6e"""
 
-WORD = r"(?:\"[^\"]*\"|'[^']*'|\S+)"
+WORD = r"(?:[^\s\"';&|()]|\"[^\"]*\"|'[^']*')+"  # one shell word, quotes anywhere
 # `git`, then its global options (-C DIR, -c K=V, --no-pager, ...), then a verb
-GIT = rf"(?:^|[;&|(]\s*)git((?:\s+(?:-C\s+{WORD}|-c\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+"
-COMMIT = re.compile(GIT + r"commit\b", re.M)
+GIT = rf"(?:^|[;&|(]\s*)git((?:\s+(?:-C\s+{WORD}|-c\s+{WORD}|--[\w-]+(?:=\S+)?|-[pP]))*)\s+"
+COMMIT = re.compile(GIT + r"(?:commit|merge|cherry-pick|revert)\b", re.M)
 WORKTREE = re.compile(GIT + r"worktree\s+add\b([^\n]*)", re.M)
 ANY_GIT = re.compile(GIT, re.M)
 DASH_C = re.compile(rf"-C\s+({WORD})")
@@ -73,7 +88,7 @@ def unquote(word):
         word = shlex.split(word)[0]
     except (ValueError, IndexError):
         pass
-    return os.path.expanduser(word)
+    return os.path.expandvars(os.path.expanduser(word))
 
 
 def resolve(base, path):
@@ -203,7 +218,9 @@ def repos_for(d, subjects, worktrees, known):
             return [main]
     if subjects:
         return sorted(known)
-    print(f"diff_session: skipped a `git commit -q` in {d}: the folder is gone",
+    why = ("its path holds a shell variable that is not set" if "$" in d
+           else "the folder is gone")
+    print(f"diff_session: skipped a commit with no subject in {d}: {why}",
           file=sys.stderr)
     return []
 
@@ -260,7 +277,8 @@ def uncommitted_diff(touched):
     for repo in repos:
         head = "HEAD" if git(repo, "rev-parse", "-q", "--verify", "HEAD") else EMPTY_TREE
         diff = git(repo, "diff", head)
-        new = git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
+        new = [n for n in git(repo, "ls-files", "-z", "--others",
+                              "--exclude-standard").split("\0") if n]
         if not diff and not new:
             continue
         parts.append(f"=== {repo}\n{diff}")
@@ -331,8 +349,9 @@ def main(argv):
         print("no session commits found" if mode == "commits"
               else "no uncommitted changes in the repos this session touched")
         return 0
-    for line in stat:
-        print(line)
+    to_stdout = to_stdout or not os.environ.get("REX_BLOCK")
+    for line in stat:  # on stderr when the diff itself goes to stdout
+        print(line, file=sys.stderr if to_stdout else sys.stdout)
     show(text, os.path.expanduser(f"~/tmp/diff-session/{sid}-{mode}.diff"), to_stdout)
     return 0
 
