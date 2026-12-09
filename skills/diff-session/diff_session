@@ -13,8 +13,9 @@ A commit in that repo, on any branch, is this session's when:
   - its subject is one git printed, and its author date (kept by a rebase)
     or committer date (set by --amend) is in the window; or
   - the call printed no subject (`git commit -q`, and `git merge`, which
-    never prints one) and its author date is in the window. Then a commit another session made in the same seconds, in the
-    same repo, is counted too.
+    never prints one) and its author date is in the window. Then a commit
+    another session made in the same seconds, in the same repo, is counted
+    too.
 
 A commit id is never trusted: a rebase changes it. A removed worktree's
 commits are found in the repo its `git worktree add` call came from.
