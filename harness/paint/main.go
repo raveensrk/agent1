@@ -428,6 +428,9 @@ func cols(text string) int {
 	return n
 }
 
+// attrsAtEnd finds a heading's {#id .class} attributes, drawn dim.
+var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
+
 // headingBox is the three lines that draw a heading of level in its box.
 func headingBox(level int, text string) []string {
 	st := boxStyles[min(level, len(boxStyles))-1]
@@ -444,7 +447,16 @@ func headingBox(level int, text string) []string {
 	end := "\x1b[0m"
 	// the padding is no-break spaces: the mod trims a run's trailing spaces,
 	// and the fill would stop short of the right border
-	mid := escape(fg + st.v + end + body + " " + text + strings.Repeat("\u00a0", w-cols(text)-1) + end + fg + st.v + end)
+	title, attrs := text, ""
+	if m := attrsAtEnd.FindStringSubmatchIndex(text); m != nil {
+		title, attrs = text[:m[0]], text[m[0]:]
+	}
+	dim := "\x1b[38;2;108;108;108m"
+	if st.fill != "" {
+		dim = "\x1b[38;2;108;108;108;48;2;" + st.fill + "m"
+	}
+	mid := escape(fg + st.v + end + body + " " + title + end + dim + attrs +
+		strings.Repeat("\u00a0", w-cols(text)-1) + end + fg + st.v + end)
 	return []string{
 		fg + st.tl + strings.Repeat(st.h, w) + st.tr + end,
 		mid,
