@@ -23,6 +23,13 @@ its checkout, through each harness's own load path:
           ~/.codex/hooks.json with ${REPO} replaced by the checkout path. An
           entry is ours when a command names the checkout; every other entry
           is kept. Codex asks once to trust a new or changed hook.
+          A repo with .agents/plugins/marketplace.json is also added as a
+          Codex marketplace (`codex plugin marketplace add REPO`, `codex
+          plugin add`). Codex loads a plugin only from its own copy in
+          ~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/, so the
+          plugin is added again whenever that copy differs from the checkout,
+          and --check reports a stale copy as drift. Measured with codex-cli
+          0.173.0, 2026-12-09.
 
 A repo may also name skills that live in someone else's GitHub repo (`skills=`
 in `main`). Each is copied, at one pinned commit, into ~/.agents/skills/NAME
@@ -73,6 +80,8 @@ CLAUDE_INSTALLED = os.path.join(HOME, ".claude", "plugins", "installed_plugins.j
 CLAUDE_INSTALL = "curl -fsSL --max-time 60 https://claude.ai/install.sh | bash"
 CODEX_HOME = os.path.join(HOME, ".codex")
 CODEX_HOOKS = os.path.join(CODEX_HOME, "hooks.json")
+CODEX_CONFIG = os.path.join(CODEX_HOME, "config.toml")
+CODEX_CACHE = os.path.join(CODEX_HOME, "plugins", "cache")
 
 # Where a skill from another repo is copied: (skills folder, harness home).
 SKILL_DIRS = [("~/.agents/skills", "~/.agents"), ("~/.claude/skills", "~/.claude")]
@@ -138,19 +147,26 @@ class Run:
 
     def claude(self, *args: str) -> None:
         """Run one `claude` CLI command, or name it in a dry run."""
+        self.cli("claude", os.environ.get("CLAUDE_BIN") or shutil.which("claude"),
+                 "install it, then rerun:\n  " + CLAUDE_INSTALL, args)
+
+    def codex(self, *args: str) -> None:
+        """Run one `codex` CLI command, or name it in a dry run."""
+        self.cli("codex", os.environ.get("CODEX_BIN") or shutil.which("codex"),
+                 "install it, then rerun", args)
+
+    def cli(self, name: str, path: str | None, fix: str, args: tuple) -> None:
         self.changes += 1
-        self.say("run", "claude " + " ".join(tilde(a) for a in args))
+        self.say("run", name + " " + " ".join(tilde(a) for a in args))
         if not self.apply:
             return
-        cli = os.environ.get("CLAUDE_BIN") or shutil.which("claude")
-        if not cli:
+        if not path:
             self.conflicts += 1
-            return self.say("conflict", "claude", "CLI not on PATH; install it, then rerun:\n"
-                            "  " + CLAUDE_INSTALL)
-        done = subprocess.run([cli, *args], capture_output=True, text=True)
+            return self.say("conflict", name, "CLI not on PATH; " + fix)
+        done = subprocess.run([path, *args], capture_output=True, text=True)
         if done.returncode:
             self.conflicts += 1
-            self.say("error", "claude " + args[1], (done.stderr or done.stdout).strip())
+            self.say("error", name + " " + args[1], (done.stderr or done.stdout).strip())
 
     def trash(self, path: str, note: str) -> None:
         self.changes += 1
@@ -253,6 +269,63 @@ def codex(run: Run, repo: str, remove: bool) -> None:
     if merged == current or (remove and not current):
         return run.say("ok", CODEX_HOOKS, "hooks from %s" % tilde(repo))
     run.write(CODEX_HOOKS, merged, "%s hooks from %s" % ("-=" if remove else "+=", tilde(repo)))
+
+
+def same_tree(a: str, b: str) -> bool:
+    """True when folders A and B hold the same files with the same bytes."""
+    def files(root):
+        out = {}
+        for top, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for n in names:
+                path = os.path.join(top, n)
+                with open(path, "rb") as handle:
+                    out[os.path.relpath(path, root)] = handle.read()
+        return out
+    return os.path.isdir(a) and os.path.isdir(b) and files(a) == files(b)
+
+
+def codex_plugin(run: Run, repo: str, remove: bool) -> None:
+    if not os.path.isdir(CODEX_HOME):
+        return
+    market = load(os.path.join(repo, ".agents", "plugins", "marketplace.json"))
+    if not market.get("name"):
+        return run.say("skip", CODEX_CONFIG, "repo has no .agents/plugins/marketplace.json")
+
+    name = market["name"]
+    try:
+        with open(CODEX_CONFIG, "rb") as handle:
+            config = tomllib.load(handle)
+    except FileNotFoundError:
+        config = {}
+    known = config.get("marketplaces", {}).get(name, {}).get("source") == repo
+    enabled = config.get("plugins", {})
+    before = run.changes
+
+    plugins = []
+    for entry in market.get("plugins", []):
+        root = os.path.join(repo, entry.get("source", {}).get("path", "./"))
+        meta = load(os.path.join(root, ".codex-plugin", "plugin.json"))
+        skills = os.path.join(root, meta.get("skills", "skills"))
+        cache = os.path.join(CODEX_CACHE, name, entry["name"], meta.get("version", ""),
+                             os.path.relpath(skills, root))
+        plugins.append(("%s@%s" % (entry["name"], name), skills, cache))
+
+    if remove:
+        for plugin, _skills, _cache in plugins:
+            if plugin in enabled:
+                run.codex("plugin", "remove", plugin)
+        if known:
+            run.codex("plugin", "marketplace", "remove", name)
+    else:
+        if not known:
+            run.codex("plugin", "marketplace", "add", repo)
+        for plugin, skills, cache in plugins:
+            if plugin not in enabled or not same_tree(skills, cache):
+                run.codex("plugin", "add", plugin)
+
+    if run.changes == before:
+        run.say("ok", CODEX_CONFIG, "plugins: %s" % ", ".join(p for p, _, _ in plugins))
 
 
 def fetch(url: str) -> bytes:
@@ -526,7 +599,7 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
             build_step(run, repo, src, dest)
         for folder in plugins:
             claude(run, os.path.expanduser(folder), False)
-    for step in (pi, claude, codex):
+    for step in (pi, claude, codex, codex_plugin):
         step(run, repo, opts.uninstall)
     for spec in skills or []:
         skill(run, spec, opts.uninstall)

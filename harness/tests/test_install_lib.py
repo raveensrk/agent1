@@ -51,6 +51,37 @@ json.dump(known, open(known_path, "w"))
 json.dump(installed, open(installed_path, "w"))
 json.dump(settings, open(settings_path, "w"))
 """
+# A stand-in for the codex CLI: keeps config.toml and the plugin cache the way
+# codex-cli 0.173.0 does, so a second run reads what the first one left.
+FAKE_CODEX = r"""#!/usr/bin/env python3
+import json, os, shutil, sys
+home = os.path.join(os.environ["HOME"], ".codex")
+config = os.path.join(home, "config.toml")
+state_path = os.path.join(home, "state.json")
+state = json.load(open(state_path)) if os.path.exists(state_path) else {"m": {}, "p": []}
+args = sys.argv[1:]
+open(os.path.join(home, "calls.log"), "a").write(" ".join(args) + "\n")
+if args[:3] == ["plugin", "marketplace", "add"]:
+    name = json.load(open(os.path.join(args[3], ".agents", "plugins", "marketplace.json")))["name"]
+    state["m"][name] = args[3]
+if args[:3] == ["plugin", "marketplace", "remove"]:
+    state["m"].pop(args[3], None)
+if args[:2] == ["plugin", "add"]:
+    plugin, market = args[2].split("@")
+    cache = os.path.join(home, "plugins", "cache", market, plugin, "0.1.0")
+    shutil.rmtree(cache, ignore_errors=True)
+    shutil.copytree(state["m"][market], cache)
+    if args[2] not in state["p"]:
+        state["p"].append(args[2])
+if args[:2] == ["plugin", "remove"]:
+    state["p"].remove(args[2])
+json.dump(state, open(state_path, "w"))
+with open(config, "w") as out:
+    for name, path in state["m"].items():
+        out.write('[marketplaces.%s]\nsource = "%s"\n' % (name, path))
+    for plugin in state["p"]:
+        out.write('[plugins."%s"]\nenabled = true\n' % plugin)
+"""
 sys.path.insert(0, HARNESS)
 import install_lib  # noqa: E402
 
@@ -84,8 +115,8 @@ class InstallLib(unittest.TestCase):
         self.saved = {k: getattr(install_lib, k) for k in (
             "HOME", "TRASH", "PI_HOME", "PI_SETTINGS", "CLAUDE_HOME",
             "CLAUDE_SETTINGS", "CLAUDE_KNOWN", "CLAUDE_INSTALLED", "CODEX_HOME",
-            "CODEX_HOOKS")}
-        self.saved_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_BIN")}
+            "CODEX_HOOKS", "CODEX_CONFIG", "CODEX_CACHE")}
+        self.saved_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_BIN", "CODEX_BIN")}
         install_lib.HOME = home
         install_lib.TRASH = os.path.join(home, ".Trash")
         install_lib.PI_HOME = os.path.join(home, ".pi")
@@ -96,6 +127,8 @@ class InstallLib(unittest.TestCase):
         install_lib.CLAUDE_INSTALLED = os.path.join(home, ".claude", "plugins", "installed_plugins.json")
         install_lib.CODEX_HOME = os.path.join(home, ".codex")
         install_lib.CODEX_HOOKS = os.path.join(home, ".codex", "hooks.json")
+        install_lib.CODEX_CONFIG = os.path.join(home, ".codex", "config.toml")
+        install_lib.CODEX_CACHE = os.path.join(home, ".codex", "plugins", "cache")
         os.environ["HOME"] = home  # LEGACY_DIRS expand ~
         os.environ["CLAUDE_BIN"] = self.cli
 
@@ -181,6 +214,48 @@ class InstallLib(unittest.TestCase):
         self.run_main("--apply")
         self.assertEqual(os.listdir(skills), ["mine"])
         self.assertTrue(os.path.islink(os.path.join(self.home, ".Trash", "one")))
+
+    def test_codex_plugin_added_refreshed_and_removed(self):
+        os.makedirs(os.path.join(self.home, ".codex"))
+        cli = os.path.join(self.home, "codex")
+        with open(cli, "w") as handle:
+            handle.write(FAKE_CODEX)
+        os.chmod(cli, 0o755)
+        os.environ["CODEX_BIN"] = cli
+        os.makedirs(os.path.join(self.repo, ".agents", "plugins"))
+        os.makedirs(os.path.join(self.repo, ".codex-plugin"))
+        os.makedirs(os.path.join(self.repo, "skills", "hi"))
+        self.dump(os.path.join(self.repo, ".agents", "plugins", "marketplace.json"),
+                  {"name": "demo-market", "plugins": [
+                      {"name": "demo", "source": {"source": "local", "path": "./"}}]})
+        self.dump(os.path.join(self.repo, ".codex-plugin", "plugin.json"),
+                  {"name": "demo", "version": "0.1.0", "skills": "./skills/"})
+        skill = os.path.join(self.repo, "skills", "hi", "SKILL.md")
+        with open(skill, "w") as handle:
+            handle.write("hi\n")
+        log = os.path.join(self.home, ".codex", "calls.log")
+
+        def calls():
+            if not os.path.exists(log):
+                return []
+            with open(log) as handle:
+                return handle.read().splitlines()
+
+        self.assertEqual(self.run_main("--apply")[0], 0)
+        self.assertEqual(calls(), ["plugin marketplace add " + self.repo,
+                                   "plugin add demo@demo-market"])
+        self.assertEqual(self.run_main("--check")[0], 0)
+
+        with open(skill, "a") as handle:
+            handle.write("more\n")
+        self.assertEqual(self.run_main("--check")[0], 1)
+        self.run_main("--apply")
+        self.assertEqual(calls()[-1], "plugin add demo@demo-market")
+        self.assertEqual(self.run_main("--check")[0], 0)
+
+        self.run_main("--uninstall", "--apply")
+        self.assertEqual(calls()[-2:], ["plugin remove demo@demo-market",
+                                        "plugin marketplace remove demo-market"])
 
     def test_missing_harness_is_skipped(self):
         install_lib.CLAUDE_HOME = os.path.join(self.home, "absent")
