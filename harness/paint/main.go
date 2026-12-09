@@ -767,6 +767,9 @@ func boxPipe(rows []string) []string {
 			}
 			parts[k] = c + pad
 		}
+		if r > rule+1 {
+			out = append(out, edge("├", "┼", "┤")) // a line between body rows, as the grid has
+		}
 		out = append(out, "│ "+strings.Join(parts, " │ ")+" │")
 	}
 	return append(out, edge("└", "┴", "┘"))

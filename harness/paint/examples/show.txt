@@ -108,7 +108,8 @@ Hook
 
 @@ Blocks | Line block | punctuation.definition.markup.pandoc
 | The first line,
-| and the second, kept as written.
+|     an indented second,
+| and the third, kept as written.
 
 @@ Blocks | Horizontal rule | meta.separator.pandoc
 Above the line.
