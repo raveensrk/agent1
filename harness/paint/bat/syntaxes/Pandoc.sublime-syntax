@@ -68,6 +68,30 @@ contexts:
       escape: '{{fence_end}}'
       escape_captures:
         0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:diff|patch)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.diff
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:markdown|md)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:text.html.markdown
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:html|htm)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:text.html.basic
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
+    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:typescript|ts)\b.*$\n?'
+      scope: punctuation.definition.fence.pandoc
+      embed: scope:source.ts
+      escape: '{{fence_end}}'
+      escape_captures:
+        0: punctuation.definition.fence.pandoc
     - match: '^\s*(?:```+|~~~+).*$\n?'
       scope: punctuation.definition.fence.pandoc
       push: fenced
