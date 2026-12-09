@@ -320,8 +320,10 @@ def repo_gives(repo):
     for folder in globbed(repo, spec.get("skills", [])):
         full = os.path.join(repo, folder)
         pi |= {"skill:" + os.path.basename(folder)} if os.path.isfile(os.path.join(full, "SKILL.md")) else skills_in(full)
-    for folder in globbed(repo, spec.get("prompts", [])):
-        pi |= {"prompt:" + os.path.basename(p)[:-3] for p in glob.glob(os.path.join(repo, folder, "*.md"))}
+    prompts = spec.get("prompts", [])
+    for folder in globbed(repo, prompts):
+        files = globbed(repo, [os.path.join(folder, "*.md")] + [p for p in prompts if p.startswith("!")])
+        pi |= {"prompt:" + os.path.basename(f)[:-3] for f in files}
     codex = set()
     for _, folder in plugin_dirs(repo, ".agents/plugins/marketplace.json"):
         manifest = load_json(os.path.join(folder, ".codex-plugin", "plugin.json"))

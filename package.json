@@ -22,7 +22,8 @@
     ],
     "prompts": [
       "docs/prompts",
-      "!docs/prompts/README.md"
+      "!docs/prompts/README.md",
+      "!docs/prompts/prompts.md"
     ]
   }
 }
