@@ -23,7 +23,9 @@
     "prompts": [
       "docs/prompts",
       "!docs/prompts/README.md",
-      "!docs/prompts/prompts.md"
+      "!docs/prompts/prompts.md",
+      "!docs/prompts/agent_brief_header.md",
+      "!docs/prompts/doc_zero.md"
     ]
   }
 }
