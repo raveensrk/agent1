@@ -52,7 +52,8 @@ formatted within 80 characters and painted by bat as Pandoc Markdown.
   lint     print what no program could fix in the reply on stdin, as JSON
   on, off  turn painting on or off, from the next reply (/paint on|off)
   status   say whether it is on, and whether bat is found
-  show     open a page of every Markdown example, raw beside painted
+  show     print every Markdown example raw, then as itself, for Claude to
+           repeat; show GROUP for one group, show --html for the web page
   help     long help
 
   -h, --help  this text

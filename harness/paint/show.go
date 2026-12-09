@@ -198,35 +198,109 @@ func openPage(path string) error {
 	return exec.Command("xdg-open", url).Start()
 }
 
-const showUsage = `usage: agent1-paint show [--dry-run|-n] [--no-open]
+const showUsage = `usage: agent1-paint show [GROUP] [--html] [--dry-run|-n] [--no-open]
 
-Builds a web page of every Pandoc Markdown example the painter knows, the raw
-text beside what Claude Code shows, and opens it in a new Firefox tab.
+Prints every Pandoc Markdown example the painter knows as Markdown, each one
+raw in a code block and then as itself, for Claude to repeat as its reply so
+the real painter colors it. GROUP prints one group only, such as lists.
+--html builds a web page of the raw text beside what Claude Code shows
+instead, and opens it in a new Firefox tab.
 
-  --dry-run, -n  build nothing; say where the page would go
-  --no-open      build the page but do not open a browser
+  GROUP          one group: headings, text, links, footnotes, lists, blocks,
+                 tables, status or questions
+  --html         build the web page instead
+  --dry-run, -n  with --html: build nothing; say where the page would go
+  --no-open      with --html: build the page but do not open a browser
   -h, --help     this text
 
-example: agent1-paint show
+example: agent1-paint show lists
 `
 
+// codeFence returns a backtick fence longer than any backtick run in text.
+func codeFence(text string) string {
+	n := 3
+	for _, run := range regexp.MustCompile("`+").FindAllString(text, -1) {
+		if len(run) >= n {
+			n = len(run) + 1
+		}
+	}
+	return strings.Repeat("`", n)
+}
+
+// reply builds the Markdown Claude repeats: a heading per group, and per
+// example its name, its raw text in a code block, then the text itself.
+func reply(all []example) string {
+	var b strings.Builder
+	group := ""
+	for _, ex := range all {
+		if ex.Group != group {
+			group = ex.Group
+			fmt.Fprintf(&b, "# %s\n\n", group)
+		}
+		f := codeFence(ex.Text)
+		fmt.Fprintf(&b, "**%s**\n\n%smarkdown\n%s\n%s\n\n%s\n\n---\n\n", ex.Name, f, ex.Text, f, ex.Text)
+	}
+	return strings.TrimSuffix(b.String(), "---\n\n")
+}
+
+// pick keeps the examples of one group, matched without case. ok is false
+// when no group has that name.
+func pick(all []example, group string) (kept []example, ok bool) {
+	for _, ex := range all {
+		if strings.EqualFold(ex.Group, group) {
+			kept = append(kept, ex)
+		}
+	}
+	return kept, len(kept) > 0
+}
+
+func groupNames(all []example) string {
+	var names []string
+	seen := map[string]bool{}
+	for _, ex := range all {
+		g := strings.ToLower(ex.Group)
+		if !seen[g] {
+			seen[g] = true
+			names = append(names, g)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 func showCommand(args []string) int {
-	dry, open := false, true
+	dry, open, asHTML, group := false, true, false, ""
 	for _, a := range args {
 		switch a {
 		case "-h", "--help":
 			fmt.Print(showUsage)
 			return 0
+		case "--html":
+			asHTML = true
 		case "--dry-run", "-n":
 			dry = true
 		case "--no-open":
 			open = false
 		default:
-			fmt.Fprintf(os.Stderr, "agent1-paint: show: '%s' is not an option, see 'agent1-paint show --help'\n", a)
-			return 1
+			if strings.HasPrefix(a, "-") || group != "" {
+				fmt.Fprintf(os.Stderr, "agent1-paint: show: '%s' is not an option, see 'agent1-paint show --help'\n", a)
+				return 1
+			}
+			group = a
 		}
 	}
 	all := examples(showExamples)
+	if group != "" {
+		kept, ok := pick(all, group)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "agent1-paint: show: '%s' is not a group; groups: %s\n", group, groupNames(all))
+			return 1
+		}
+		all = kept
+	}
+	if !asHTML {
+		fmt.Print(reply(all))
+		return 0
+	}
 	path := showPath()
 	if dry {
 		fmt.Printf("would write %d examples to %s (dry run, nothing written)\n", len(all), path)
