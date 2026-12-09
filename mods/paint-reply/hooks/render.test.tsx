@@ -7,7 +7,7 @@ const painted = JSON.stringify({
 test('a reply block is drawn painted, with the bullet', async ($, on) => {
   on('command.register', () => ({ value: { command: 'paint-pane' } }))
   on('env.get', () => ({ value: '/home/demo' }))
-  on('process.run', () => ({ value: { exitCode: 0, stdout: painted, stderr: '' } }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: painted, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
 
   const ui = await $.ui.mount({
     plugin: 'paint-reply',
@@ -23,7 +23,7 @@ test('a reply block is drawn painted, with the bullet', async ($, on) => {
 
 test('a painter that fails leaves the block to the engine', async ($, on) => {
   on('env.get', () => ({ value: '/home/demo' }))
-  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
