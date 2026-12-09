@@ -50,3 +50,15 @@ func TestHighlightBecomesBlackOnYellow(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestHeadingRuleByLevel(t *testing.T) {
+	if r := headingRule("# Hi"); !strings.Contains(r, "════") {
+		t.Fatalf("level 1: %q", r)
+	}
+	if r := headingRule("### Hi"); !strings.Contains(r, "──────") {
+		t.Fatalf("level 3: %q", r)
+	}
+	if headingRule("#hashtag") != "" || headingRule("text") != "" {
+		t.Fatal("not a heading")
+	}
+}

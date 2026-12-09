@@ -13,7 +13,7 @@
 <dict><key>scope</key><string>support.function</string><key>settings</key><dict><key>foreground</key><string>#66d9ef</string></dict></dict>
 <dict><key>scope</key><string>entity.name.tag, meta.mapping.key string</string><key>settings</key><dict><key>foreground</key><string>#f92672</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.markup.pandoc, punctuation.definition.fence.pandoc, punctuation.definition.table.pandoc, meta.separator.pandoc, entity.other.attribute.pandoc, constant.character.escape.pandoc</string><key>settings</key><dict><key>foreground</key><string>#585858</string></dict></dict>
-<dict><key>scope</key><string>markup.heading.1.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold underline</string></dict></dict>
+<dict><key>scope</key><string>markup.heading.1.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.heading.2.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.heading.3.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d787ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.bold.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold</string></dict></dict>

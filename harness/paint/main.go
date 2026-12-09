@@ -38,6 +38,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 //go:embed bat/syntaxes/Pandoc.sublime-syntax bat/themes/pandoc-dark.tmTheme
@@ -344,12 +345,36 @@ func colored(text string) string {
 	if !ok {
 		return text
 	}
+	var out []string
+	var open []string
 	for i, line := range painted {
 		if strings.TrimSpace(line) != "" {
-			painted[i] = escape(line)
+			line = escape(line)
 		}
+		out = append(out, line)
+		if rule := headingRule(lines[i]); rule != "" && len(open) == 0 {
+			out = append(out, rule)
+		}
+		open = stillOpen(lines[i:i+1], open)
 	}
-	return strings.Join(painted, "\n")
+	return strings.Join(out, "\n")
+}
+
+var heading = regexp.MustCompile(`^(#{1,6})\s+\S`)
+
+// ruleChars draws the line under a heading, by level: double for level 1,
+// then thinner as the level goes down.
+var ruleChars = []string{"═", "━", "─", "┄", "┈", "┈"}
+
+// headingRule is the pink line drawn under an ATX heading, as wide as the
+// heading, or "" when line is not one.
+func headingRule(line string) string {
+	m := heading.FindStringSubmatch(line)
+	if m == nil {
+		return ""
+	}
+	width := utf8.RuneCountInString(strings.TrimRight(line, " "))
+	return "\x1b[38;2;255;135;255m" + strings.Repeat(ruleChars[len(m[1])-1], width) + "\x1b[0m"
 }
 
 // hook holds a reply back until its last batch, then runs the pipeline on the
