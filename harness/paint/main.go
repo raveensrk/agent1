@@ -351,6 +351,9 @@ func colored(text string) string {
 		if strings.TrimSpace(line) != "" {
 			line = escape(line)
 		}
+		if len(open) == 0 && i+1 < len(lines) && setext(lines[i], lines[i+1]) {
+			line = "\x1b[1;38;2;255;135;255m" + ansi.ReplaceAllString(line, "") + "\x1b[0m"
+		}
 		out = append(out, line)
 		if rule := headingRule(lines[i]); rule != "" && len(open) == 0 {
 			out = append(out, rule)
@@ -358,6 +361,14 @@ func colored(text string) string {
 		open = stillOpen(lines[i:i+1], open)
 	}
 	return strings.Join(out, "\n")
+}
+
+var setextLine = regexp.MustCompile(`^(=+|-+)\s*$`)
+
+// setext reports whether line is a heading's text, underlined by next.
+func setext(line, next string) bool {
+	return strings.TrimSpace(line) != "" && !heading.MatchString(line) &&
+		!strings.HasPrefix(strings.TrimSpace(line), "|") && setextLine.MatchString(next)
 }
 
 var heading = regexp.MustCompile(`^(#{1,6})\s+\S`)

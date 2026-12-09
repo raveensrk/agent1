@@ -62,3 +62,12 @@ func TestHeadingRuleByLevel(t *testing.T) {
 		t.Fatal("not a heading")
 	}
 }
+
+func TestSetextHeadingText(t *testing.T) {
+	if !setext("A heading", "=====") || !setext("Two", "---") {
+		t.Fatal("setext heading not seen")
+	}
+	if setext("", "===") || setext("| a | b |", "---") {
+		t.Fatal("not a setext heading")
+	}
+}
