@@ -51,15 +51,19 @@ func TestHighlightBecomesBlackOnYellow(t *testing.T) {
 	}
 }
 
-func TestHeadingRuleByLevel(t *testing.T) {
-	if r := headingRule("# Hi"); !strings.Contains(r, "════") {
-		t.Fatalf("level 1: %q", r)
+func TestHeadingBoxByLevel(t *testing.T) {
+	box := headingBox(1, "Hi")
+	if len(box) != 3 || !strings.Contains(box[0], "╔═") || !strings.Contains(box[1], "Hi") {
+		t.Fatalf("level 1: %q", box)
 	}
-	if r := headingRule("### Hi"); !strings.Contains(r, "──────") {
-		t.Fatalf("level 3: %q", r)
+	if !strings.Contains(headingBox(4, "Hi")[0], "╭┄") {
+		t.Fatal("level 4 is dashed")
 	}
-	if headingRule("#hashtag") != "" || headingRule("text") != "" {
+	if lvl, _ := headingOf([]string{"#hashtag"}, 0); lvl != 0 {
 		t.Fatal("not a heading")
+	}
+	if lvl, text := headingOf([]string{"Top", "==="}, 0); lvl != 1 || text != "Top" {
+		t.Fatal("setext level 1")
 	}
 }
 

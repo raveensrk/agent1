@@ -38,7 +38,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 //go:embed bat/syntaxes/Pandoc.sublime-syntax bat/themes/pandoc-dark.tmTheme
@@ -347,17 +346,24 @@ func colored(text string) string {
 	}
 	var out []string
 	var open []string
-	for i, line := range painted {
+	for i := 0; i < len(painted); i++ {
+		line := painted[i]
+		if len(open) == 0 {
+			if level, text := headingOf(lines, i); level > 0 {
+				out = append(out, headingBox(level, text)...)
+				if level <= 2 && !heading.MatchString(lines[i]) {
+					open = stillOpen(lines[i:i+2], open)
+					i++ // the setext underline is drawn by the box
+					continue
+				}
+				open = stillOpen(lines[i:i+1], open)
+				continue
+			}
+		}
 		if strings.TrimSpace(line) != "" {
 			line = escape(line)
 		}
-		if len(open) == 0 && i+1 < len(lines) && setext(lines[i], lines[i+1]) {
-			line = "\x1b[1;38;2;255;135;255m" + ansi.ReplaceAllString(line, "") + "\x1b[0m"
-		}
 		out = append(out, line)
-		if rule := headingRule(lines[i]); rule != "" && len(open) == 0 {
-			out = append(out, rule)
-		}
 		open = stillOpen(lines[i:i+1], open)
 	}
 	return strings.Join(out, "\n")
@@ -371,21 +377,74 @@ func setext(line, next string) bool {
 		!strings.HasPrefix(strings.TrimSpace(line), "|") && setextLine.MatchString(next)
 }
 
-var heading = regexp.MustCompile(`^(#{1,6})\s+\S`)
+var heading = regexp.MustCompile(`^(#{1,6})\s+(\S.*?)\s*$`)
 
-// ruleChars draws the line under a heading, by level: double for level 1,
-// then thinner as the level goes down.
-var ruleChars = []string{"═", "━", "─", "┄", "┈", "┈"}
-
-// headingRule is the pink line drawn under an ATX heading, as wide as the
-// heading, or "" when line is not one.
-func headingRule(line string) string {
-	m := heading.FindStringSubmatch(line)
-	if m == nil {
-		return ""
+// headingOf returns the level and text of the heading at lines[i], or 0.
+func headingOf(lines []string, i int) (int, string) {
+	if m := heading.FindStringSubmatch(lines[i]); m != nil {
+		return len(m[1]), m[2]
 	}
-	width := utf8.RuneCountInString(strings.TrimRight(line, " "))
-	return "\x1b[38;2;255;135;255m" + strings.Repeat(ruleChars[len(m[1])-1], width) + "\x1b[0m"
+	if i+1 < len(lines) && setext(lines[i], lines[i+1]) {
+		if strings.TrimSpace(lines[i+1])[0] == '=' {
+			return 1, strings.TrimSpace(lines[i])
+		}
+		return 2, strings.TrimSpace(lines[i])
+	}
+	return 0, ""
+}
+
+// boxStyle draws a heading's box, by level: wider, brighter and filled at
+// the top, lighter as the level goes down.
+type boxStyle struct {
+	color, fill    string // RGB, as "r;g;b"; fill "" for none
+	bold           bool
+	width          int // inner columns; 0 fits the text
+	tl, tr, bl, br string
+	h, v           string
+}
+
+var boxStyles = []boxStyle{
+	{"255;135;255", "48;24;48", true, 60, "╔", "╗", "╚", "╝", "═", "║"},
+	{"215;135;255", "34;24;42", true, 40, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
+	{"135;135;175", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
+}
+
+// cols is how many terminal columns text takes: emoji take 2, a variation
+// selector none.
+func cols(text string) int {
+	n := 0
+	for _, r := range text {
+		switch {
+		case r == 0xFE0F:
+		case r >= 0x1F000, r == 0x2B50, r >= 0x2600 && r <= 0x27BF:
+			n += 2
+		default:
+			n++
+		}
+	}
+	return n
+}
+
+// headingBox is the three lines that draw a heading of level in its box.
+func headingBox(level int, text string) []string {
+	st := boxStyles[min(level, len(boxStyles))-1]
+	w := max(st.width, cols(text)+2)
+	fg := "\x1b[38;2;" + st.color + "m"
+	body := fg
+	if st.bold {
+		body = "\x1b[1;38;2;" + st.color + "m"
+	}
+	if st.fill != "" {
+		body += "\x1b[48;2;" + st.fill + "m"
+	}
+	end := "\x1b[0m"
+	mid := escape(fg + st.v + end + body + " " + text + strings.Repeat(" ", w-cols(text)-1) + end + fg + st.v + end)
+	return []string{
+		fg + st.tl + strings.Repeat(st.h, w) + st.tr + end,
+		mid,
+		fg + st.bl + strings.Repeat(st.h, w) + st.br + end,
+	}
 }
 
 // hook holds a reply back until its last batch, then runs the pipeline on the
