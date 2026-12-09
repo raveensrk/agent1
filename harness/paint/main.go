@@ -466,7 +466,7 @@ type boxStyle struct {
 
 var boxStyles = []boxStyle{
 	{"255;135;255", "38;38;38", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
-	{"135;175;255", "0;0;95", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"135;175;255", "48;48;48", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
 	{"175;175;215", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
@@ -710,7 +710,7 @@ func hideMarkers(line string, code bool) string {
 	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
 	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;128;128;128m")
-	return quoteMark.ReplaceAllString(line, "\x1b[38;2;108;108;108m│ \x1b[0m")
+	return quoteMark.ReplaceAllString(line, "\x1b[38;2;135;175;255m│ \x1b[0m")
 }
 
 // inDiv says whether the innermost open block is a fenced div.
