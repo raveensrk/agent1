@@ -16,6 +16,26 @@ Then point your agent at the rules: the
 [install chapter](docs/manual/01_install.md) has the line for each agent and
 how to check that it loaded.
 
+## What reaches each harness
+
+`install.py` registers each part of this repo with each harness. ✅ means
+that harness gets it, ➖ that it does not.
+
+| Repo part                                   | Claude | pi | Codex |
+| ------------------------------------------- | ------ | -- | ----- |
+| `docs/rules/`: rules every session loads    | ✅     | ✅ | ✅    |
+| `skills/`: next, judge2, docs, features ... | ✅     | ✅ | ✅    |
+| `commands/`, `mods/`: `/paint`, the painter | ✅     | ➖ | ➖    |
+| `harness/hook.ts`: guard, lint, judge ...   | ✅     | ➖ | ✅    |
+| `harness/extensions/`: the guards for pi    | ➖     | ✅ | ➖    |
+| `harness/checks/`: checks, git hooks        | ✅     | ✅ | ✅    |
+| `harness/paint/`, `scripts/`: tools         | ✅     | ➖ | ➖    |
+| `config/`: settings per harness             | ✅     | ✅ | ✅    |
+
+How each loads it: Claude Code as the plugin `agents@raveen-agents` and pi as
+a package, both read live from this clone; Codex from a copy in its plugin
+cache, so run `install.py --apply` again after an edit.
+
 ## Docs
 
 - [Manual](docs/manual/README.md) - install, daily use, adding rules, skills
