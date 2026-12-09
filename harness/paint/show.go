@@ -211,7 +211,7 @@ func openPage(path string) error {
 	return exec.Command("xdg-open", url).Start()
 }
 
-const showUsage = `usage: agent1-paint show [GROUP] [--html] [--dry-run|-n] [--no-open]
+const showUsage = `usage: agent1-paint show [GROUP] [--painted|-p] [--html] [--dry-run|-n] [--no-open]
 
 Prints every Pandoc Markdown example the painter knows as Markdown, each one
 raw in a code block and then as itself, for Claude to repeat as its reply so
@@ -221,6 +221,8 @@ instead, and opens it in a new Firefox tab.
 
   GROUP          one group: headings, text, links, footnotes, lists, blocks,
                  tables, status or questions
+  --painted, -p  print each example only as itself, no raw copy; the self
+                 test photographs this
   --html         build the web page instead
   --dry-run, -n  with --html: build nothing; say where the page would go
   --no-open      with --html: build the page but do not open a browser
@@ -242,7 +244,11 @@ func codeFence(text string) string {
 
 // reply builds the Markdown Claude repeats: a heading per group, and per
 // example its name, its raw text in a code block, then the text itself.
-func reply(all []example) string {
+func reply(all []example) string { return replyOf(all, true) }
+
+// replyOf builds it with the raw copies, or with raw false the painted
+// copies alone, as the self test photographs them.
+func replyOf(all []example, raw bool) string {
 	var b strings.Builder
 	group := ""
 	for _, ex := range all {
@@ -251,7 +257,11 @@ func reply(all []example) string {
 			fmt.Fprintf(&b, "# %s\n\n", group)
 		}
 		f := codeFence(ex.Text)
-		fmt.Fprintf(&b, "**%s**\n\n%stext\n%s\n%s\n\n%s\n\n", ex.Name, f, ex.Text, f, ex.Text)
+		if raw {
+			fmt.Fprintf(&b, "**%s**\n\n%stext\n%s\n%s\n\n%s\n\n", ex.Name, f, ex.Text, f, ex.Text)
+		} else {
+			fmt.Fprintf(&b, "**%s**\n\n%s\n\n", ex.Name, ex.Text)
+		}
 	}
 	return strings.TrimSuffix(b.String(), "\n\n")
 }
@@ -281,7 +291,7 @@ func groupNames(all []example) string {
 }
 
 func showCommand(args []string) int {
-	dry, open, asHTML, group := false, true, false, ""
+	dry, open, asHTML, raw, group := false, true, false, true, ""
 	for _, a := range args {
 		switch a {
 		case "-h", "--help":
@@ -289,6 +299,8 @@ func showCommand(args []string) int {
 			return 0
 		case "--html":
 			asHTML = true
+		case "--painted", "-p":
+			raw = false
 		case "--dry-run", "-n":
 			dry = true
 		case "--no-open":
@@ -311,7 +323,7 @@ func showCommand(args []string) int {
 		all = kept
 	}
 	if !asHTML {
-		fmt.Print(reply(all))
+		fmt.Print(replyOf(all, raw))
 		return 0
 	}
 	path := showPath()

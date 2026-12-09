@@ -10,8 +10,8 @@ closed for you.
 
 1. Run `~/repos/agent1/harness/paint/selftest_shots begin`: it empties
    `~/tmp/paint_selftest/` and prints a token.
-2. Run `~/.local/bin/agent1-paint show`. Then print, as one block of text:
-   the line `SELFTEST-START <token>`, the output exactly, and the line
+2. Run `~/.local/bin/agent1-paint show --painted`. Then print, as one
+   block of text: the line `SELFTEST-START <token>`, the output exactly, and the line
    `SELFTEST-END <token>`. Go straight on to the next tool call in the same
    turn: text printed before a tool call is a finished block, so the mod
    paints it at once. Never wait for the user.
@@ -24,11 +24,13 @@ closed for you.
    `/agents:judge2` on them with two factors:
     - Appearance: does it look good and read easily on a dark terminal.
     - Correctness: does each painted example render the way pandoc reads
-      the raw copy above it, with the markers hidden.
+      its raw copy, with the markers hidden.
 
    Tell it:
-    - The raw text is `agent1-paint show`'s output; give it that, and
-      nothing of this session's history. It changes no file.
+    - The pictures show each example only painted, under its bold title.
+      The raw text is `agent1-paint show`'s output, each example raw in a
+      code block; give it that, and nothing of this session's history.
+      It changes no file.
     - The whole reply is one pandoc document, so footnote numbers keep
       counting from one example to the next; that is right.
     - Each `NN.png` has an `NN.txt` with the page's text. It opens every

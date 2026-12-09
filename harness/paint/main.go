@@ -37,6 +37,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -709,7 +711,11 @@ func selfTestRun() int {
 		fmt.Fprintf(os.Stderr, "agent1-paint: rex run gave no window id:\n%s", out)
 		return 1
 	}
-	defer exec.Command("rex", "window", "close", made.Window).Run()
+	closeTab := func() { exec.Command("rex", "window", "close", made.Window).Run() }
+	defer closeTab()
+	stop := make(chan os.Signal, 1) // a stopped round still closes its tab
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	go func() { <-stop; closeTab(); os.Exit(1) }()
 	for end := time.Now().Add(selfTestWait); time.Now().Before(end); time.Sleep(5 * time.Second) {
 		if data, err := os.ReadFile(result); err == nil && json.Valid(data) {
 			fmt.Println(string(data))
