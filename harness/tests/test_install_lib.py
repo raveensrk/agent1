@@ -115,7 +115,7 @@ class InstallLib(unittest.TestCase):
         self.saved = {k: getattr(install_lib, k) for k in (
             "HOME", "TRASH", "PI_HOME", "PI_SETTINGS", "CLAUDE_HOME",
             "CLAUDE_SETTINGS", "CLAUDE_KNOWN", "CLAUDE_INSTALLED", "CODEX_HOME",
-            "CODEX_HOOKS", "CODEX_CONFIG", "CODEX_CACHE")}
+            "CODEX_HOOKS", "CODEX_CONFIG", "CODEX_CACHE", "BUILD_CACHE")}
         self.saved_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_BIN", "CODEX_BIN")}
         install_lib.HOME = home
         install_lib.TRASH = os.path.join(home, ".Trash")
@@ -129,6 +129,7 @@ class InstallLib(unittest.TestCase):
         install_lib.CODEX_HOOKS = os.path.join(home, ".codex", "hooks.json")
         install_lib.CODEX_CONFIG = os.path.join(home, ".codex", "config.toml")
         install_lib.CODEX_CACHE = os.path.join(home, ".codex", "plugins", "cache")
+        install_lib.BUILD_CACHE = os.path.join(home, ".cache", "agent1", "build")
         os.environ["HOME"] = home  # LEGACY_DIRS expand ~
         os.environ["CLAUDE_BIN"] = self.cli
 
@@ -343,7 +344,8 @@ class InstallLib(unittest.TestCase):
         os.makedirs(fake_bin)
         fake = os.path.join(fake_bin, "swift")
         with open(fake, "w") as handle:
-            handle.write("#!/bin/sh\nmkdir -p .build/release && echo \"$@\" > .build/release/demo\n")
+            # The last argument is the scratch path; the product goes under it.
+            handle.write('#!/bin/sh\nfor a; do s=$a; done\nmkdir -p "$s/release" && echo "$@" > "$s/release/demo"\n')
         os.chmod(fake, 0o755)
         dest = os.path.join(self.home, ".local", "bin", "demo")
         saved_path = os.environ["PATH"]
@@ -360,7 +362,11 @@ class InstallLib(unittest.TestCase):
         finally:
             os.environ["PATH"] = saved_path
         self.assertIn("swift build -c release", out.getvalue())
-        self.assertEqual(open(dest).read().strip(), "build -c release --product demo")
+        scratch = os.path.join(install_lib.BUILD_CACHE, "demo")
+        with open(dest) as handle:
+            self.assertEqual(handle.read().strip(),
+                             "build -c release --product demo --scratch-path " + scratch)
+        self.assertFalse(os.path.exists(os.path.join(tool, ".build")))
         self.assertEqual((first.changes, first.conflicts, again.changes), (1, 0, 0))
 
     def test_build_is_skipped_when_its_toolchain_is_missing(self):

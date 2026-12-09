@@ -1,0 +1,15 @@
+{
+  "name": "raveen-agents",
+  "plugins": [
+    {
+      "name": "agents",
+      "source": {
+        "source": "local",
+        "path": "./skills"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      }
+    }
+  ]
+}

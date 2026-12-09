@@ -82,6 +82,7 @@ CODEX_HOME = os.path.join(HOME, ".codex")
 CODEX_HOOKS = os.path.join(CODEX_HOME, "hooks.json")
 CODEX_CONFIG = os.path.join(CODEX_HOME, "config.toml")
 CODEX_CACHE = os.path.join(CODEX_HOME, "plugins", "cache")
+BUILD_CACHE = os.path.join(HOME, ".cache", "agent1", "build")
 
 # Where a skill from another repo is copied: (skills folder, harness home).
 SKILL_DIRS = [("~/.agents/skills", "~/.agents"), ("~/.claude/skills", "~/.claude")]
@@ -573,8 +574,12 @@ def build_step(run: Run, repo: str, src: str, dest: str) -> None:
                 name = tomllib.load(handle)["package"]["name"]
             command, made = ["cargo", "build", "--release", "--locked"], os.path.join("target", "release", name)
         else:
+            # Build outside the checkout: a .build folder inside skills/ would
+            # be copied into Codex's plugin cache with the skills.
             name = os.path.basename(dest)
-            command, made = ["swift", "build", "-c", "release", "--product", name], os.path.join(".build", "release", name)
+            scratch = os.path.join(BUILD_CACHE, name)
+            command = ["swift", "build", "-c", "release", "--product", name, "--scratch-path", scratch]
+            made = os.path.join(scratch, "release", name)
         ok = not subprocess.run(command, cwd=src).returncode
         if ok:
             # Copy, then rename: replacing a running binary in place can crash it.

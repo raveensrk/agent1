@@ -1,0 +1,6 @@
+{
+  "name": "agents",
+  "version": "0.1.0",
+  "description": "agent1 skills for Codex; the plugin root is skills/ so Codex copies only the skills",
+  "skills": "./"
+}
