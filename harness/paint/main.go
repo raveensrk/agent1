@@ -442,7 +442,9 @@ func headingBox(level int, text string) []string {
 		body = strings.TrimSuffix(body, "m") + ";48;2;" + st.fill + "m"
 	}
 	end := "\x1b[0m"
-	mid := escape(fg + st.v + end + body + " " + text + strings.Repeat(" ", w-cols(text)-1) + end + fg + st.v + end)
+	// the padding is no-break spaces: the mod trims a run's trailing spaces,
+	// and the fill would stop short of the right border
+	mid := escape(fg + st.v + end + body + " " + text + strings.Repeat("\u00a0", w-cols(text)-1) + end + fg + st.v + end)
 	return []string{
 		fg + st.tl + strings.Repeat(st.h, w) + st.tr + end,
 		mid,
