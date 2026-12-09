@@ -27,6 +27,11 @@ In every repo, never ask whether to commit. When a change is done, its checks
 pass and you judge it good, commit it yourself, following [git.md](git.md).
 Pushing is still only on request.
 
+After each commit, show its diff in the reply: the commit id, then
+`git show <id>` as a fenced `diff` block. A diff over 80 lines shows
+`git show --stat <id>` instead, plus the command to see it in full.
+`/diff` shows only uncommitted changes, so it is empty after a commit.
+
 Never run a formatter that rewrites a file's layout, by hand or in a check,
 hook or script.
 
