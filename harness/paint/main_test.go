@@ -127,3 +127,10 @@ func TestRealBatHidesMarkers(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestPlainTablesSkipsCodeBlocks(t *testing.T) {
+	in := "```text\n| **A** | B |\n| --- | --- |\n```"
+	if got := plainTables(in); got != in {
+		t.Fatalf("got\n%s", got)
+	}
+}

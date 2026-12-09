@@ -391,6 +391,10 @@ func colored(text string) string {
 		}
 		if hide {
 			line = hideMarkers(line)
+			if strings.TrimSpace(ansi.ReplaceAllString(line, "")) == "" && strings.TrimSpace(lines[i]) != "" {
+				open = stillOpen(lines[i:i+1], open)
+				continue // a line that held only markers, such as $$
+			}
 		}
 		if strings.TrimSpace(line) != "" {
 			line = escape(line)
@@ -661,7 +665,13 @@ var (
 // bold, italic and code.
 func plainTables(text string) string {
 	lines := strings.Split(text, "\n")
+	var open []string
 	for i := 0; i < len(lines); {
+		if len(open) > 0 || !tableRow.MatchString(lines[i]) {
+			open = stillOpen(lines[i:i+1], open) // a code block keeps its table
+			i++
+			continue
+		}
 		j := i
 		for j < len(lines) && tableRow.MatchString(lines[j]) {
 			j++
