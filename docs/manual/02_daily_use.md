@@ -44,7 +44,7 @@ prompt; the reason is in
 [How rules load](../design/02_how_rules_load.md#the-talk-like-me-voice).
 
 In Claude Code, `/paint on`, `off` or `status` switches the reply
-painter: bat colors each reply as Pandoc Markdown, markers left visible. It
+painter: bat colors each reply as Pandoc Markdown. It
 needs `bat` and the `agent1-paint` program that `install.py` builds; without
 either, replies show unpainted. `agent1-paint --help` has the rest. pi and
 Codex have no way to repaint a reply, so they are not painted.
@@ -53,6 +53,20 @@ Claude Code 2.1.337 ignores what a `MessageDisplay` hook returns, so the
 plugin no longer registers one; the painting is drawn by the paint-reply mod
 ([README](../../mods/paint-reply/README.md)): it redraws each reply block in
 place, and `/paint-pane` shows the last reply in a pane.
+
+The painter renders a reply rather than only coloring it:
+
+1. The Markdown markers are hidden: `**`, `*`, backticks, `~~`, `==`, a quote's
+    `>`, a div's `:::` lines and the backslash of an escape. A link shows its
+    text, then its URL dim in brackets. Code blocks keep everything as written.
+2. Each heading sits in a box that gets lighter as the level goes down: a wide
+    double box with a fill for level 1, down to a dashed box for the fourth
+    level. A heading's `{#id .class}` attributes show dim after its title.
+3. A pipe table is padded by its rendered width, so its columns still line up
+    once the markers are gone.
+
+`/paint markers show` puts the markers back, and `/paint markers hide`
+hides them again; `/paint status` says which is on.
 
 `/paint show` prints every Pandoc Markdown example raw, then as itself, as a
 reply; `/paint show lists` prints one group, and `/paint show --html` opens
