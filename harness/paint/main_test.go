@@ -124,7 +124,7 @@ func TestRealBatHidesMarkers(t *testing.T) {
 	got = regexp.MustCompile(`\\(.)`).ReplaceAllString(got, "$1") // the mod's unescape
 	got = strings.ReplaceAll(got, " ", "")
 	want := "Some bold and it, code, gone, hi, *star*.\n\n" +
-		"│ A quote.\n\nIn a div.\n\n" +
+		"│ A quote.\n\n▎ In a div.\n\n" +
 		"Read the manual (https://example.com/m).\n\n" +
 		"┌─────┬─────┐\n│ A   │ B   │\n╞═════╪═════╡\n│ x   │ y   │\n└─────┴─────┘"
 	if got != want {
@@ -165,7 +165,7 @@ func TestFencesAndAttrsHidden(t *testing.T) {
 func TestNestedFenceShown(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	got := strings.ReplaceAll(ansi.ReplaceAllString(colored("````text\n```sh\nmake\n```\n````\n\n```sh\nmake\n```\n"), ""), "\\`", "`") // escape() guards backticks for the mod
-	if want := "text\n```sh\nmake\n```\n\nsh\nmake\n"; got != want {
+	if want := "```sh\nmake\n```\n\nsh\nmake\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

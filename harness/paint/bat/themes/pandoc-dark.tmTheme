@@ -43,7 +43,7 @@
 <dict><key>scope</key><string>markup.footnote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d7af87</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.citation.pandoc</string><key>settings</key><dict><key>foreground</key><string>#87d787</string></dict></dict>
 <dict><key>scope</key><string>markup.span.pandoc</string><key>settings</key><dict><key>fontStyle</key><string>italic</string></dict></dict>
-<dict><key>scope</key><string>markup.quote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#bcbcbc</string><key>fontStyle</key><string>italic</string></dict></dict>
+<dict><key>scope</key><string>markup.quote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#bcbcbc</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.blockquote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808083</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.list.pandoc</string><key>settings</key><dict><key>foreground</key><string>#00ffff</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.definition.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>

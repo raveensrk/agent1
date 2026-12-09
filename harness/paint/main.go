@@ -396,7 +396,7 @@ func colored(text string) string {
 			was := len(open)
 			if now := stillOpen(lines[i:i+1], open); len(now) != was {
 				open = now // a code block's fence is a marker: the opener leaves its language, dim
-				if lang := strings.TrimLeft(strings.TrimSpace(lines[i]), "`~"); len(now) > was && lang != "" {
+				if lang := strings.TrimLeft(strings.TrimSpace(lines[i]), "`~"); len(now) > was && lang != "" && lang != "text" {
 					out = append(out, "\x1b[38;2;108;108;108m"+strings.Repeat(" ", len(lines[i])-len(strings.TrimLeft(lines[i], " ")))+lang+"\x1b[0m")
 				}
 				continue
