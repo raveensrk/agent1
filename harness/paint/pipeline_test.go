@@ -225,3 +225,15 @@ func TestHashListIsNotAHeading(t *testing.T) {
 		t.Errorf("a #. list was changed: %q", shown)
 	}
 }
+
+func TestLintStatusLabel(t *testing.T) {
+	need(t, "panache")
+	for _, f := range lint("## ❓ [2/6] What next?\n\nSee [nope].\n") {
+		if strings.Contains(f.Message, "[2/6]") {
+			t.Fatalf("status label flagged: %+v", f)
+		}
+	}
+	if len(lint("See [nope].\n")) == 0 {
+		t.Fatal("real undefined label not flagged")
+	}
+}

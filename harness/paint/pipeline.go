@@ -87,6 +87,11 @@ func fix(text string) string {
 	return text
 }
 
+// statusLabel is a grill question's [answered/total] status, such as [2/6]:
+// plain text, not a reference link, so panache's undefined-reference-label
+// finding on it is dropped.
+var statusLabel = regexp.MustCompile(`'\[\d+/\d+\]'`)
+
 var panacheLine = regexp.MustCompile(`^<stdin>:(\d+):\d+: (?:warning|error)\[([^\]]+)\]: (.*)$`)
 
 func lint(text string) []finding {
@@ -114,6 +119,9 @@ func lint(text string) []finding {
 	if out, ok := tool(text, "panache", append([]string{"lint", "--message-format", "short", "-"}, panacheArgs...)...); ok {
 		for _, row := range strings.Split(out, "\n") {
 			if m := panacheLine.FindStringSubmatch(row); m != nil {
+				if m[2] == "undefined-reference-label" && statusLabel.MatchString(m[3]) {
+					continue
+				}
 				line, _ := strconv.Atoi(m[1])
 				add("panache", m[2], line, m[3])
 			}
