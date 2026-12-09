@@ -67,6 +67,7 @@ COPIES = [
      "~/.agents/.claude-plugin/plugin.json", "~/.claude"),
     ("config/pi/extensions/powerline-footer/theme.json",
      "~/.pi/agent/extensions/powerline-footer/theme.json", "~/.pi"),
+    ("scripts/agent1-features", "~/.local/bin/agent1-features", "~/.local"),
 ]
 
 # (Go, Rust or Swift source dir, installed binary)

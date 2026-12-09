@@ -513,6 +513,7 @@ def copy_step(run: Run, repo: str, src: str, dest: str, home: str) -> None:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as handle:
             handle.write(data)
+        shutil.copymode(src, dest)  # a script stays executable
 
 
 def uncopy_step(run: Run, repo: str, src: str, dest: str) -> None:

@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""agent1-features: each customization, side by side in Claude Code, pi and Codex.
+
+Usage: agent1-features [FEATURE] [--json] [--no-test]
+
+The registry, harness/features.toml, names each feature and the parts that
+implement it in each harness. The scan finds every part agent1 ships or
+registers: Claude Code hooks, mods, commands, plugins and settings; pi
+extensions, packages and settings; Codex hooks and plugins; the rule files.
+A part the registry does not name is listed as unknown.
+
+A cell is:
+  working     every part is installed and the self-test passes
+  broken      a part is missing or not registered, or the self-test fails
+  missing     the harness could have it, nobody added it
+  can't       the harness has no way to do it
+  not wanted  left out on purpose
+
+Self-tests run from the agent1 checkout, on made-up input, with no AI call;
+each command runs once per call, bounded at 120 s.
+
+Options:
+  FEATURE      show one feature's parts, tests and reasons
+  --json       print the same data as JSON
+  --no-test    skip the self-tests; installed parts count as working
+  -h, --help   short help; `agent1-features help` for this text
+
+Environment: AGENT1_REPO, the checkout (default ~/repos/agent1).
+Reads: harness/features.toml, harness/claude_hooks.json, config/, mods/,
+commands/, package.json; ~/.claude/settings.json and plugins/*.json,
+~/.pi/agent/settings.json, ~/.codex/hooks.json and config.toml.
+Writes nothing. Exit 0 when no cell is broken, 1 otherwise or on error.
+
+example: agent1-features question-judge
+"""
+import argparse
+import fnmatch
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+
+HOME = os.path.expanduser("~")
+REPO = os.path.realpath(os.environ.get("AGENT1_REPO") or os.path.join(HOME, "repos", "agent1"))
+HARNESSES = ("claude", "pi", "codex")
+NAMES = {"claude": "Claude", "pi": "pi", "codex": "Codex"}
+MARK = {"working": "✅", "broken": "⚠️", "missing": "❌", "cant": "⛔", "not_wanted": "➖"}
+
+
+def tilde(path):
+    return "~" + path[len(HOME):] if path.startswith(HOME) else path
+
+
+def load_json(path):
+    try:
+        with open(os.path.expanduser(path)) as handle:
+            return json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def load_toml(path):
+    try:
+        with open(os.path.expanduser(path), "rb") as handle:
+            return tomllib.load(handle)
+    except (FileNotFoundError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def hook_ids(path):
+    """hook:<Event>:<subcommand> for each `hook.ts <subcommand>` entry."""
+    found = {}
+    for event, entries in load_json(path).get("hooks", {}).items():
+        for entry in entries:
+            for hook in entry.get("hooks", []):
+                m = re.search(r'hook\.ts"?\s+(\w[\w-]*)', hook.get("command", ""))
+                if m:
+                    found["hook:%s:%s" % (event, m.group(1))] = hook["command"]
+    return found
+
+
+def local_plugins(enabled, sources):
+    """Enabled plugins whose marketplace is a checkout under ~/repos."""
+    repos = os.path.join(HOME, "repos")
+    return {"plugin:" + key for key, on in enabled.items()
+            if on and str(sources.get(key.split("@")[-1], "")).startswith(repos)}
+
+
+def scan_claude():
+    settings = load_json("~/.claude/settings.json")
+    enabled = settings.get("enabledPlugins", {})
+    known = load_json("~/.claude/plugins/known_marketplaces.json")
+    sources = {k: v.get("source", {}).get("path", "") for k, v in known.items()}
+    ours = enabled.get("agents@raveen-agents") is True
+    parts = {}
+    for part in hook_ids(os.path.join(REPO, "harness", "claude_hooks.json")):
+        parts[part] = ours
+    for path in sorted(glob.glob(os.path.join(REPO, "mods", "*"))):
+        name = os.path.basename(path)
+        parts["mod:" + name] = enabled.get(name + "@raveen-agents") is True
+    for path in sorted(glob.glob(os.path.join(REPO, "commands", "*.md"))):
+        parts["command:" + os.path.basename(path)[:-3]] = ours
+    for part in local_plugins(enabled, sources):
+        parts[part] = True
+    for key in load_json(os.path.join(REPO, "config", "claude", "settings.json")):
+        parts["setting:" + key] = key in settings
+    parts["file:~/.claude/CLAUDE.md"] = os.path.isfile(os.path.join(HOME, ".claude", "CLAUDE.md"))
+    return parts
+
+
+def pi_extensions():
+    """The files agent1's package.json `pi.extensions` loads, exclusions applied."""
+    patterns = load_json(os.path.join(REPO, "package.json")).get("pi", {}).get("extensions", [])
+    files = set()
+    for pattern in (p for p in patterns if not p.startswith("!")):
+        files.update(os.path.relpath(p, REPO) for p in glob.glob(os.path.join(REPO, pattern)))
+    for pattern in (p[1:] for p in patterns if p.startswith("!")):
+        files = {f for f in files if not fnmatch.fnmatch(f, pattern)}
+    return sorted(files)
+
+
+def scan_pi():
+    settings = load_json("~/.pi/agent/settings.json")
+    packages = [p.get("source", "") if isinstance(p, dict) else p for p in settings.get("packages", [])]
+    local = {os.path.realpath(os.path.expanduser(p)) for p in packages if p.startswith(("~", "/"))}
+    parts = {}
+    for path in pi_extensions():
+        parts["ext:" + path] = REPO in local
+    for path in local:
+        parts["package:" + tilde(path)] = True
+    for key in load_json(os.path.join(REPO, "config", "pi", "settings.json")):
+        if key not in ("packages", "extensions"):
+            parts["setting:" + key] = key in settings
+    parts["file:~/.pi/agent/AGENTS.md"] = os.path.isfile(os.path.join(HOME, ".pi", "agent", "AGENTS.md"))
+    return parts
+
+
+def scan_codex():
+    live = hook_ids(os.path.join(HOME, ".codex", "hooks.json"))
+    parts = {}
+    for part, command in hook_ids(os.path.join(REPO, "config", "codex", "hooks.json")).items():
+        parts[part] = part in live and REPO in live[part]
+    config = load_toml("~/.codex/config.toml")
+    sources = {k: v.get("source", "") for k, v in config.get("marketplaces", {}).items()}
+    enabled = {k: v.get("enabled") is True for k, v in config.get("plugins", {}).items()}
+    for part in local_plugins(enabled, sources):
+        parts[part] = True
+    parts["file:~/.codex/AGENTS.md"] = os.path.isfile(os.path.join(HOME, ".codex", "AGENTS.md"))
+    return parts
+
+
+SCANS = {"claude": scan_claude, "pi": scan_pi, "codex": scan_codex}
+TESTS = {}
+
+
+def self_test(command):
+    """Run COMMAND once from the checkout; (passed, last output line)."""
+    if command not in TESTS:
+        try:
+            done = subprocess.run(command, shell=True, cwd=REPO, capture_output=True,
+                                  text=True, timeout=120, stdin=subprocess.DEVNULL)
+            lines = (done.stdout + done.stderr).strip().splitlines()
+            TESTS[command] = (done.returncode == 0, lines[-1] if lines else "")
+        except subprocess.TimeoutExpired:
+            TESTS[command] = (False, "timed out after 120 s")
+    return TESTS[command]
+
+
+def judge(entry, parts, run_tests):
+    """The state of one feature in one harness, and the details behind it."""
+    if entry is None:
+        return "missing", ["not in this harness"]
+    if "cant" in entry:
+        return "cant", [entry["cant"]]
+    if "not_wanted" in entry:
+        return "not_wanted", [entry["not_wanted"]]
+    notes, state = [], "working"
+    for part in entry.get("where", []):
+        if part not in parts:
+            state = "broken"
+            notes.append("%s: not found" % part)
+        elif not parts[part]:
+            state = "broken"
+            notes.append("%s: not installed" % part)
+        else:
+            notes.append("%s: installed" % part)
+    test = entry.get("test")
+    if test and run_tests and state == "working":
+        passed, line = self_test(test)
+        notes.append("test %s: %s" % ("passed" if passed else "FAILED", line))
+        if not passed:
+            state = "broken"
+    elif test:
+        notes.append("test not run")
+    else:
+        notes.append("no self-test")
+    return state, notes
+
+
+def report(run_tests):
+    features = load_toml(os.path.join(REPO, "harness", "features.toml"))
+    if not features:
+        raise SystemExit("agent1-features: no registry at %s" % tilde(os.path.join(REPO, "harness", "features.toml")))
+    scans = {h: SCANS[h]() for h in HARNESSES}
+    rows = []
+    named = {h: set() for h in HARNESSES}
+    for name, feature in features.items():
+        row = {"feature": name, "kind": feature.get("kind", ""), "about": feature.get("about", "")}
+        for h in HARNESSES:
+            entry = feature.get(h)
+            named[h].update((entry or {}).get("where", []))
+            state, notes = judge(entry, scans[h], run_tests)
+            row[h] = {"state": state, "details": notes}
+        rows.append(row)
+    unknown = [{"harness": h, "part": p} for h in HARNESSES for p in sorted(scans[h]) if p not in named[h]]
+    return rows, unknown
+
+
+def table(rows, unknown):
+    width = max(len("Feature"), *(len(r["feature"]) for r in rows))
+    kind = max(len("Kind"), *(len(r["kind"]) for r in rows))
+    head = "%-*s  %-*s  %-6s  %-3s  %s" % (width, "Feature", kind, "Kind", "Claude", "pi", "Codex")
+    lines = [head, "%s  %s  ------  ---  -----" % ("-" * width, "-" * kind)]
+    counts = {s: 0 for s in MARK}
+    for r in rows:
+        cells = []
+        for h, pad in (("claude", 6), ("pi", 3), ("codex", 5)):
+            counts[r[h]["state"]] += 1
+            # an emoji is 2 columns wide; ⚠️ carries a variation selector
+            cells.append(MARK[r[h]["state"]] + " " * (pad - 2))
+        lines.append("%-*s  %-*s  %s" % (width, r["feature"], kind, r["kind"], "  ".join(cells).rstrip()))
+    if unknown:
+        lines += ["", "Unknown (found, not in the registry)"]
+        lines += ["  %-6s  %s" % (u["harness"], u["part"]) for u in unknown]
+    summary = "  ".join("%d %s" % (n, MARK[s]) for s, n in counts.items() if n)
+    lines += ["", "%d features: %s · %d unknown" % (len(rows), summary, len(unknown)),
+              "Details: agent1-features FEATURE"]
+    return "\n".join(lines)
+
+
+def details(row):
+    lines = ["%s (%s): %s" % (row["feature"], row["kind"], row["about"])]
+    for h in HARNESSES:
+        cell = row[h]
+        lines.append("  %s %s  %s" % (MARK[cell["state"]], NAMES[h], cell["state"].replace("_", " ")))
+        lines += ["      " + note for note in cell["details"]]
+    return "\n".join(lines)
+
+
+def main(argv):
+    if argv[:1] == ["help"]:
+        print(__doc__.strip())
+        return 0
+    parser = argparse.ArgumentParser(
+        prog="agent1-features",
+        description="Each customization, side by side in Claude Code, pi and Codex.",
+        epilog="`agent1-features help` has the long help.\n\nexample: agent1-features question-judge",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("feature", nargs="?", metavar="FEATURE", help="show one feature in detail")
+    parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument("--no-test", action="store_true", help="skip the self-tests")
+    opts = parser.parse_args(argv)
+
+    rows, unknown = report(not opts.no_test)
+    if opts.feature:
+        rows = [r for r in rows if r["feature"] == opts.feature]
+        if not rows:
+            print("agent1-features: '%s' is not a feature, see 'agent1-features'" % opts.feature,
+                  file=sys.stderr)
+            return 1
+    if opts.json:
+        print(json.dumps({"features": rows, "unknown": [] if opts.feature else unknown}, indent=2))
+    elif opts.feature:
+        print(details(rows[0]))
+    else:
+        print(table(rows, unknown))
+    broken = any(r[h]["state"] == "broken" for r in rows for h in HARNESSES)
+    return 1 if broken else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

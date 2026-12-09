@@ -1,0 +1,328 @@
+# Feature registry: each customization, and how it stands in each harness.
+#
+# Read by scripts/agent1-features. A feature has `kind` and `about`, then one
+# table per harness (claude, pi, codex) holding one of:
+#
+#   where = ["component", ...]   the parts that implement it; a component id
+#                                is the one the scan prints, e.g.
+#                                "hook:Stop:judge" or
+#                                "ext:harness/extensions/question_judge.ts"
+#   test = "command"             optional self-test, run from the repo root
+#                                with no AI call; exit 0 means working
+#   cant = "reason"              the harness has no way to do it
+#   not_wanted = "reason"        left out of this harness on purpose
+#
+# A harness with no table is missing the feature.
+
+# ---------------------------------------------------------------- behaviour
+
+[question-judge]
+kind = "behaviour"
+about = "A reply that asks a question is scored for format and sent back when weak"
+[question-judge.claude]
+where = ["hook:Stop:judge"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_question_judge.ts"
+[question-judge.pi]
+where = ["ext:harness/extensions/question_judge.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_question_judge.ts"
+[question-judge.codex]
+where = ["hook:Stop:judge"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_question_judge.ts"
+
+[command-guard]
+kind = "behaviour"
+about = "Refuses unsafe shell commands and prints the safe form"
+[command-guard.claude]
+where = ["hook:PreToolUse:guard"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_command_guard.ts"
+[command-guard.pi]
+where = ["ext:harness/extensions/command_guard.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_command_guard.ts"
+
+[edit-guard]
+kind = "behaviour"
+about = "Refuses an edit whose old text was never read"
+[edit-guard.claude]
+where = ["hook:PreToolUse:guard"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_edit_guard.ts"
+[edit-guard.pi]
+where = ["ext:harness/extensions/edit_guard.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_edit_guard.ts"
+
+[shared-tree-guard]
+kind = "behaviour"
+about = "Stops once when another session changed the working tree"
+[shared-tree-guard.claude]
+where = ["hook:PreToolUse:guard", "hook:PostToolUse:nudge"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_shared_tree_guard.ts"
+[shared-tree-guard.pi]
+where = ["ext:harness/extensions/shared_tree_guard.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_shared_tree_guard.ts"
+
+[harness-lint]
+kind = "behaviour"
+about = "Lints the files a session edited when it stops"
+[harness-lint.claude]
+where = ["hook:Stop:lint"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_harness_lint.ts"
+[harness-lint.pi]
+where = ["ext:harness/extensions/harness_lint.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_harness_lint.ts"
+
+[failure-nudge]
+kind = "behaviour"
+about = "Tells the user after several failed tool calls in a row"
+[failure-nudge.claude]
+where = ["hook:PostToolUse:nudge", "hook:PostToolUseFailure:nudge"]
+[failure-nudge.pi]
+where = ["ext:harness/extensions/failure_nudge.ts"]
+
+[error-scan]
+kind = "behaviour"
+about = "Records failed calls and error signs in errors.log"
+[error-scan.claude]
+where = ["hook:Stop:errors"]
+[error-scan.pi]
+where = ["ext:harness/extensions/error_scan.ts"]
+
+[startup-read]
+kind = "behaviour"
+about = "Checks the startup rule files were all read"
+[startup-read.claude]
+where = ["hook:Stop:startup"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_startup_read.ts"
+[startup-read.pi]
+not_wanted = "excluded in package.json pi.extensions"
+
+[rules-context]
+kind = "behaviour"
+about = "Adds the routed rules at session start"
+[rules-context.claude]
+where = ["hook:SessionStart:rules"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_rules_context.ts"
+[rules-context.pi]
+where = ["ext:harness/extensions/rules_context.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_rules_context.ts"
+
+[triggered-rules]
+kind = "behaviour"
+about = "Loads a rule the first time a matching file is touched"
+[triggered-rules.claude]
+where = ["hook:PostToolUse:triggered"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_triggered_rules.ts"
+[triggered-rules.pi]
+where = ["ext:harness/extensions/triggered_rules.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_triggered_rules.ts"
+[triggered-rules.codex]
+where = ["hook:PostToolUse:triggered"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_triggered_rules.ts"
+
+[talk-like-me]
+kind = "behaviour"
+about = "Reminds the model on each prompt to answer in the user's style"
+[talk-like-me.claude]
+where = ["hook:UserPromptSubmit:voice"]
+
+[telegraph]
+kind = "behaviour"
+about = "The telegraph voice rule and its on/off switch"
+[telegraph.claude]
+where = ["hook:SessionStart:rules"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_telegraph.ts"
+[telegraph.pi]
+where = ["ext:harness/extensions/telegraph.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_telegraph.ts"
+
+[reply-lint]
+kind = "behaviour"
+about = "A reply wider than 80 columns or with a Markdown fault is sent back"
+[reply-lint.claude]
+where = ["hook:Stop:reply"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_reply_width.ts"
+[reply-lint.pi]
+where = ["ext:harness/extensions/reply_width.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_reply_width.ts"
+
+[reply-painter]
+kind = "behaviour"
+about = "Each reply is drawn colored by bat as Pandoc Markdown"
+[reply-painter.claude]
+where = ["mod:paint-reply", "plugin:paint-reply@raveen-agents"]
+test = "claude plugin test mods/paint-reply"
+[reply-painter.pi]
+cant = "pi has no way to redraw a reply"
+[reply-painter.codex]
+cant = "Codex has no way to redraw a reply"
+
+[release-reminder]
+kind = "behaviour"
+about = "Reminds to release after a change to a published package"
+[release-reminder.pi]
+where = ["ext:harness/extensions/release_reminder.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_release_reminder.ts"
+
+[plan-mode]
+kind = "behaviour"
+about = "A read-only planning mode"
+[plan-mode.claude]
+not_wanted = "built in"
+[plan-mode.pi]
+where = ["ext:config/pi/extensions/plan_mode/index.ts"]
+[plan-mode.codex]
+not_wanted = "built in"
+
+[session-name]
+kind = "behaviour"
+about = "Names a session from its first prompt"
+[session-name.claude]
+not_wanted = "built in"
+[session-name.pi]
+where = ["ext:config/pi/extensions/session-name/index.ts"]
+
+[max-context]
+kind = "behaviour"
+about = "Sets each model's context window to its real maximum"
+[max-context.pi]
+where = ["ext:config/pi/extensions/max_context.ts"]
+test = "python3 harness/tests/test_pi_max_context.py"
+[max-context.claude]
+not_wanted = "built in"
+[max-context.codex]
+not_wanted = "built in"
+
+[timeout-label]
+kind = "behaviour"
+about = "Shows a tool call's timeout in its label"
+[timeout-label.pi]
+where = ["ext:config/pi/extensions/timeout-label-patch.ts"]
+test = "python3 harness/tests/test_pi_timeout_label.py"
+[timeout-label.claude]
+not_wanted = "built in"
+
+[status-line]
+kind = "settings"
+about = "A status line with repo, branch, model, cost and ideas"
+[status-line.claude]
+where = ["setting:statusLine"]
+[status-line.pi]
+where = ["setting:powerline", "ext:config/pi/extensions/show-model.ts"]
+
+[pi-ui-extras]
+kind = "behaviour"
+about = "pi-only helpers: quit key, flash models, herdr state, skill list"
+[pi-ui-extras.pi]
+where = ["ext:config/pi/extensions/delete-quit.ts", "ext:config/pi/extensions/flash-models.ts", "ext:config/pi/extensions/herdr-agent-state.ts", "ext:config/pi/extensions/list-skills.ts"]
+[pi-ui-extras.claude]
+not_wanted = "built in or not needed"
+[pi-ui-extras.codex]
+not_wanted = "built in or not needed"
+
+# ------------------------------------------------------------- instructions
+
+[rules]
+kind = "instructions"
+about = "The shared AGENTS.md rules and their imports"
+[rules.claude]
+where = ["file:~/.claude/CLAUDE.md"]
+[rules.pi]
+where = ["file:~/.pi/agent/AGENTS.md"]
+[rules.codex]
+where = ["file:~/.codex/AGENTS.md"]
+
+[skills-agent1]
+kind = "instructions"
+about = "agent1's skills"
+[skills-agent1.claude]
+where = ["plugin:agents@raveen-agents"]
+[skills-agent1.pi]
+where = ["package:~/repos/agent1"]
+[skills-agent1.codex]
+where = ["plugin:agents@raveen-agents"]
+
+[skills-agent2]
+kind = "instructions"
+about = "agent2's private skills"
+[skills-agent2.claude]
+where = ["plugin:agent2@agent2"]
+[skills-agent2.pi]
+where = ["package:~/repos/agent2"]
+[skills-agent2.codex]
+where = ["plugin:agent2@agent2"]
+
+[skills-engineering]
+kind = "instructions"
+about = "The engineering repo's skills"
+[skills-engineering.claude]
+where = ["plugin:engineering@engineering"]
+[skills-engineering.pi]
+where = ["package:~/repos/engineering"]
+[skills-engineering.codex]
+where = ["plugin:engineering@engineering"]
+
+[paint-command]
+kind = "instructions"
+about = "/paint: switch the painter, show its state, show the examples"
+[paint-command.claude]
+where = ["command:paint"]
+[paint-command.pi]
+cant = "pi is not painted"
+[paint-command.codex]
+cant = "Codex is not painted"
+
+# ----------------------------------------------------------------- settings
+
+[no-ai-attribution]
+kind = "settings"
+about = "No AI co-author line in commits or pull requests"
+[no-ai-attribution.claude]
+where = ["setting:attribution"]
+
+[dark-theme]
+kind = "settings"
+about = "Dark theme"
+[dark-theme.pi]
+where = ["setting:theme"]
+
+[permissions]
+kind = "settings"
+about = "Allowed and denied tool calls"
+[permissions.claude]
+where = ["setting:permissions"]
+
+[remote-control]
+kind = "settings"
+about = "Remote Control on at startup"
+[remote-control.claude]
+where = ["setting:remoteControlAtStartup"]
+
+[pi-models]
+kind = "settings"
+about = "The models pi offers, and its default tools"
+[pi-models.pi]
+where = ["setting:enabledModels", "setting:defaultTools"]
+[pi-models.claude]
+not_wanted = "set per session"
+[pi-models.codex]
+not_wanted = "set per session"
+
+[no-telemetry]
+kind = "settings"
+about = "No install telemetry"
+[no-telemetry.pi]
+where = ["setting:enableInstallTelemetry"]
+
+[hide-thinking]
+kind = "settings"
+about = "Thinking blocks hidden"
+[hide-thinking.pi]
+where = ["setting:hideThinkingBlock"]
+
+# ------------------------------------------------------------------ config
+
+[notes-plugin]
+kind = "config"
+about = "The notes vault registered as a plugin; it ships no skills yet"
+[notes-plugin.claude]
+where = ["plugin:notes@notes"]
+[notes-plugin.pi]
+where = ["package:~/repos/notes"]
