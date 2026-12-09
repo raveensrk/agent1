@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# agent1-jev: turn the prompt check on or off.
+#
+# The prompt check is a Claude Code UserPromptSubmit hook: before a prompt
+# reaches the model, Jev (TypeSafe) judges whether its goal is clear, against
+# the AI's last reply mid-session, and a clear no blocks it. Send the same
+# prompt again to skip the check. Off by default.
+#
+# Usage: agent1-jev on|off|status
+# Example: agent1-jev status
+#
+# Reads and writes ~/.local/state/agent1/prompt_check.json. The hook reads
+# TYPESAFE_API_KEY; with no key or no network a prompt passes with a warning.
+# Exit: 0 done, 1 usage error.
+set -euo pipefail
+case "${1:-}" in
+-h | --help)
+	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+	exit 0
+	;;
+help)
+	sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+	exit 0
+	;;
+on | off | status) ;;
+"")
+	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+	exit 1
+	;;
+*)
+	echo "agent1-jev: '$1' is not a command, see 'agent1-jev --help'" >&2
+	exit 1
+	;;
+esac
+exec node --experimental-strip-types --no-warnings "$HOME/repos/agent1/harness/hook.ts" jev "$1"

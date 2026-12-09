@@ -123,6 +123,13 @@ about = "Reminds the model on each prompt to answer in the user's style"
 [talk-like-me.claude]
 where = ["hook:UserPromptSubmit:voice"]
 
+[prompt-check]
+kind = "behaviour"
+about = "Opt-in: Jev blocks a prompt whose goal is unclear; agent1-jev on|off"
+[prompt-check.claude]
+where = ["hook:UserPromptSubmit:prompt-check"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_prompt_check.ts"
+
 [telegraph]
 kind = "behaviour"
 about = "The telegraph voice rule and its on/off switch"

@@ -68,6 +68,7 @@ COPIES = [
     ("config/pi/extensions/powerline-footer/theme.json",
      "~/.pi/agent/extensions/powerline-footer/theme.json", "~/.pi"),
     ("scripts/agent1-features", "~/.local/bin/agent1-features", "~/.local"),
+    ("scripts/agent1-jev", "~/.local/bin/agent1-jev", "~/.local"),
 ]
 
 # (Go, Rust or Swift source dir, installed binary)

@@ -31,8 +31,8 @@ export const MAX_REWRITES = 2;
 export const JEV_TIMEOUT_MS = 5000;
 export const LIMITS = { words: 120, choices: 4, details: 3, context: 3 };
 export const LOG_PATH = join(homedir(), ".local/state/agent1/question_judge.jsonl");
-const API = "https://api.typesafe.ai/v1/systemone";
-const MODEL = "jev-latest";
+export const API = "https://api.typesafe.ai/v1/systemone";
+export const MODEL = "jev-latest";
 const MARK = "❓";
 
 export type Finding = { rule: string; message: string };

@@ -69,6 +69,13 @@
  *                                 with VOICE_MIN_WORDS words or more, and not
  *                                 a command, adds VOICE_REMINDER as
  *                                 additionalContext; Claude Code only
+ *   prompt-check  UserPromptSubmit  prompt_check: Jev judges whether the
+ *                                 prompt's goal is clear, against the AI's
+ *                                 last reply mid-session; a clear no blocks
+ *                                 (exit 2), the same text sent again passes;
+ *                                 off unless `jev on`; Claude Code only
+ *   jev        on|off|status      the prompt check's switch (agent1-jev),
+ *                                 in ~/.local/state/agent1/prompt_check.json
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
  *   git-squash on|off|status      the squash-suggestion switch
  *                                 (/git-squash-suggest); rules adds its rule
@@ -117,6 +124,17 @@ import { step as widthStep } from "./extensions/reply_width.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 import * as squash from "./extensions/git_squash.ts";
+import {
+	type Answers as PromptAnswers,
+	type Ask as PromptAsk,
+	askJev as askPrompt,
+	check as promptVerdict,
+	hashOf,
+	lastClaudeReply,
+	readEnabled as readPromptCheck,
+	record as promptRecord,
+	writeEnabled as writePromptCheck,
+} from "./extensions/prompt_check.ts";
 
 const STATE_DIR = join(homedir(), ".local/state/agent1/sessions");
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
@@ -427,6 +445,43 @@ function squashHint(event: Event): number {
 	return 0;
 }
 
+/**
+ * Block a prompt whose goal Jev judges unclear (prompt_check). Off unless
+ * `jev on`. The hash of a blocked prompt is kept per session, so sending the
+ * same text again lets it through.
+ */
+async function promptCheck(event: Event, ask?: PromptAsk): Promise<number> {
+	if (!readPromptCheck()) return 0;
+	const prompt = event.prompt ?? "";
+	const path = statePath(event).replace(/\.json$/, ".prompt_check.json");
+	const blocked = (JSON.parse(readOr(path, "{}")) as { blocked?: string }).blocked ?? "";
+	const reply = event.transcript_path ? lastClaudeReply(readOr(event.transcript_path, "")) : "";
+	let answers: PromptAnswers | null = null;
+	const verdict = await promptVerdict(prompt, reply, blocked, async (body) => {
+		answers = await (ask ?? askPrompt)(body);
+		return answers;
+	});
+	if (verdict.kind !== "skip") promptRecord(verdict, answers);
+	mkdirSync(STATE_DIR, { recursive: true });
+	writeFileSync(path, `${JSON.stringify({ blocked: verdict.kind === "block" ? hashOf(prompt) : "" })}\n`);
+	if (verdict.kind === "offline") {
+		process.stdout.write(`${JSON.stringify({ systemMessage: "⚠️ prompt check offline: Jev not reached, prompt sent unchecked" })}\n`);
+	}
+	if (verdict.kind !== "block") return 0;
+	process.stderr.write(`${verdict.message}\n`);
+	return BLOCK;
+}
+
+function jev(word: string): number {
+	if (word === "on" || word === "off") writePromptCheck(word === "on");
+	else if (word && word !== "status") {
+		process.stderr.write("usage: hook.ts jev on|off|status\n");
+		return 1;
+	}
+	process.stdout.write(`prompt check: ${readPromptCheck() ? "on" : "off"} - applies from the next prompt\n`);
+	return 0;
+}
+
 function telegraph(word: string): number {
 	if (word === "on" || word === "off") writeEnabled(word === "on");
 	else if (word && word !== "status") {
@@ -648,7 +703,7 @@ function replyLint(event: Event): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash on|off|status\n       hook.ts jev on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -687,6 +742,8 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "squash-job") return squashJob(readStdin());
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "voice") return voice(readStdin());
+	if (command === "prompt-check") return promptCheck(readStdin());
+	if (command === "jev") return jev(arg.trim().toLowerCase());
 	if (command === "lint") return stop(readStdin());
 	if (command === "reply") return replyLint(readStdin());
 	if (command === "judge-draft") return judgeDraft();
