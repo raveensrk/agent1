@@ -202,6 +202,13 @@ func stillOpen(lines []string, open []string) []string {
 	return open
 }
 
+// highlightMark is the theme's color for ==highlight== (#fefe01, used for
+// nothing else); highlightOn is black text on a yellow background.
+const (
+	highlightMark = "38;2;254;254;1m"
+	highlightOn   = "38;2;0;0;0;48;2;255;215;95m"
+)
+
 // paint has bat color lines as if they came after the open lines.
 func paint(lines []string, open []string, env []string) ([]string, bool) {
 	input := append(append([]string{}, open...), lines...)
@@ -212,6 +219,9 @@ func paint(lines []string, open []string, env []string) ([]string, bool) {
 	if err != nil {
 		return nil, false
 	}
+	// bat drops a theme's background, so highlight carries a marker color
+	// that becomes black on yellow here.
+	out = []byte(strings.ReplaceAll(string(out), highlightMark, highlightOn))
 	painted := strings.Split(string(out), "\n")
 	if len(painted) < len(open)+len(lines) {
 		return nil, false

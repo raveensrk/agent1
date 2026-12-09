@@ -19,3 +19,8 @@ test('each line is its own array, an empty line has no runs', async () => {
   expect(lines.length).toBe(3)
   expect(lines[1]!.length).toBe(0)
 })
+
+test('a background color is kept', () => {
+  const [line] = parse('\x1b[38;2;0;0;0;48;2;255;215;95mmarked\x1b[0m')
+  expect(line).toEqual([{ t: 'marked', c: '#000000', bg: '#ffd75f' }])
+})

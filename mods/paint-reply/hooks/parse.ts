@@ -26,9 +26,10 @@ export function parse(text: string): Line[] {
         else if (c === '3') style.i = true
         else if (c === '4') style.u = true
         else if (c === '9') style.s = true
-        else if (c === '38' && codes[i + 1] === '2') {
-          const hex = codes.slice(i + 2, i + 5).map(n => Number(n).toString(16).padStart(2, '0')).join('')
-          style.c = '#' + hex
+        else if ((c === '38' || c === '48') && codes[i + 1] === '2') {
+          const hex = '#' + codes.slice(i + 2, i + 5).map(n => Number(n).toString(16).padStart(2, '0')).join('')
+          if (c === '38') style.c = hex
+          else style.bg = hex
           i += 4
         }
       }

@@ -39,3 +39,14 @@ func TestStillOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestHighlightBecomesBlackOnYellow(t *testing.T) {
+	env, err := batEnv()
+	if err != nil {
+		t.Skip("bat missing:", err)
+	}
+	got, ok := paint([]string{"A ==marked== word."}, nil, env)
+	if !ok || !strings.Contains(got[0], highlightOn) {
+		t.Fatalf("got %q", got)
+	}
+}

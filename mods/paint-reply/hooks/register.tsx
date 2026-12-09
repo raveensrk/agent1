@@ -40,7 +40,7 @@ function drawLines(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], l
   return lines.map(line => (
     <Text>
       {line.length === 0 ? ' ' : line.map(r => (
-        <Text color={r.c} bold={r.b} italic={r.i} underline={r.u} strikethrough={r.s}>{r.t}</Text>
+        <Text color={r.c} backgroundColor={r.bg} bold={r.b} italic={r.i} underline={r.u} strikethrough={r.s}>{r.t}</Text>
       ))}
     </Text>
   ))
