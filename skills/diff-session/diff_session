@@ -21,10 +21,15 @@ A commit id is never trusted: a rebase changes it. A removed worktree's
 commits are found in the repo its `git worktree add` call came from.
 Not found: a commit whose subject was changed later (`rebase -i` reword).
 
+Commands are read with regexes, not a full shell parser. A variable set in
+the same command (`T=...; cd $T`) is not expanded: that call is skipped,
+with a warning on stderr.
+
 uncommitted mode: every repo the session touched (Edit and Write paths, the
 dirs of its git calls) shows `git diff HEAD` (the empty tree in a repo with
 no commits) and each untracked file in full, including changes another
-session made there.
+session made there. Not found: a repo changed only by Bash (`sed -i`, `cp`)
+with no git call in it.
 
 The combined diff is written to ~/tmp/diff-session/<id>-<mode>.diff. Inside
 Rex (REX_BLOCK set) it opens in a split on the right with delta, or `less -R`
