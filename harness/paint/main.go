@@ -715,7 +715,10 @@ func plainTables(text string) string {
 	return strings.Join(out, "\n")
 }
 
-var gridEdge = regexp.MustCompile(`^\s*\+[-=:+]+\+\s*$`)
+var (
+	gridEdge = regexp.MustCompile(`^\s*\+[-=:+]+\+\s*$`)
+	gridCell = regexp.MustCompile(`\| ([^|]*[^| ])( *)`)
+)
 
 // boxPipe draws a realigned pipe table with box lines, its header bold.
 func boxPipe(rows []string) []string {
@@ -772,10 +775,20 @@ func boxPipe(rows []string) []string {
 // boxGrid draws pandoc's +---+ grid table with box lines.
 func boxGrid(rows []string) []string {
 	out := make([]string, len(rows))
+	header := false
+	for _, row := range rows {
+		header = header || strings.Contains(row, "=")
+	}
 	for r, row := range rows {
 		if !gridEdge.MatchString(row) {
+			if header {
+				row = gridCell.ReplaceAllString(row, "| **$1**$2")
+			}
 			out[r] = strings.ReplaceAll(row, "|", "│")
 			continue
+		}
+		if strings.Contains(row, "=") {
+			header = false // the rows under the header rule stay plain
 		}
 		l, m, rt, fill := "├", "┼", "┤", "─"
 		switch {

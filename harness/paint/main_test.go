@@ -140,7 +140,7 @@ func TestPlainTablesSkipsCodeBlocks(t *testing.T) {
 
 func TestBoxGrid(t *testing.T) {
 	got := strings.Join(boxGrid([]string{"+---+----+", "| a | bb |", "+===+====+", "| c | dd |", "+---+----+"}), "\n")
-	want := "┌───┬────┐\n│ a │ bb │\n╞═══╪════╡\n│ c │ dd │\n└───┴────┘"
+	want := "┌───┬────┐\n│ **a** │ **bb** │\n╞═══╪════╡\n│ c │ dd │\n└───┴────┘"
 	if got != want {
 		t.Fatalf("got\n%s", got)
 	}
