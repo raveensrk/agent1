@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Show what one Claude Code session changed, across every repo it touched.
+
+Reads the session's transcript, the JSONL file where Claude Code saves each
+message and tool call, at ~/.claude/projects/*/<session id>.jsonl.
+
+commits mode (default): each Bash call that ran `git commit` gives a repo
+(its cwd, `cd DIR` or `git -C DIR`) and a time window (call start to result).
+A commit in that repo, on any branch, whose author date falls in a window is
+this session's. Author date survives a rebase; a commit id does not.
+
+uncommitted mode: every repo the session touched (Edit and Write paths, the
+dirs of its git calls) shows `git diff HEAD` plus its untracked files,
+including changes another session made there.
+
+The combined diff is written to ~/tmp/diff-session/<id>-<mode>.diff and
+opened with delta in a Rex split on the right; `q` closes it. Outside Rex,
+or with --print, the diff goes to stdout instead.
+
+Usage: diff_session [uncommitted] --session ID [--transcript FILE] [--print]
+
+Reads: the transcript, the git repos it names. Writes: the .diff file only.
+Exit codes: 0 done (also when nothing changed), 1 error.
+"""
+import glob
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from datetime import datetime
+
+USAGE = "usage: diff_session [uncommitted] --session ID [--transcript FILE] [--print]"
+SHORT = f"""{USAGE}
+
+Diff what one Claude Code session changed, across every repo it touched.
+
+  uncommitted         changes not yet committed, instead of session commits
+  --session, -s ID    the session id (the transcript's file name)
+  --transcript, -t F  the transcript file, instead of looking it up by id
+  --print, -p         print the diff to stdout, do not open a Rex split
+
+Example: diff_session --session b6387514-2204-43db-a553-9991d4fe3e6e"""
+
+COMMIT = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+(\S+))?\s+commit\b", re.M)
+CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)", re.M)
+GIT_C = re.compile(r"\bgit\s+-C\s+(\S+)")
+SLACK = 2  # seconds either side of a commit call's window
+
+
+def die(msg):
+    print(f"diff_session: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def stamp(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+
+
+def unquote(word):
+    try:
+        word = shlex.split(word)[0]
+    except (ValueError, IndexError):
+        pass
+    return os.path.expanduser(word)
+
+
+def resolve(base, path):
+    return os.path.normpath(os.path.join(base or os.getcwd(), unquote(path)))
+
+
+def toplevel(path):
+    while path and not os.path.isdir(path):
+        path = os.path.dirname(path)
+    if not path:
+        return None
+    r = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True,
+                          text=True).stdout
+
+
+def read_transcript(path):
+    """Return (commit calls [(dir, start, end)], touched dirs and files)."""
+    calls, results, touched = {}, {}, set()
+    with open(path, encoding="utf8") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            content = (e.get("message") or {}).get("content")
+            if not isinstance(content, list) or "timestamp" not in e:
+                continue
+            for b in content:
+                if b.get("type") == "tool_result":
+                    results[b.get("tool_use_id")] = stamp(e["timestamp"])
+                if b.get("type") != "tool_use":
+                    continue
+                inp = b.get("input") or {}
+                if b.get("name") in ("Edit", "Write", "NotebookEdit"):
+                    p = inp.get("file_path") or inp.get("notebook_path")
+                    if p:
+                        touched.add(p)
+                cmd = inp.get("command")
+                if b.get("name") != "Bash" or not isinstance(cmd, str):
+                    continue
+                cwd = e.get("cwd")
+                cd = CD.search(cmd)
+                base = resolve(cwd, cd.group(1)) if cd else cwd
+                for d in GIT_C.findall(cmd):
+                    touched.add(resolve(base, d))
+                if " git " in f" {cmd}" and base:
+                    touched.add(base)
+                m = COMMIT.search(cmd)
+                if m:
+                    d = resolve(base, m.group(1)) if m.group(1) else base
+                    calls[b["id"]] = (d, stamp(e["timestamp"]))
+    out = [(d, s, results.get(i, s + 120)) for i, (d, s) in calls.items()]
+    return out, touched
+
+
+def session_commits(calls):
+    """Map repo -> commit ids, oldest first."""
+    by_repo = {}
+    for d, start, end in calls:
+        repo = toplevel(d)
+        if repo:
+            by_repo.setdefault(repo, []).append((start - SLACK, end + SLACK))
+    found = {}
+    for repo, windows in by_repo.items():
+        since = datetime.fromtimestamp(min(w[0] for w in windows)).isoformat()
+        log = git(repo, "log", "--all", f"--since={since}", "--format=%H %at")
+        ids = [h for h, at in (l.split() for l in log.splitlines())
+               if any(a <= int(at) <= b for a, b in windows)]
+        if ids:
+            found[repo] = list(dict.fromkeys(reversed(ids)))
+    return found
+
+
+def commits_diff(found):
+    parts, stat = [], []
+    for repo, ids in sorted(found.items()):
+        parts.append(f"=== {repo} ({len(ids)} commits)\n")
+        parts.append(git(repo, "show", "--stat", "--patch", *ids))
+        stat.append(f"{repo}: {len(ids)} commits")
+    return "".join(parts), stat
+
+
+def uncommitted_diff(touched):
+    repos = sorted({r for r in map(toplevel, touched) if r})
+    parts, stat = [], []
+    for repo in repos:
+        diff = git(repo, "diff", "HEAD")
+        new = git(repo, "ls-files", "--others", "--exclude-standard")
+        if not diff and not new:
+            continue
+        parts.append(f"=== {repo}\n{diff}")
+        if new:
+            parts.append("Untracked:\n" + "".join(f"  {n}\n" for n in new.splitlines()))
+        stat.append(f"{repo}: " + (git(repo, "diff", "HEAD", "--shortstat").strip()
+                                   or "no tracked changes")
+                    + (f", {len(new.splitlines())} untracked" if new else ""))
+    return "".join(parts), stat
+
+
+def find_transcript(session):
+    hits = glob.glob(os.path.expanduser(f"~/.claude/projects/*/{session}.jsonl"))
+    if not hits:
+        die(f"no transcript for session {session} under ~/.claude/projects")
+    return max(hits, key=os.path.getmtime)
+
+
+def show(text, path, to_stdout):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf8") as f:
+        f.write(text)
+    if to_stdout or not os.environ.get("REX_BLOCK"):
+        sys.stdout.write(text)
+        return
+    pager = f"delta --paging=always < {shlex.quote(path)}"
+    r = subprocess.run(["rex", "split", "--focus=false", "--label", "diff-session",
+                        "--", "sh", "-c", pager], capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"rex split failed: {r.stderr.strip()} - read it with: less -R {path}")
+    print(f"opened in a Rex split: {path}")
+
+
+def main(argv):
+    if argv[:1] == ["help"]:
+        print(__doc__)
+        return 0
+    if any(a in ("-h", "--help") for a in argv):
+        print(SHORT)
+        return 0
+    mode, session, transcript, to_stdout = "commits", None, None, False
+    it = iter(argv)
+    for a in it:
+        if a == "uncommitted":
+            mode = a
+        elif a in ("--session", "-s"):
+            session = next(it, None)
+        elif a in ("--transcript", "-t"):
+            transcript = next(it, None)
+        elif a in ("--print", "-p"):
+            to_stdout = True
+        else:
+            die(f"'{a}' is not an argument, see 'diff_session --help'")
+    if not transcript:
+        if not session or "${" in session:
+            die("missing --session ID")
+        transcript = find_transcript(session)
+    sid = session or os.path.basename(transcript).removesuffix(".jsonl")
+    calls, touched = read_transcript(transcript)
+    if mode == "commits":
+        text, stat = commits_diff(session_commits(calls))
+    else:
+        text, stat = uncommitted_diff(touched)
+    if not text:
+        print("no session commits found" if mode == "commits"
+              else "no uncommitted changes in the repos this session touched")
+        return 0
+    for line in stat:
+        print(line)
+    show(text, os.path.expanduser(f"~/tmp/diff-session/{sid}-{mode}.diff"), to_stdout)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
