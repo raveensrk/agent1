@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -44,10 +45,17 @@ Diff what one Claude Code session changed, across every repo it touched.
 
 Example: diff_session --session b6387514-2204-43db-a553-9991d4fe3e6e"""
 
-COMMIT = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+(\S+))?\s+commit\b", re.M)
-CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)", re.M)
-GIT_C = re.compile(r"\bgit\s+-C\s+(\S+)")
-WORKTREE = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+(\S+))?\s+worktree\s+add\b([^\n]*)", re.M)
+WORD = r"(?:\"[^\"]*\"|'[^']*'|\S+)"
+# `git`, then its global options (-C DIR, -c K=V, --no-pager, ...), then a verb
+GIT = rf"(?:^|[;&|(]\s*)git((?:\s+(?:-C\s+{WORD}|-c\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+"
+COMMIT = re.compile(GIT + r"commit\b", re.M)
+WORKTREE = re.compile(GIT + r"worktree\s+add\b([^\n]*)", re.M)
+ANY_GIT = re.compile(GIT, re.M)
+DASH_C = re.compile(rf"-C\s+({WORD})")
+CD = re.compile(rf"(?:^|[;&|(]\s*)cd\s+({WORD})", re.M)
+# what `git commit` prints: [main abc1234] subject
+HEAD_LINE = re.compile(r"^\[[^\]\n]*\b([0-9a-f]{7,40})\] (.+)$", re.M)
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 SLACK = 2  # seconds either side of a commit call's window
 
 
@@ -80,7 +88,9 @@ def toplevel(path):
         return None
     r = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"],
                        capture_output=True, text=True)
-    return r.stdout.strip() or None if r.returncode == 0 else None
+    if r.returncode != 0:
+        return None
+    return r.stdout.strip() or None
 
 
 def git(repo, *args):
@@ -88,10 +98,26 @@ def git(repo, *args):
                           text=True).stdout
 
 
-def read_transcript(path):
-    """Return (commit calls [(dir, start, end)], touched paths, worktrees).
+def git_dir(base, options):
+    """The folder a git call runs in: base, then its last -C option."""
+    found = DASH_C.findall(options or "")
+    return resolve(base, found[-1]) if found else base
 
-    worktrees maps a worktree path to its main repo."""
+
+def result_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(c.get("text", "") for c in content if isinstance(c, dict))
+    return ""
+
+
+def read_transcript(path):
+    """Return (commit calls, touched paths, worktrees).
+
+    A commit call is (dir, start, end, subjects): subjects are what git printed
+    for each commit it made, empty for `git commit -q`. worktrees maps a
+    worktree path to its main repo."""
     calls, results, touched, worktrees = {}, {}, set(), {}
     with open(path, encoding="utf8") as f:
         for line in f:
@@ -104,7 +130,8 @@ def read_transcript(path):
                 continue
             for b in content:
                 if b.get("type") == "tool_result":
-                    results[b.get("tool_use_id")] = stamp(e["timestamp"])
+                    text = result_text(b.get("content"))
+                    results[b.get("tool_use_id")] = (stamp(e["timestamp"]), text)
                 if b.get("type") != "tool_use":
                     continue
                 inp = b.get("input") or {}
@@ -116,22 +143,24 @@ def read_transcript(path):
                 if b.get("name") != "Bash" or not isinstance(cmd, str):
                     continue
                 cwd = e.get("cwd")
-                for d in GIT_C.findall(cmd):
-                    touched.add(resolve(base_at(cwd, cmd, len(cmd)), d))
-                if " git " in f" {cmd}" and cwd:
-                    touched.add(base_at(cwd, cmd, len(cmd)))
+                for m in ANY_GIT.finditer(cmd):
+                    d = git_dir(base_at(cwd, cmd, m.start()), m.group(1))
+                    if d:
+                        touched.add(d)
                 for m in WORKTREE.finditer(cmd):
-                    base = base_at(cwd, cmd, m.start())
+                    base = git_dir(base_at(cwd, cmd, m.start()), m.group(1))
                     path = worktree_path(m.group(2))
-                    repo = toplevel(resolve(base, m.group(1)) if m.group(1) else base)
+                    repo = toplevel(base)
                     if path and repo:
                         worktrees[resolve(base, path)] = repo
                 m = COMMIT.search(cmd)
                 if m:
-                    base = base_at(cwd, cmd, m.start())
-                    d = resolve(base, m.group(1)) if m.group(1) else base
+                    d = git_dir(base_at(cwd, cmd, m.start()), m.group(1))
                     calls[b["id"]] = (d, stamp(e["timestamp"]))
-    out = [(d, s, results.get(i, s + 120)) for i, (d, s) in calls.items()]
+    out = []
+    for i, (d, start) in calls.items():
+        end, text = results.get(i, (start + 120, ""))
+        out.append((d, start, end, {s for _, s in HEAD_LINE.findall(text)}))
     return out, touched, worktrees
 
 
@@ -158,11 +187,13 @@ def worktree_path(args):
     return None
 
 
-def repos_for(d, worktrees, known):
+def repos_for(d, subjects, worktrees, known):
     """The repo a commit call ran in, even when its worktree is gone.
 
     A removed worktree's commits live on in its main repo: found through the
-    `git worktree add` call that made it, else searched in every repo known.
+    `git worktree add` call that made it. Else every known repo is searched,
+    but only when the call printed subjects to match on; a bare time window
+    there could take another session's commit.
     """
     repo = toplevel(d)
     if repo:
@@ -170,7 +201,24 @@ def repos_for(d, worktrees, known):
     for path, main in worktrees.items():
         if d == path or d.startswith(path + os.sep):
             return [main]
-    return sorted(known)
+    if subjects:
+        return sorted(known)
+    print(f"diff_session: skipped a `git commit -q` in {d}: the folder is gone",
+          file=sys.stderr)
+    return []
+
+
+def ours(at, ct, subject, window):
+    """Is this commit from this commit call?
+
+    With subjects, the subject must match and the author date (kept by a
+    rebase) or the committer date (set by --amend) must fall in the window.
+    Without them (`git commit -q`) only the author date can be used.
+    """
+    a, b, subjects = window
+    if subjects:
+        return subject in subjects and (a <= at <= b or a <= ct <= b)
+    return a <= at <= b
 
 
 def session_commits(calls, worktrees, touched):
@@ -178,15 +226,19 @@ def session_commits(calls, worktrees, touched):
     known = {r for r in map(toplevel, [*touched, *(c[0] for c in calls)]) if r}
     known |= set(worktrees.values())
     by_repo = {}
-    for d, start, end in calls:
-        for repo in repos_for(d, worktrees, known):
-            by_repo.setdefault(repo, []).append((start - SLACK, end + SLACK))
+    for d, start, end, subjects in calls:
+        for repo in repos_for(d, subjects, worktrees, known):
+            by_repo.setdefault(repo, []).append((start - SLACK, end + SLACK, subjects))
     found = {}
     for repo, windows in by_repo.items():
         since = datetime.fromtimestamp(min(w[0] for w in windows)).isoformat()
-        log = git(repo, "log", "--all", f"--since={since}", "--format=%H %at")
-        ids = [h for h, at in (l.split() for l in log.splitlines())
-               if any(a <= int(at) <= b for a, b in windows)]
+        log = git(repo, "log", "--all", f"--since={since}", "--format=%H %at %ct %s")
+        ids = []
+        for line in log.splitlines():
+            h, at, ct, *rest = line.split(" ", 3)
+            subject = rest[0] if rest else ""
+            if any(ours(int(at), int(ct), subject, w) for w in windows):
+                ids.append(h)
         if ids:
             found[repo] = list(dict.fromkeys(reversed(ids)))
     return found
@@ -206,16 +258,17 @@ def uncommitted_diff(touched):
     repos = sorted({r for r in map(toplevel, touched) if r})
     parts, stat = [], []
     for repo in repos:
-        diff = git(repo, "diff", "HEAD")
-        new = git(repo, "ls-files", "--others", "--exclude-standard")
+        head = "HEAD" if git(repo, "rev-parse", "-q", "--verify", "HEAD") else EMPTY_TREE
+        diff = git(repo, "diff", head)
+        new = git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
         if not diff and not new:
             continue
         parts.append(f"=== {repo}\n{diff}")
-        if new:
-            parts.append("Untracked:\n" + "".join(f"  {n}\n" for n in new.splitlines()))
-        stat.append(f"{repo}: " + (git(repo, "diff", "HEAD", "--shortstat").strip()
+        for name in new:  # untracked: shown in full, as a new file
+            parts.append(git(repo, "diff", "--no-index", "--", "/dev/null", name))
+        stat.append(f"{repo}: " + (git(repo, "diff", head, "--shortstat").strip()
                                    or "no tracked changes")
-                    + (f", {len(new.splitlines())} untracked" if new else ""))
+                    + (f", {len(new)} untracked" if new else ""))
     return "".join(parts), stat
 
 
@@ -233,7 +286,10 @@ def show(text, path, to_stdout):
     if to_stdout or not os.environ.get("REX_BLOCK"):
         sys.stdout.write(text)
         return
-    pager = f"delta --paging=always < {shlex.quote(path)}"
+    if shutil.which("delta"):
+        pager = f"delta --paging=always < {shlex.quote(path)}"
+    else:
+        pager = f"less -R {shlex.quote(path)}"
     r = subprocess.run(["rex", "split", "--focus=false", "--label", "diff-session",
                         "--", "sh", "-c", pager], capture_output=True, text=True)
     if r.returncode != 0:

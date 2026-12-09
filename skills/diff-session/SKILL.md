@@ -25,6 +25,9 @@ Session id: `${CLAUDE_SESSION_ID}`. If that line still shows the literal
 `--help` says how it finds commits and repos. Outside Rex it prints the diff
 instead of opening a split.
 
+Tests: `timeout 60 python3 -m unittest
+skills/diff-session/test_diff_session.py`, from the repo root.
+
 ## 2. Report
 
 Paste the summary lines it printed (one per repo) and the `.diff` path.
