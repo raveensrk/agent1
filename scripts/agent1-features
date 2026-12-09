@@ -112,7 +112,8 @@ def scan_claude():
         parts[part] = ours
     for path in sorted(glob.glob(os.path.join(REPO, "mods", "*"))):
         name = os.path.basename(path)
-        parts["mod:" + name] = enabled.get(name + "@raveen-agents") is True
+        dirs = settings.get("env", {}).get("CLAUDE_CODE_PLUGIN_DIRS", "")
+        parts["mod:" + name] = path in {os.path.realpath(os.path.expanduser(d)) for d in dirs.split(":") if d}
     for path in sorted(glob.glob(os.path.join(REPO, "commands", "*.md"))):
         parts["command:" + os.path.basename(path)[:-3]] = ours
     for part in local_plugins(enabled, sources):

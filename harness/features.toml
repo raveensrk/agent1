@@ -147,7 +147,7 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_reply_w
 kind = "behaviour"
 about = "Each reply is drawn colored by bat as Pandoc Markdown"
 [reply-painter.claude]
-where = ["mod:paint-reply", "plugin:paint-reply@raveen-agents"]
+where = ["mod:paint-reply"]
 test = "claude plugin test mods/paint-reply"
 [reply-painter.pi]
 cant = "pi has no way to redraw a reply"
