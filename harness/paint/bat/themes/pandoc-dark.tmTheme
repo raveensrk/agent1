@@ -17,7 +17,7 @@
 <dict><key>scope</key><string>markup.heading.2.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.heading.3.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d787ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.bold.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold</string></dict></dict>
-<dict><key>scope</key><string>markup.italic.pandoc</string><key>settings</key><dict><key>fontStyle</key><string>italic</string></dict></dict>
+<dict><key>scope</key><string>markup.italic.pandoc</string><key>settings</key><dict><key>foreground</key><string>#afafff</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.bold.pandoc markup.italic.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold italic</string></dict></dict>
 <dict><key>scope</key><string>markup.strike.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
 <dict><key>scope</key><string>markup.mark.pandoc</string><key>settings</key><dict><key>foreground</key><string>#fefe01</string></dict></dict>
@@ -25,7 +25,7 @@
 <dict><key>scope</key><string>markup.raw.inline.pandoc</string><key>settings</key><dict><key>foreground</key><string>#5fd7d7</string></dict></dict>
 <dict><key>scope</key><string>markup.heading</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.bold</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold</string></dict></dict>
-<dict><key>scope</key><string>markup.italic</string><key>settings</key><dict><key>foreground</key><string>#d0d0d0</string><key>fontStyle</key><string>italic</string></dict></dict>
+<dict><key>scope</key><string>markup.italic</string><key>settings</key><dict><key>foreground</key><string>#afafff</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.raw</string><key>settings</key><dict><key>foreground</key><string>#5fd7d7</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.list_item, markup.list punctuation.definition</string><key>settings</key><dict><key>foreground</key><string>#00ffff</string></dict></dict>
 <dict><key>scope</key><string>markup.inserted</string><key>settings</key><dict><key>foreground</key><string>#00e05a</string></dict></dict>
