@@ -16,5 +16,7 @@
   },
   "env": {
     "CLAUDE_CODE_PLUGIN_DIRS": "~/repos/agent1/mods/paint-reply"
-  }
+  },
+  "verbose": false,
+  "viewMode": "default"
 }
