@@ -75,3 +75,30 @@ func TestSetextHeadingText(t *testing.T) {
 		t.Fatal("not a setext heading")
 	}
 }
+
+func TestHideMarkers(t *testing.T) {
+	in := "\x1b[38;2;88;88;89m**\x1b[0m\x1b[1mbold\x1b[0m\x1b[38;2;88;88;89m**\x1b[0m \x1b[38;2;88;88;90m\\*\x1b[0m"
+	got := ansi.ReplaceAllString(hideMarkers(in), "")
+	if got != "bold *" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestPlainTablesRealigns(t *testing.T) {
+	got := plainTables("| **Tool** | Job |\n| --- | --- |\n| rumdl | `lint` |")
+	want := "| Tool  | Job  |\n| ----- | ---- |\n| rumdl | lint |"
+	if got != want {
+		t.Fatalf("got\n%s", got)
+	}
+}
+
+func TestHideEscapesAndQuote(t *testing.T) {
+	got := ansi.ReplaceAllString(hideMarkers("\x1b[38;2;208;208;208m\\*s\\*\x1b[0m"), "")
+	if got != "*s*" {
+		t.Fatalf("escape: %q", got)
+	}
+	got = ansi.ReplaceAllString(hideMarkers("\x1b[38;2;128;128;131m> \x1b[0mA"), "")
+	if got != "A" {
+		t.Fatalf("quote: %q", got)
+	}
+}

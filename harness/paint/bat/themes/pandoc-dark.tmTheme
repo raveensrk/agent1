@@ -12,14 +12,16 @@
 <dict><key>scope</key><string>variable.parameter</string><key>settings</key><dict><key>foreground</key><string>#fd971f</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>support.function</string><key>settings</key><dict><key>foreground</key><string>#66d9ef</string></dict></dict>
 <dict><key>scope</key><string>entity.name.tag, meta.mapping.key string</string><key>settings</key><dict><key>foreground</key><string>#f92672</string></dict></dict>
-<dict><key>scope</key><string>punctuation.definition.markup.pandoc, punctuation.definition.fence.pandoc, punctuation.definition.table.pandoc, meta.separator.pandoc, entity.other.attribute.pandoc, constant.character.escape.pandoc</string><key>settings</key><dict><key>foreground</key><string>#585858</string></dict></dict>
+<dict><key>scope</key><string>punctuation.definition.fence.pandoc, punctuation.definition.table.pandoc, meta.separator.pandoc, entity.other.attribute.pandoc</string><key>settings</key><dict><key>foreground</key><string>#585858</string></dict></dict>
+<dict><key>scope</key><string>punctuation.definition.markup.pandoc</string><key>settings</key><dict><key>foreground</key><string>#585859</string></dict></dict>
+<dict><key>scope</key><string>constant.character.escape.pandoc</string><key>settings</key><dict><key>foreground</key><string>#58585a</string></dict></dict>
 <dict><key>scope</key><string>markup.heading.1.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.heading.2.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.heading.3.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d787ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.bold.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.italic.pandoc</string><key>settings</key><dict><key>foreground</key><string>#afafff</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.bold.pandoc markup.italic.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold italic</string></dict></dict>
-<dict><key>scope</key><string>markup.strike.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
+<dict><key>scope</key><string>markup.strike.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808081</string></dict></dict>
 <dict><key>scope</key><string>markup.mark.pandoc</string><key>settings</key><dict><key>foreground</key><string>#fefe01</string></dict></dict>
 <dict><key>scope</key><string>markup.superscript.pandoc, markup.subscript.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d7af87</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.raw.inline.pandoc</string><key>settings</key><dict><key>foreground</key><string>#5fd7d7</string></dict></dict>
@@ -35,12 +37,12 @@
 <dict><key>scope</key><string>markup.raw.block.pandoc</string><key>settings</key><dict><key>foreground</key><string>#bcbcbc</string></dict></dict>
 <dict><key>scope</key><string>markup.math.pandoc</string><key>settings</key><dict><key>foreground</key><string>#afd787</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.link.text.pandoc</string><key>settings</key><dict><key>foreground</key><string>#5fafff</string><key>fontStyle</key><string>underline</string></dict></dict>
-<dict><key>scope</key><string>markup.underline.link.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
+<dict><key>scope</key><string>markup.underline.link.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808082</string></dict></dict>
 <dict><key>scope</key><string>markup.footnote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d7af87</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>markup.citation.pandoc</string><key>settings</key><dict><key>foreground</key><string>#87d787</string></dict></dict>
 <dict><key>scope</key><string>markup.span.pandoc</string><key>settings</key><dict><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.quote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#bcbcbc</string><key>fontStyle</key><string>italic</string></dict></dict>
-<dict><key>scope</key><string>punctuation.definition.blockquote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
+<dict><key>scope</key><string>punctuation.definition.blockquote.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808083</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.list.pandoc</string><key>settings</key><dict><key>foreground</key><string>#00ffff</string></dict></dict>
 <dict><key>scope</key><string>punctuation.definition.definition.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
 <dict><key>scope</key><string>markup.task.open.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd700</string></dict></dict>

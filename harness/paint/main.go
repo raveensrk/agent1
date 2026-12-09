@@ -43,7 +43,7 @@ import (
 //go:embed bat/syntaxes/Pandoc.sublime-syntax bat/themes/pandoc-dark.tmTheme
 var assets embed.FS
 
-const short = `usage: agent1-paint hook|lint|on|off|status|show|help
+const short = `usage: agent1-paint hook|lint|on|off|markers|status|show|help
 
 Shows each Claude Code reply once, when it is complete: fixed, linted,
 formatted within 80 characters and painted by bat as Pandoc Markdown.
@@ -51,7 +51,9 @@ formatted within 80 characters and painted by bat as Pandoc Markdown.
   hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
   lint     print what no program could fix in the reply on stdin, as JSON
   on, off  turn painting on or off, from the next reply (/paint on|off)
-  status   say whether it is on, and whether bat is found
+  markers  show|hide: keep the Markdown markers (** * > and the rest) or render
+           them away; hidden by default
+  status   say whether it is on, markers too, and whether bat is found
   show     print every Markdown example raw, then as itself, for Claude to
            repeat; show GROUP for one group, show --html for the web page
   help     long help
@@ -62,12 +64,13 @@ example: agent1-paint status
 `
 
 const long = short + `
-A bare call prints this usage and exits 1; hook, lint, on, off, status and
-show run.
+A bare call prints this usage and exits 1; hook, lint, on, off, markers,
+status and show run.
 
 Files
-  read     ~/.local/state/agent1/paint.json   {"enabled": bool}; absent means on
-  written  ~/.local/state/agent1/paint.json   by on and off
+  read     ~/.local/state/agent1/paint.json   {"enabled": bool, "markers": "show"|"hide"};
+                                              absent means on and hidden
+  written  ~/.local/state/agent1/paint.json   by on, off and markers
            ~/.cache/agent1/paint/bat/         the syntax, the theme and bat's
                                               compiled cache, rebuilt when this
                                               program's copy changes
@@ -100,24 +103,42 @@ func home(parts ...string) string {
 func switchPath() string { return home(".local", "state", "agent1", "paint.json") }
 func cacheDir() string   { return home(".cache", "agent1", "paint") }
 
-// enabled: absent or malformed means on, like the telegraph switch.
-func enabled() bool {
-	var config struct {
-		Enabled *bool `json:"enabled"`
-	}
-	data, err := os.ReadFile(switchPath())
-	if err != nil || json.Unmarshal(data, &config) != nil || config.Enabled == nil {
-		return true
-	}
-	return *config.Enabled
+// settings is the switch file: whether the painter runs, and whether it
+// shows the Markdown markers. Absent or malformed means on and hidden.
+type settings struct {
+	Enabled *bool  `json:"enabled,omitempty"`
+	Markers string `json:"markers,omitempty"`
 }
 
-func setEnabled(on bool) error {
+func readSettings() settings {
+	var config settings
+	if data, err := os.ReadFile(switchPath()); err == nil {
+		_ = json.Unmarshal(data, &config)
+	}
+	return config
+}
+
+func writeSettings(config settings) error {
 	if err := os.MkdirAll(filepath.Dir(switchPath()), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(switchPath(), []byte(fmt.Sprintf("{\n  \"enabled\": %t\n}\n", on)), 0o644)
+	data, _ := json.MarshalIndent(config, "", "  ")
+	return os.WriteFile(switchPath(), append(data, '\n'), 0o644)
 }
+
+func enabled() bool {
+	config := readSettings()
+	return config.Enabled == nil || *config.Enabled
+}
+
+func setEnabled(on bool) error {
+	config := readSettings()
+	config.Enabled = &on
+	return writeSettings(config)
+}
+
+// markersHidden: the reply is rendered, its Markdown markers left out.
+func markersHidden() bool { return readSettings().Markers != "show" }
 
 // batEnv writes the carried syntax and theme under the cache folder and has
 // bat compile them, once per version of this program's copy. It returns the
@@ -339,6 +360,10 @@ func colored(text string) string {
 	if err != nil {
 		return text
 	}
+	hide := markersHidden()
+	if hide {
+		text = plainTables(text)
+	}
 	lines := strings.Split(text, "\n")
 	painted, ok := paint(lines, nil, env)
 	if !ok {
@@ -359,6 +384,9 @@ func colored(text string) string {
 				open = stillOpen(lines[i:i+1], open)
 				continue
 			}
+		}
+		if hide {
+			line = hideMarkers(line)
 		}
 		if strings.TrimSpace(line) != "" {
 			line = escape(line)
@@ -546,7 +574,11 @@ func status() string {
 	if path, err := exec.LookPath("bat"); err == nil {
 		bat = "bat at " + path
 	}
-	return fmt.Sprintf("paint: %s - %s; switch %s", state, bat, switchPath())
+	markers := "hidden"
+	if !markersHidden() {
+		markers = "shown"
+	}
+	return fmt.Sprintf("paint: %s, markers %s - %s; switch %s", state, markers, bat, switchPath())
 }
 
 func main() {
@@ -569,6 +601,18 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println(status())
+	case "markers":
+		if len(os.Args) < 3 || (os.Args[2] != "show" && os.Args[2] != "hide") {
+			fmt.Fprintln(os.Stderr, "agent1-paint: markers takes show or hide, e.g. 'agent1-paint markers show'")
+			os.Exit(1)
+		}
+		config := readSettings()
+		config.Markers = os.Args[2]
+		if err := writeSettings(config); err != nil {
+			fmt.Fprintf(os.Stderr, "agent1-paint: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(status())
 	case "status":
 		fmt.Println(status())
 	case "show":
@@ -576,5 +620,87 @@ func main() {
 	default:
 		fmt.Fprintf(os.Stderr, "agent1-paint: '%s' is not a command, see 'agent1-paint --help'\n", command)
 		os.Exit(1)
+	}
+}
+
+// The theme paints each hideable marker in a color of its own, a step off
+// its look, so the painter can find it in bat's output.
+var (
+	markerRun = regexp.MustCompile(`\x1b\[38;2;88;88;89m[^\x1b]*\x1b\[0m`)
+	escapeRun = regexp.MustCompile(`\x1b\[38;2;88;88;90m\\([^\x1b]*)\x1b\[0m`)
+	strikeRun = regexp.MustCompile(`\x1b\[38;2;128;128;129m`)
+	linkURL   = regexp.MustCompile(`\x1b\[38;2;128;128;130m([^\x1b]*)\x1b\[0m`)
+	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m>\s*\x1b\[0m`)
+	escaped   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~^=:<>@$])")
+)
+
+// hideMarkers renders a painted line: markers go, an escaped character
+// stays plain, strikeout gets its line, a link's URL follows its text in
+// brackets.
+func hideMarkers(line string) string {
+	line = linkURL.ReplaceAllString(line, "\x1b[38;2;108;108;108m ($1)\x1b[0m")
+	line = markerRun.ReplaceAllString(line, "")
+	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
+	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
+	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;128;128;128m")
+	return quoteMark.ReplaceAllString(line, "")
+}
+
+var (
+	tableRow    = regexp.MustCompile(`^\s*\|.*\|\s*$`)
+	cellMarkers = regexp.MustCompile("\\*\\*|__|~~|==|`|\\*")
+)
+
+// plainTables takes the markers out of pipe table cells and pads the
+// columns again, so a table still lines up once its markers are hidden.
+func plainTables(text string) string {
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); {
+		j := i
+		for j < len(lines) && tableRow.MatchString(lines[j]) {
+			j++
+		}
+		if j-i >= 2 {
+			realign(lines[i:j])
+			i = j
+		} else {
+			i++
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func realign(rows []string) {
+	var cells [][]string
+	var widths []int
+	for _, row := range rows {
+		parts := strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
+		for k := range parts {
+			parts[k] = strings.TrimSpace(parts[k])
+			if strings.Trim(parts[k], "-: ") != "" {
+				parts[k] = cellMarkers.ReplaceAllString(parts[k], "")
+			}
+			if k >= len(widths) {
+				widths = append(widths, 0)
+			}
+			if w := cols(parts[k]); w > widths[k] && strings.Trim(parts[k], "-: ") != "" {
+				widths[k] = w
+			}
+		}
+		cells = append(cells, parts)
+	}
+	for r, parts := range cells {
+		var b strings.Builder
+		b.WriteString("|")
+		for k, cell := range parts {
+			w := max(widths[k], 3)
+			if strings.Trim(cell, "-: ") == "" && cell != "" {
+				cell = strings.Repeat("-", w)
+			} else {
+				cell += strings.Repeat(" ", w-cols(cell))
+			}
+			b.WriteString(" " + cell + " |")
+		}
+		rows[r] = b.String()
 	}
 }
