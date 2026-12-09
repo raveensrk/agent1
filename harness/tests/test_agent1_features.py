@@ -60,6 +60,18 @@ class Compare(unittest.TestCase):
             rows, _ = features.compare([one, two], False)
             self.assertEqual([r["thing"] for r in rows], ["command:go"])
 
+    def test_codex_hooks_from_the_repo_dot_codex_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            one, two = os.path.join(tmp, "one"), os.path.join(tmp, "two")
+            make_repo(one, [])
+            make_repo(two, [])
+            os.makedirs(os.path.join(two, ".codex"))
+            with open(os.path.join(two, ".codex", "hooks.json"), "w") as f:
+                json.dump({"hooks": {"Stop": [{"hooks": [{"command": "/demo/bin/check-x"}]}]}}, f)
+            rows, _ = features.compare([one, two], False)
+            self.assertEqual(rows[0]["thing"], "hook:Stop:check-x")
+            self.assertTrue(rows[0][two]["codex"])
+
     def test_an_unknown_repo_is_an_error(self):
         with self.assertRaises(SystemExit):
             features.resolve_repo("no-such-repo-demo")

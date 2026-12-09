@@ -64,6 +64,22 @@ Skills load on demand when a task matches their description, or by name: in
 Claude Code as `/agents:<skill>` (for example `/agents:next`), in pi as
 `/skill:<skill>`. The list is in [skills/index.md](../../skills/index.md).
 
+## Comparing harnesses and repos
+
+`agent1-features` shows each customization side by side in Claude Code, pi
+and Codex: ✅ working, ⚠️ broken, ❌ missing, ⛔ can't, ➖ not wanted. Each
+feature and its parts are listed in
+[harness/features.toml](../../harness/features.toml); add a feature there.
+
+| You want                         | Run                                  |
+| -------------------------------- | ------------------------------------ |
+| Every feature in every harness   | `agent1-features`                    |
+| One feature, parts and tests     | `agent1-features question-judge`     |
+| What two repos give each harness | `agent1-features --compare R1 R2`    |
+
+The `/agents:features` skill runs it for a question in plain words, such as
+"is the question judge in Codex?". `agent1-features --help` has the rest.
+
 ## The self-improvement line
 
 agent1 calls itself Optimus Prime. When a task ends it looks back for one way to

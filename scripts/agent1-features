@@ -20,7 +20,8 @@ A cell is:
 --compare reads two repos' own files, not the installed harnesses: what
 each gives Claude Code (.claude-plugin/ marketplace: skills, commands, hooks,
 mods), pi (package.json `pi`: extensions, skills, prompts) and Codex
-(.agents/plugins/ marketplace: skills; config/codex/hooks.json). ✅ the repo
+(.agents/plugins/ marketplace: skills; config/codex/hooks.json or
+.codex/hooks.json). ✅ the repo
 gives it to that harness, · it does not; ⚠️ both repos give the same name to
 one harness, which may load it twice. A REPO is a name under ~/repos or a
 path. Only rows that differ show, unless --all.
@@ -329,7 +330,9 @@ def repo_gives(repo):
         manifest = load_json(os.path.join(folder, ".codex-plugin", "plugin.json"))
         if "skills" in manifest:
             codex |= skills_in(os.path.normpath(os.path.join(folder, manifest["skills"])))
-    codex |= any_hook_ids(os.path.join(repo, "config", "codex", "hooks.json"))
+    # agent1 installs config/codex/hooks.json; any repo may keep .codex/hooks.json
+    for path in ("config/codex/hooks.json", ".codex/hooks.json"):
+        codex |= any_hook_ids(os.path.join(repo, path))
     return {"claude": claude, "pi": pi, "codex": codex}
 
 
