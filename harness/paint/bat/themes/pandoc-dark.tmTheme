@@ -20,7 +20,7 @@
 <dict><key>scope</key><string>markup.italic.pandoc</string><key>settings</key><dict><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.bold.pandoc markup.italic.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd75f</string><key>fontStyle</key><string>bold italic</string></dict></dict>
 <dict><key>scope</key><string>markup.strike.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
-<dict><key>scope</key><string>markup.mark.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd700</string><key>fontStyle</key><string>bold</string></dict></dict>
+<dict><key>scope</key><string>markup.mark.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d7ff5f</string><key>fontStyle</key><string>underline</string></dict></dict>
 <dict><key>scope</key><string>markup.superscript.pandoc, markup.subscript.pandoc</string><key>settings</key><dict><key>foreground</key><string>#d7af87</string><key>fontStyle</key><string>italic</string></dict></dict>
 <dict><key>scope</key><string>markup.raw.inline.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffaf5f</string></dict></dict>
 <dict><key>scope</key><string>markup.heading</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
