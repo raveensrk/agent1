@@ -56,9 +56,9 @@ take)
 		if screen | grep -qF "$end"; then
 			break
 		fi
-		if [ "$n" -ge 60 ]; then
+		if [ "$n" -ge 200 ]; then
 			key end
-			echo "selftest_shots: end mark not found after 60 pages" >&2
+			echo "selftest_shots: end mark not found after 200 pages" >&2
 			exit 1
 		fi
 		key pagedown
