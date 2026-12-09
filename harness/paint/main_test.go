@@ -145,3 +145,18 @@ func TestBoxGrid(t *testing.T) {
 		t.Fatalf("got\n%s", got)
 	}
 }
+
+func TestFencesAndAttrsHidden(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir()) // default settings: markers hidden
+	got := ansi.ReplaceAllString(colored("### Install {#install .unnumbered}\n\n```python\nx = 1\n```\n"), "")
+	for _, bad := range []string{"```", "{#install"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%q still shown in:\n%s", bad, got)
+		}
+	}
+	for _, want := range []string{"Install", "python", "x = 1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q missing from:\n%s", want, got)
+		}
+	}
+}

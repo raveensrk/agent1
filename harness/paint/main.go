@@ -378,6 +378,9 @@ func colored(text string) string {
 		line := painted[i]
 		if len(open) == 0 {
 			if level, text := headingOf(lines, i); level > 0 {
+				if hide {
+					text = attrsAtEnd.ReplaceAllString(text, "") // {#id .class} is a marker
+				}
 				out = append(out, headingBox(level, text)...)
 				if level <= 2 && !heading.MatchString(lines[i]) {
 					open = stillOpen(lines[i:i+2], open)
@@ -385,6 +388,16 @@ func colored(text string) string {
 					continue
 				}
 				open = stillOpen(lines[i:i+1], open)
+				continue
+			}
+		}
+		if hide && fence.MatchString(lines[i]) {
+			was := len(open)
+			if now := stillOpen(lines[i:i+1], open); len(now) != was {
+				open = now // a code block's fence is a marker: the opener leaves its language, dim
+				if lang := strings.TrimLeft(strings.TrimSpace(lines[i]), "`~"); len(now) > was && lang != "" {
+					out = append(out, "\x1b[38;2;108;108;108m"+strings.Repeat(" ", len(lines[i])-len(strings.TrimLeft(lines[i], " ")))+lang+"\x1b[0m")
+				}
 				continue
 			}
 		}

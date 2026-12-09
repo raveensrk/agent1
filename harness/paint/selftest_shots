@@ -50,6 +50,7 @@ take)
 	while :; do
 		n=$((n + 1))
 		shot=$(printf '%s/%02d.png' "$dir" "$n")
+		rex block focus "$REX_BLOCK" >/dev/null # screencapture takes the whole screen: this tab must be in front
 		screencapture -x "$shot"
 		sips -Z 1600 "$shot" >/dev/null
 		screen >"${shot%.png}.txt" # the text too: a line under a badge or a page break is still read
