@@ -283,3 +283,15 @@ when it's done.
 \## Generate an image and create a video
 
 Create a 24 fps video about `\<topic>` by generating image frames. Stitch the images and create a video using `ffmpeg`.
+
+## Review
+
+### Judge loop: checklist, then up to 5 scored rounds
+
+```text
+Task: <the actual task>. Write a 5 to 8 point pass/fail checklist, do the
+task, then for up to 5 rounds have a new read-only subagent called judge score
+the output 0-10 against it with fixes: 9 or 10 passes and stops, otherwise fix
+and go again, and with no pass after round 5 keep the best version and report
+the scores and failing points.
+```
