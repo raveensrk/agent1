@@ -7,19 +7,20 @@ what it finds and runs again.
 
 ## Steps
 
-1. Run `~/.local/bin/agent1-paint show` and print its output as this
-   reply, exactly. End the reply there; the next steps run in the
-   following turn, so tell the user to send `go` (or anything) once the
-   reply is drawn.
-2. Next turn, empty the picture folder:
+1. Run `~/.local/bin/agent1-paint show`, then print its output exactly,
+   followed by a line `SELFTEST-END`, and go straight on to the next
+   tool call in the same turn: text printed before a tool call is a
+   finished block, so the mod paints it at once. Never wait for the user.
+2. Empty the picture folder:
    `rm -rf ~/tmp/paint_selftest && mkdir -p ~/tmp/paint_selftest`.
 3. Photograph the reply, page by page, top to bottom, in this pane:
     1. Find the top: `rex block send-key -b "$REX_BLOCK" pageup` until
        `rex block capture -b "$REX_BLOCK" --color never` shows the first
-       `Headings` box.
+       `Headings` box. Match a line that only the reply holds, not this
+       guide's own text.
     2. Each page: `screencapture -x ~/tmp/paint_selftest/NN.png`, then
-       `sips -Z 1600` on it, then `pagedown`. Stop after the `Questions`
-       section shows.
+       `sips -Z 1600` on it, then `pagedown`. Stop once the capture shows
+       `SELFTEST-END`.
     3. Then `rex block send-key -b "$REX_BLOCK" end`.
 4. Hand the pictures to a subagent, a fresh one each round, with the
    brief header from `docs/prompts/agent_brief_header.md`. It runs
