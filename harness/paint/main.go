@@ -393,6 +393,8 @@ func headingOf(lines []string, i int) (int, string) {
 	return 0, ""
 }
 
+// The fills are greys from the 256-color cube: Claude Code rounds a true
+// color to it, and a dark purple rounds to a bright one.
 // boxStyle draws a heading's box, by level: wider, brighter and filled at
 // the top, lighter as the level goes down.
 type boxStyle struct {
@@ -404,8 +406,8 @@ type boxStyle struct {
 }
 
 var boxStyles = []boxStyle{
-	{"255;135;255", "48;24;48", true, 60, "╔", "╗", "╚", "╝", "═", "║"},
-	{"215;135;255", "34;24;42", true, 40, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"255;135;255", "38;38;38", true, 60, "╔", "╗", "╚", "╝", "═", "║"},
+	{"215;135;255", "28;28;28", true, 40, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
 	{"135;135;175", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
@@ -436,7 +438,8 @@ func headingBox(level int, text string) []string {
 		body = "\x1b[1;38;2;" + st.color + "m"
 	}
 	if st.fill != "" {
-		body += "\x1b[48;2;" + st.fill + "m"
+		// one code, as the mod starts a fresh style at each one
+		body = strings.TrimSuffix(body, "m") + ";48;2;" + st.fill + "m"
 	}
 	end := "\x1b[0m"
 	mid := escape(fg + st.v + end + body + " " + text + strings.Repeat(" ", w-cols(text)-1) + end + fg + st.v + end)
