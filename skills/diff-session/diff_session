@@ -22,6 +22,7 @@ Usage: diff_session [uncommitted] --session ID [--transcript FILE] [--print]
 Reads: the transcript, the git repos it names. Writes: the .diff file only.
 Exit codes: 0 done (also when nothing changed), 1 error.
 """
+import functools
 import glob
 import json
 import os
@@ -46,6 +47,7 @@ Example: diff_session --session b6387514-2204-43db-a553-9991d4fe3e6e"""
 COMMIT = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+(\S+))?\s+commit\b", re.M)
 CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)", re.M)
 GIT_C = re.compile(r"\bgit\s+-C\s+(\S+)")
+WORKTREE = re.compile(r"(?:^|[;&|(]\s*)git(?:\s+-C\s+(\S+))?\s+worktree\s+add\b([^\n]*)", re.M)
 SLACK = 2  # seconds either side of a commit call's window
 
 
@@ -70,6 +72,7 @@ def resolve(base, path):
     return os.path.normpath(os.path.join(base or os.getcwd(), unquote(path)))
 
 
+@functools.cache
 def toplevel(path):
     while path and not os.path.isdir(path):
         path = os.path.dirname(path)
@@ -86,8 +89,10 @@ def git(repo, *args):
 
 
 def read_transcript(path):
-    """Return (commit calls [(dir, start, end)], touched dirs and files)."""
-    calls, results, touched = {}, {}, set()
+    """Return (commit calls [(dir, start, end)], touched paths, worktrees).
+
+    worktrees maps a worktree path to its main repo."""
+    calls, results, touched, worktrees = {}, {}, set(), {}
     with open(path, encoding="utf8") as f:
         for line in f:
             try:
@@ -111,26 +116,70 @@ def read_transcript(path):
                 if b.get("name") != "Bash" or not isinstance(cmd, str):
                     continue
                 cwd = e.get("cwd")
-                cd = CD.search(cmd)
-                base = resolve(cwd, cd.group(1)) if cd else cwd
                 for d in GIT_C.findall(cmd):
-                    touched.add(resolve(base, d))
-                if " git " in f" {cmd}" and base:
-                    touched.add(base)
+                    touched.add(resolve(base_at(cwd, cmd, len(cmd)), d))
+                if " git " in f" {cmd}" and cwd:
+                    touched.add(base_at(cwd, cmd, len(cmd)))
+                for m in WORKTREE.finditer(cmd):
+                    base = base_at(cwd, cmd, m.start())
+                    path = worktree_path(m.group(2))
+                    repo = toplevel(resolve(base, m.group(1)) if m.group(1) else base)
+                    if path and repo:
+                        worktrees[resolve(base, path)] = repo
                 m = COMMIT.search(cmd)
                 if m:
+                    base = base_at(cwd, cmd, m.start())
                     d = resolve(base, m.group(1)) if m.group(1) else base
                     calls[b["id"]] = (d, stamp(e["timestamp"]))
     out = [(d, s, results.get(i, s + 120)) for i, (d, s) in calls.items()]
-    return out, touched
+    return out, touched, worktrees
 
 
-def session_commits(calls):
+def base_at(cwd, cmd, pos):
+    """The folder a command is in at pos: its cwd, then each `cd` before pos."""
+    base = cwd
+    for cd in CD.finditer(cmd, 0, pos):
+        base = resolve(base, cd.group(1))
+    return base
+
+
+def worktree_path(args):
+    """The path in `git worktree add [options] PATH [BRANCH]`."""
+    try:
+        words = shlex.split(args.split("&&")[0].split(";")[0])
+    except ValueError:
+        return None
+    it = iter(words)
+    for w in it:
+        if w in ("-b", "-B", "--reason"):
+            next(it, None)
+        elif not w.startswith("-"):
+            return w
+    return None
+
+
+def repos_for(d, worktrees, known):
+    """The repo a commit call ran in, even when its worktree is gone.
+
+    A removed worktree's commits live on in its main repo: found through the
+    `git worktree add` call that made it, else searched in every repo known.
+    """
+    repo = toplevel(d)
+    if repo:
+        return [repo]
+    for path, main in worktrees.items():
+        if d == path or d.startswith(path + os.sep):
+            return [main]
+    return sorted(known)
+
+
+def session_commits(calls, worktrees, touched):
     """Map repo -> commit ids, oldest first."""
+    known = {r for r in map(toplevel, [*touched, *(c[0] for c in calls)]) if r}
+    known |= set(worktrees.values())
     by_repo = {}
     for d, start, end in calls:
-        repo = toplevel(d)
-        if repo:
+        for repo in repos_for(d, worktrees, known):
             by_repo.setdefault(repo, []).append((start - SLACK, end + SLACK))
     found = {}
     for repo, windows in by_repo.items():
@@ -146,9 +195,10 @@ def session_commits(calls):
 def commits_diff(found):
     parts, stat = [], []
     for repo, ids in sorted(found.items()):
-        parts.append(f"=== {repo} ({len(ids)} commits)\n")
+        count = f"{len(ids)} commit" + ("s" if len(ids) > 1 else "")
+        parts.append(f"=== {repo} ({count})\n")
         parts.append(git(repo, "show", "--stat", "--patch", *ids))
-        stat.append(f"{repo}: {len(ids)} commits")
+        stat.append(f"{repo}: {count}")
     return "".join(parts), stat
 
 
@@ -216,9 +266,9 @@ def main(argv):
             die("missing --session ID")
         transcript = find_transcript(session)
     sid = session or os.path.basename(transcript).removesuffix(".jsonl")
-    calls, touched = read_transcript(transcript)
+    calls, touched, worktrees = read_transcript(transcript)
     if mode == "commits":
-        text, stat = commits_diff(session_commits(calls))
+        text, stat = commits_diff(session_commits(calls, worktrees, touched))
     else:
         text, stat = uncommitted_diff(touched)
     if not text:
