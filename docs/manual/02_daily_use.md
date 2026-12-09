@@ -72,11 +72,13 @@ hides them again; `/paint status` says which is on.
 reply; `/paint show lists` prints one group, and `/paint show --html` opens
 the raw-beside-painted web page.
 
-`/paint selftest` checks the render end to end: Claude prints the examples,
-photographs them in its Rex pane, has a subagent score them with
+`/paint selftest` checks the render end to end in a new Rex tab, so this
+chat stays short: a second Claude there prints the examples, photographs
+them, has a subagent score them with
 `/agents:judge2` for appearance and correctness, fixes what fails and runs
-again, up to 5 rounds, then reports. Keep hands off the pane while it takes
-the pictures; they stay in `~/tmp/paint_selftest/`.
+again, up to 5 rounds, then reports in that tab. Keep that tab in front
+until it reports, as the pictures take the whole screen; they stay in
+`~/tmp/paint_selftest/`.
 
 ## Skills
 

@@ -56,8 +56,9 @@ formatted within 80 characters and painted by bat as Pandoc Markdown.
   status   say whether it is on, markers too, and whether bat is found
   show     print every Markdown example raw, then as itself, for Claude to
            repeat; show GROUP for one group, show --html for the web page
-  selftest print the steps Claude follows to show, photograph, judge and
-           fix the render
+  selftest open a new Rex tab where a second Claude runs the self test:
+           show, photograph, judge and fix the render; selftest run prints
+           the steps that Claude follows
   help     long help
 
   -h, --help  this text
@@ -636,11 +637,36 @@ func main() {
 	case "show":
 		os.Exit(showCommand(os.Args[2:]))
 	case "selftest":
-		fmt.Print(selfTestGuide)
+		os.Exit(selfTest(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "agent1-paint: '%s' is not a command, see 'agent1-paint --help'\n", command)
 		os.Exit(1)
 	}
+}
+
+// selfTest opens a Rex tab with its own Claude, which runs
+// "/agents:paint selftest run" and so reads the guide; "run" prints it.
+func selfTest(args []string) int {
+	if len(args) > 0 && args[0] == "run" {
+		fmt.Print(selfTestGuide)
+		return 0
+	}
+	if len(args) > 0 {
+		fmt.Fprintf(os.Stderr, "agent1-paint: selftest takes run or nothing, not '%s'\n", args[0])
+		return 1
+	}
+	if _, err := exec.LookPath("rex"); err != nil || os.Getenv("REX_BLOCK") == "" {
+		fmt.Fprintln(os.Stderr, "agent1-paint: selftest needs a Rex pane; in another terminal run 'agent1-paint selftest run' and follow it")
+		return 1
+	}
+	cmd := exec.Command("rex", "run", "--interactive", "--keep-open", "--label", "paint-selftest",
+		"-c", home("repos", "agent1"), "--", "claude", "/agents:paint selftest run")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "agent1-paint: rex run failed: %v\n%s", err, out)
+		return 1
+	}
+	fmt.Println("Self test started in a new Rex tab, paint-selftest. Its own Claude prints the examples, photographs them, has them judged and fixes what fails; the report is in that tab. Keep that tab in front until it reports: the screenshots take the whole screen.")
+	return 0
 }
 
 // The theme paints each hideable marker in a color of its own, a step off
