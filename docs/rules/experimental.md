@@ -32,6 +32,17 @@ After each commit, show its diff in the reply: the commit id, then
 `git show --stat <id>` instead, plus the command to see it in full.
 `/diff` shows only uncommitted changes, so it is empty after a commit.
 
+After a commit, check whether it is a fixup: it comes right after an unpushed
+commit, changes the same files, and its message reads like a fix (`fix typo`,
+`fix test`). If so, ask once whether to squash the two. Show both with
+`git log -2 --format='%h %ad %s' --date=format:'%d %b %H:%M'`, and mark one
+this session did not make as `not mine`. On a yes, save a backup ref first
+(`git update-ref refs/backup/squash-<id> HEAD`), then run
+`git reset --soft HEAD~1 && git commit --amend --no-edit`, and show the diff
+as the commit rule says. Never squash a pushed commit. Landing a branch still
+never squashes ([git.md](git.md)). If a session misses a fixup twice, add a
+post-commit hook that spots it.
+
 Never run a formatter that rewrites a file's layout, by hand or in a check,
 hook or script.
 
