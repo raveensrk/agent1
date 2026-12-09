@@ -14,6 +14,7 @@ func TestProseRenders(t *testing.T) {
 		"[@doe2020, p. 12] shows it.":            dimOn + "(doe2020, p. 12)" + dimOff + " shows it.",
 		"See <https://pandoc.org> for more.":     "See " + linkOn + "https://pandoc.org" + linkOff + " for more.",
 		"- [ ] Write\n- [x] Draw":                greyOn + "◯" + dimOff + " Write\n" + greenOn + "✔" + dimOff + " Draw",
+		"- One\n- Two\n    - Three":              "• One\n• Two\n    ◦ Three",
 		"#. One\n#. Two":                         "1. One\n2. Two",
 		"(@) One\n(@) Two":                       "(1) One\n(2) Two",
 		"Hook\n:   A program.":                   "**Hook**\n    A program.",

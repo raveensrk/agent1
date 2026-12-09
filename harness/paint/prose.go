@@ -116,6 +116,12 @@ func prose(text string) string {
 			line = defLine.ReplaceAllString(line, "    ")
 			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "") {
 				line = strings.Repeat("─", 40)
+			} else if m := bullet.FindStringSubmatch(line); m != nil {
+				mark := "•"
+				if m[1] != "" {
+					mark = "◦" // a nested item
+				}
+				line = m[1] + mark + line[len(m[0])-1:]
 			}
 		}
 		if dropBlank && strings.TrimSpace(line) == "" && len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
@@ -173,6 +179,7 @@ var (
 	classSpan   = regexp.MustCompile(`\[([^\]]+)\]\{[^}]*\}`)
 	citation    = regexp.MustCompile(`\[@[^\]]+\]`)
 	bareLink    = regexp.MustCompile(`<(https?://[^>\s]+)>`)
+	bullet      = regexp.MustCompile(`^(\s*)[-*+] `)
 	taskOpen    = regexp.MustCompile(`^(\s*)[-*+] \[ \] `)
 	taskDone    = regexp.MustCompile(`^(\s*)[-*+] \[[xX]\] `)
 	autoItem    = regexp.MustCompile(`^(\s*)#\.`)

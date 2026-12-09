@@ -29,7 +29,10 @@ what it finds and runs again.
    text, and nothing of this session's history. It changes no file.
    Each `NN.png` has an `NN.txt` with the page's text: a line hidden under
    the "Jump to bottom" badge or lost at a page break is read there. The
-   judge opens every picture and says how many it opened.
+   judge opens every picture and says how many it opened. Before it calls a
+   character, mark or line wrong or missing, it checks that page's `NN.txt`:
+   a font can draw the right character small or thin, so a picture alone
+   is not proof.
 5. A pass (overall 9 or more, no factor under 7): go to step 7.
 6. A fail: fix each gap and bug in `~/repos/agent1/harness/paint/`, run
    the related Go tests (`timeout 60 go test -run NAME`), rebuild with
