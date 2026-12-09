@@ -88,7 +88,7 @@ func TestHideMarkers(t *testing.T) {
 
 func TestPlainTablesRealigns(t *testing.T) {
 	got := plainTables("| **Tool** | Job |\n| --- | --- |\n| rumdl | `lint` |")
-	want := "| **Tool**  | Job  |\n| ----- | ---- |\n| rumdl | `lint` |"
+	want := "┌───────┬──────┐\n│ **Tool**  │ **Job**  │\n├───────┼──────┤\n│ rumdl │ `lint` │\n└───────┴──────┘"
 	if got != want {
 		t.Fatalf("got\n%s", got)
 	}
@@ -125,7 +125,7 @@ func TestRealBatHidesMarkers(t *testing.T) {
 	want := "Some bold and it, code, gone, hi, *star*.\n\n" +
 		"│ A quote.\n\nIn a div.\n\n" +
 		"Read the manual (https://example.com/m).\n\n" +
-		"| A   | B   |\n| --- | --- |\n| x   | y   |"
+		"┌─────┬─────┐\n│ A   │ B   │\n├─────┼─────┤\n│ x   │ y   │\n└─────┴─────┘"
 	if got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
@@ -134,6 +134,14 @@ func TestRealBatHidesMarkers(t *testing.T) {
 func TestPlainTablesSkipsCodeBlocks(t *testing.T) {
 	in := "```text\n| **A** | B |\n| --- | --- |\n```"
 	if got := plainTables(in); got != in {
+		t.Fatalf("got\n%s", got)
+	}
+}
+
+func TestBoxGrid(t *testing.T) {
+	got := strings.Join(boxGrid([]string{"+---+----+", "| a | bb |", "+===+====+", "| c | dd |", "+---+----+"}), "\n")
+	want := "┌───┬────┐\n│ a │ bb │\n╞═══╪════╡\n│ c │ dd │\n└───┴────┘"
+	if got != want {
 		t.Fatalf("got\n%s", got)
 	}
 }

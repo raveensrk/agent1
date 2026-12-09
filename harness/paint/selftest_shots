@@ -2,7 +2,8 @@
 # selftest_shots - the screenshot half of /agents:paint selftest.
 #
 #   selftest_shots begin   new run: empty ~/tmp/paint_selftest, print a token
-#   selftest_shots take    photograph the reply between the token's marks
+#   selftest_shots take    photograph the reply between the token's marks,
+#                          and save each page's text beside its picture
 #
 # Claude prints "SELFTEST-START <token>" as the reply's first line and
 # "SELFTEST-END <token>" as its last. The token lives in a file, never on
@@ -51,6 +52,7 @@ take)
 		shot=$(printf '%s/%02d.png' "$dir" "$n")
 		screencapture -x "$shot"
 		sips -Z 1600 "$shot" >/dev/null
+		screen >"${shot%.png}.txt" # the text too: a line under a badge or a page break is still read
 		if screen | grep -qF "$end"; then
 			break
 		fi

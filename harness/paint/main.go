@@ -684,28 +684,128 @@ var (
 // bold, italic and code.
 func plainTables(text string) string {
 	lines := strings.Split(text, "\n")
-	var open []string
+	var out, open []string
 	for i := 0; i < len(lines); {
-		if len(open) > 0 || !tableRow.MatchString(lines[i]) {
+		if len(open) > 0 || !tableRow.MatchString(lines[i]) && !gridEdge.MatchString(lines[i]) {
 			open = stillOpen(lines[i:i+1], open) // a code block keeps its table
+			out = append(out, lines[i])
 			i++
 			continue
 		}
 		j := i
+		if gridEdge.MatchString(lines[i]) {
+			for j < len(lines) && (gridEdge.MatchString(lines[j]) || tableRow.MatchString(lines[j])) {
+				j++
+			}
+			out = append(out, boxGrid(lines[i:j])...)
+			i = j
+			continue
+		}
 		for j < len(lines) && tableRow.MatchString(lines[j]) {
 			j++
 		}
 		if j-i >= 2 {
 			realign(lines[i:j])
-			i = j
+			out = append(out, boxPipe(lines[i:j])...)
 		} else {
-			i++
+			out = append(out, lines[i:j]...)
 		}
+		i = j
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(out, "\n")
 }
 
-// shown is how many columns a cell takes once its markers are hidden.
+var gridEdge = regexp.MustCompile(`^\s*\+[-=:+]+\+\s*$`)
+
+// boxPipe draws a realigned pipe table with box lines, its header bold.
+func boxPipe(rows []string) []string {
+	cells := func(row string) []string {
+		parts := strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
+		for k := range parts {
+			parts[k] = strings.TrimSpace(parts[k])
+		}
+		return parts
+	}
+	rule := -1
+	for r, row := range rows {
+		if strings.Trim(row, "|-: ") == "" {
+			rule = r
+			break
+		}
+	}
+	if rule < 0 {
+		return rows
+	}
+	var widths []int
+	for _, c := range cells(rows[rule]) {
+		widths = append(widths, len(c))
+	}
+	edge := func(l, m, r string) string {
+		var parts []string
+		for _, w := range widths {
+			parts = append(parts, strings.Repeat("─", w+2))
+		}
+		return l + strings.Join(parts, m) + r
+	}
+	out := []string{edge("┌", "┬", "┐")}
+	for r, row := range rows {
+		if r == rule {
+			out = append(out, edge("├", "┼", "┤"))
+			continue
+		}
+		parts := cells(row)
+		for k, c := range parts {
+			pad := ""
+			if k < len(widths) {
+				pad = strings.Repeat(" ", max(widths[k]-shown(c), 0))
+			}
+			if r < rule && c != "" && !strings.HasPrefix(c, "**") {
+				c = "**" + c + "**"
+			}
+			parts[k] = c + pad
+		}
+		out = append(out, "│ "+strings.Join(parts, " │ ")+" │")
+	}
+	return append(out, edge("└", "┴", "┘"))
+}
+
+// boxGrid draws pandoc's +---+ grid table with box lines.
+func boxGrid(rows []string) []string {
+	out := make([]string, len(rows))
+	for r, row := range rows {
+		if !gridEdge.MatchString(row) {
+			out[r] = strings.ReplaceAll(row, "|", "│")
+			continue
+		}
+		l, m, rt, fill := "├", "┼", "┤", "─"
+		switch {
+		case r == 0:
+			l, m, rt = "┌", "┬", "┐"
+		case r == len(rows)-1:
+			l, m, rt = "└", "┴", "┘"
+		case strings.Contains(row, "="):
+			l, m, rt, fill = "╞", "╪", "╡", "═"
+		}
+		body := strings.TrimSpace(row)
+		var b strings.Builder
+		b.WriteString(row[:strings.Index(row, "+")])
+		for k, ch := range body {
+			switch {
+			case ch != '+':
+				b.WriteString(fill)
+			case k == 0:
+				b.WriteString(l)
+			case k == len(body)-1:
+				b.WriteString(rt)
+			default:
+				b.WriteString(m)
+			}
+		}
+		out[r] = b.String()
+	}
+	return out
+}
+
 func shown(cell string) int { return cols(cellMarkers.ReplaceAllString(cell, "")) }
 
 func realign(rows []string) {

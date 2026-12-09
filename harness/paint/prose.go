@@ -98,8 +98,8 @@ func prose(text string) string {
 				})
 				return bareLink.ReplaceAllString(t, linkOn+"$1"+linkOff)
 			})
-			line = taskOpen.ReplaceAllString(line, "$1☐ ")
-			line = taskDone.ReplaceAllString(line, "$1☑ ")
+			line = taskOpen.ReplaceAllString(line, "$1"+dimOn+"○"+dimOff+" ")
+			line = taskDone.ReplaceAllString(line, "$1"+greenOn+"✔"+dimOff+" ")
 			if autoItem.MatchString(line) {
 				numbered++
 				line = autoItem.ReplaceAllString(line, fmt.Sprintf("${1}%d.", numbered))
@@ -140,11 +140,13 @@ const (
 	linkOff = "\ue001"
 	dimOn   = "\ue002"
 	dimOff  = "\ue003"
+	greenOn = "\ue004"
 )
 
 var marks = strings.NewReplacer(
 	linkOn, "\x1b[4;38;2;95;175;255m", linkOff, "\x1b[0m",
 	dimOn, "\x1b[38;2;128;128;128m", dimOff, "\x1b[0m",
+	greenOn, "\x1b[38;2;95;215;95m",
 )
 
 // styled turns prose's marks into colors, and draws a rule dim.
