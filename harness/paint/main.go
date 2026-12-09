@@ -448,7 +448,7 @@ type boxStyle struct {
 
 var boxStyles = []boxStyle{
 	{"255;135;255", "38;38;38", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
-	{"135;175;255", "28;28;38", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"135;175;255", "0;0;95", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
 	{"135;135;175", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
@@ -749,16 +749,20 @@ func boxPipe(rows []string) []string {
 		widths = append(widths, len(c))
 	}
 	edge := func(l, m, r string) string {
+		fill := "─"
+		if l == "╞" {
+			fill = "═"
+		}
 		var parts []string
 		for _, w := range widths {
-			parts = append(parts, strings.Repeat("─", w+2))
+			parts = append(parts, strings.Repeat(fill, w+2))
 		}
 		return l + strings.Join(parts, m) + r
 	}
 	out := []string{edge("┌", "┬", "┐")}
 	for r, row := range rows {
 		if r == rule {
-			out = append(out, edge("├", "┼", "┤"))
+			out = append(out, edge("╞", "╪", "╡")) // the header rule, as the grid has
 			continue
 		}
 		parts := cells(row)

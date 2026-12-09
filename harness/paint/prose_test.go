@@ -8,7 +8,7 @@ import (
 func TestProseRenders(t *testing.T) {
 	cases := map[string]string{
 		"Area x^2^, and water is H~2~O.":         "Area x², and water is H₂O.",
-		"The area is $\\pi r^2$.":                "The area is π r².",
+		"The area is $\\pi r^2$.":                "The area is πr².",
 		"A word in [Small Caps]{.smallcaps}.":    "A word in Sᴍᴀʟʟ Cᴀᴘꜱ.",
 		"A [span of words]{.note} with a class.": "A span of words with a class.",
 		"[@doe2020, p. 12] shows it.":            dimOn + "(doe2020, p. 12)" + dimOff + " shows it.",

@@ -85,7 +85,7 @@ func prose(text string) string {
 					notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(n)), inlineNote.FindStringSubmatch(s)[1]))
 					return sup(fmt.Sprint(n))
 				})
-				t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return math(s[1 : len(s)-1]) })
+				t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return math(texSpaces(s[1 : len(s)-1])) })
 				t = supRun.ReplaceAllStringFunc(t, func(s string) string { return sup(s[1 : len(s)-1]) })
 				t = subRun.ReplaceAllStringFunc(t, func(s string) string {
 					m := subRun.FindStringSubmatch(s)
@@ -210,6 +210,12 @@ func script(text string, table *strings.Replacer, mark string) string {
 		}
 	}
 	return done
+}
+
+// texSpaces drops the spaces TeX ignores in math; \, and "\ " stay spaces.
+func texSpaces(text string) string {
+	text = strings.NewReplacer(`\,`, "\x00", `\ `, "\x00").Replace(text)
+	return strings.ReplaceAll(strings.ReplaceAll(text, " ", ""), "\x00", " ")
 }
 
 func caps(text string) string { return capsMap.Replace(text) }

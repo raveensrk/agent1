@@ -88,7 +88,7 @@ func TestHideMarkers(t *testing.T) {
 
 func TestPlainTablesRealigns(t *testing.T) {
 	got := plainTables("| **Tool** | Job |\n| --- | --- |\n| rumdl | `lint` |")
-	want := "┌───────┬──────┐\n│ **Tool**  │ **Job**  │\n├───────┼──────┤\n│ rumdl │ `lint` │\n└───────┴──────┘"
+	want := "┌───────┬──────┐\n│ **Tool**  │ **Job**  │\n╞═══════╪══════╡\n│ rumdl │ `lint` │\n└───────┴──────┘"
 	if got != want {
 		t.Fatalf("got\n%s", got)
 	}
@@ -125,7 +125,7 @@ func TestRealBatHidesMarkers(t *testing.T) {
 	want := "Some bold and it, code, gone, hi, *star*.\n\n" +
 		"│ A quote.\n\nIn a div.\n\n" +
 		"Read the manual (https://example.com/m).\n\n" +
-		"┌─────┬─────┐\n│ A   │ B   │\n├─────┼─────┤\n│ x   │ y   │\n└─────┴─────┘"
+		"┌─────┬─────┐\n│ A   │ B   │\n╞═════╪═════╡\n│ x   │ y   │\n└─────┴─────┘"
 	if got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
