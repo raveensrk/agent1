@@ -54,6 +54,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" squash",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -94,6 +104,11 @@
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" reply",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" squash-job",
+            "timeout": 10
           }
         ]
       }

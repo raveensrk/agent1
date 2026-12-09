@@ -65,6 +65,13 @@
  *                                 a command, adds VOICE_REMINDER as
  *                                 additionalContext; Claude Code only
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
+ *   git-squash on|off|status      the squash-suggestion switch
+ *                                 (/git-squash-suggest); rules adds its rule
+ *   squash     PostToolUse        after a Bash `git commit`, while the switch is
+ *                                 on, adds a fixupHint as additionalContext
+ *                                 and records the commit for squash-job
+ *   squash-job Stop               2+ unpushed commits this session and no
+ *                                 squash offer in the reply: block once
  *
  * Per-session state (lint nudges, failure streak, trees seen) is in
  * ~/.local/state/agent1/sessions/<session_id>.json; the errors already
@@ -104,6 +111,7 @@ import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
 import { step as widthStep } from "./extensions/reply_width.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
+import * as squash from "./extensions/git_squash.ts";
 
 const STATE_DIR = join(homedir(), ".local/state/agent1/sessions");
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
@@ -117,6 +125,7 @@ type Event = {
 	tool_name?: string;
 	tool_input?: Record<string, unknown>;
 	last_assistant_message?: string | null;
+	stop_hook_active?: boolean;
 	prompt?: string;
 };
 
@@ -330,6 +339,7 @@ function nudge(event: Event): number {
 function rules(): number {
 	const parts = [currentRules()];
 	if (readEnabled()) parts.push(ruleSection(readRule()));
+	if (squash.readEnabled()) parts.push(squash.ruleSection(squash.readRule()));
 	const context = parts.filter(Boolean).join("\n\n");
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } })}\n`,
@@ -351,6 +361,63 @@ function voice(event: Event): number {
 	if (/^[/!]/.test(prompt) || prompt.split(/\s+/).length < VOICE_MIN_WORDS) return 0;
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: VOICE_REMINDER } })}\n`,
+	);
+	return 0;
+}
+
+/** `git commit` as the subcommand, with an optional `-C <dir>`; not `git log --grep commit`. */
+export const GIT_COMMIT = /(^|[;&|]\s*)git\s+(-C\s+\S+\s+)?commit\b/;
+
+/** After a Bash `git commit`, nudge the agent to offer squashing a fixup. */
+/** Commits this session made, by repo root, for the Stop hook's job check. */
+function squashPath(event: Event): string {
+	return statePath(event).replace(/\.json$/, ".squash.json");
+}
+
+function loadSquash(event: Event): Record<string, string[]> {
+	try {
+		return JSON.parse(readFileSync(squashPath(event), "utf8"));
+	} catch {
+		return {};
+	}
+}
+
+/** Stop: 2+ unpushed commits this session and no squash offer: send the reply back, once per set. */
+function squashJob(event: Event): number {
+	if (!squash.readEnabled() || event.stop_hook_active) return 0;
+	const made = loadSquash(event);
+	const asked = new Set(made["#asked"] ?? []);
+	for (const [root, ids] of Object.entries(made)) {
+		if (root === "#asked") continue;
+		const key = [...ids].sort().join(",");
+		if (asked.has(key)) continue;
+		const hint = squash.jobHint(root, ids, event.last_assistant_message ?? "");
+		if (!hint) continue;
+		made["#asked"] = [...asked, key];
+		writeFileSync(squashPath(event), `${JSON.stringify(made)}\n`);
+		process.stdout.write(`${JSON.stringify({ decision: "block", reason: hint })}\n`);
+		return 0;
+	}
+	return 0;
+}
+
+function squashHint(event: Event): number {
+	const command = String((event.tool_input as { command?: unknown } | undefined)?.command ?? "");
+	if (event.tool_name !== "Bash" || !GIT_COMMIT.test(command) || !squash.readEnabled()) return 0;
+	const cwd = event.cwd ?? process.cwd();
+	const root = squash.repoRoot(cwd);
+	const count = command.match(new RegExp(GIT_COMMIT.source, "g"))?.length ?? 1;
+	const heads = squash.lastIds(cwd, count);
+	if (root && heads.length) {
+		const made = loadSquash(event);
+		made[root] = [...new Set([...(made[root] ?? []), ...heads])];
+		mkdirSync(STATE_DIR, { recursive: true });
+		writeFileSync(squashPath(event), `${JSON.stringify(made)}\n`);
+	}
+	const hint = squash.fixupHint(cwd);
+	if (!hint) return 0;
+	process.stdout.write(
+		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: hint } })}\n`,
 	);
 	return 0;
 }
@@ -533,7 +600,7 @@ function replyLint(event: Event): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|rules|triggered|voice|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -553,12 +620,23 @@ async function main(argv: string[]): Promise<number> {
 		return 0;
 	}
 	if (command === "telegraph") return telegraph(arg.trim().toLowerCase());
+	if (command === "git-squash") {
+		const line = squash.squashSwitch(arg.trim().toLowerCase());
+		if (!line) {
+			process.stderr.write("usage: hook.ts git-squash on|off|status\n");
+			return 1;
+		}
+		process.stdout.write(`${line}\n`);
+		return 0;
+	}
 	if (command === "error-list") return errorList(arg.trim());
 	if (command === "errors") return errors(readStdin());
 	if (command === "rules") return rules();
 	if (command === "startup") return startup(readStdin());
 	if (command === "guard") return guard(readStdin());
 	if (command === "nudge") return nudge(readStdin());
+	if (command === "squash") return squashHint(readStdin());
+	if (command === "squash-job") return squashJob(readStdin());
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "voice") return voice(readStdin());
 	if (command === "lint") return stop(readStdin());

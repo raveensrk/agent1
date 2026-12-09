@@ -133,6 +133,16 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_telegra
 where = ["ext:harness/extensions/telegraph.ts"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_telegraph.ts"
 
+[git-squash]
+kind = "behaviour"
+about = "Offers to squash fixups and finished jobs, with its on/off switch"
+[git-squash.claude]
+where = ["hook:SessionStart:rules"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_git_squash.ts"
+[git-squash.pi]
+where = ["ext:harness/extensions/git_squash.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_git_squash.ts"
+
 [reply-lint]
 kind = "behaviour"
 about = "A reply wider than 80 columns or with a Markdown fault is sent back"
