@@ -2,6 +2,7 @@
 """agent1-features: each customization, side by side in Claude Code, pi and Codex.
 
 Usage: agent1-features [FEATURE] [--json] [--no-test]
+       agent1-features --compare REPO1 REPO2 [--all] [--json]
 
 The registry, harness/features.toml, names each feature and the parts that
 implement it in each harness. The scan finds every part agent1 ships or
@@ -16,6 +17,14 @@ A cell is:
   can't       the harness has no way to do it
   not wanted  left out on purpose
 
+--compare reads two repos' own files, not the installed harnesses: what
+each gives Claude Code (.claude-plugin/ marketplace: skills, commands, hooks,
+mods), pi (package.json `pi`: extensions, skills, prompts) and Codex
+(.agents/plugins/ marketplace: skills; config/codex/hooks.json). ✅ the repo
+gives it to that harness, · it does not; ⚠️ both repos give the same name to
+one harness, which may load it twice. A REPO is a name under ~/repos or a
+path. Only rows that differ show, unless --all.
+
 Self-tests run from the agent1 checkout, on made-up input, with no AI call;
 each command runs once per call, bounded at 120 s.
 
@@ -23,6 +32,8 @@ Options:
   FEATURE      show one feature's parts, tests and reasons
   --json       print the same data as JSON
   --no-test    skip the self-tests; installed parts count as working
+  --compare R1 R2  compare what two repos give each harness
+  --all        with --compare, show the rows that are the same too
   -h, --help   short help; `agent1-features help` for this text
 
 Environment: AGENT1_REPO, the checkout (default ~/repos/agent1).
@@ -250,6 +261,125 @@ def details(row):
     return "\n".join(lines)
 
 
+def globbed(root, patterns):
+    """Paths under ROOT matching PATTERNS, `!` patterns removed, relative."""
+    found = set()
+    for pattern in (p for p in patterns if not p.startswith("!")):
+        found.update(os.path.relpath(p, root) for p in glob.glob(os.path.join(root, pattern)))
+    for pattern in (p[1:] for p in patterns if p.startswith("!")):
+        found = {f for f in found if not fnmatch.fnmatch(f, pattern)}
+    return found
+
+
+def skills_in(folder):
+    return {"skill:" + os.path.basename(os.path.dirname(p))
+            for p in glob.glob(os.path.join(folder, "*", "SKILL.md"))}
+
+
+def plugin_dirs(repo, marketplace):
+    """Each plugin folder a marketplace file in REPO names."""
+    for plugin in load_json(os.path.join(repo, marketplace)).get("plugins", []):
+        source = plugin.get("source", "")
+        path = source.get("path", "") if isinstance(source, dict) else source
+        if isinstance(path, str) and path.startswith("./"):
+            yield plugin.get("name", ""), os.path.normpath(os.path.join(repo, path))
+
+
+def any_hook_ids(path):
+    """hook:<Event>:<name> per command: the hook.ts subcommand, else the program."""
+    found = set()
+    for event, entries in load_json(path).get("hooks", {}).items():
+        for entry in entries:
+            for hook in entry.get("hooks", []):
+                command = hook.get("command", "")
+                m = re.search(r'hook\.ts"?\s+(\w[\w-]*)', command)
+                name = m.group(1) if m else os.path.basename(command.split()[0]) if command.split() else "?"
+                found.add("hook:%s:%s" % (event, name))
+    return found
+
+
+def repo_gives(repo):
+    """{harness: set of things} that REPO's own files give each harness."""
+    claude = set()
+    for name, folder in plugin_dirs(repo, ".claude-plugin/marketplace.json"):
+        manifest = load_json(os.path.join(folder, ".claude-plugin", "plugin.json"))
+        roots = manifest.get("skills", ["./skills"])
+        for root in [roots] if isinstance(roots, str) else roots:
+            claude |= skills_in(os.path.normpath(os.path.join(folder, root)))
+        claude |= {"command:" + os.path.basename(p)[:-3]
+                   for p in glob.glob(os.path.join(folder, "commands", "*.md"))}
+        hooks = os.path.join(folder, manifest.get("hooks", "hooks/hooks.json"))
+        if "modules" in load_json(hooks):
+            claude.add("mod:" + name)
+        else:
+            claude |= any_hook_ids(hooks)
+    pi = set()
+    spec = load_json(os.path.join(repo, "package.json")).get("pi", {})
+    pi |= {"ext:" + os.path.basename(f) if not f.endswith("index.ts") else "ext:" + os.path.basename(os.path.dirname(f))
+           for f in globbed(repo, spec.get("extensions", []))}
+    for folder in globbed(repo, spec.get("skills", [])):
+        full = os.path.join(repo, folder)
+        pi |= {"skill:" + os.path.basename(folder)} if os.path.isfile(os.path.join(full, "SKILL.md")) else skills_in(full)
+    for folder in globbed(repo, spec.get("prompts", [])):
+        pi |= {"prompt:" + os.path.basename(p)[:-3] for p in glob.glob(os.path.join(repo, folder, "*.md"))}
+    codex = set()
+    for _, folder in plugin_dirs(repo, ".agents/plugins/marketplace.json"):
+        manifest = load_json(os.path.join(folder, ".codex-plugin", "plugin.json"))
+        if "skills" in manifest:
+            codex |= skills_in(os.path.normpath(os.path.join(folder, manifest["skills"])))
+    codex |= any_hook_ids(os.path.join(repo, "config", "codex", "hooks.json"))
+    return {"claude": claude, "pi": pi, "codex": codex}
+
+
+def resolve_repo(name):
+    for path in (os.path.join(HOME, "repos", name), os.path.expanduser(name)):
+        if os.path.isdir(path):
+            return os.path.realpath(path)
+    raise SystemExit("agent1-features: '%s' is not a repo under ~/repos or a folder" % name)
+
+
+def compare(names, show_all):
+    """Rows of what two repos give each harness."""
+    gives = [repo_gives(resolve_repo(n)) for n in names]
+    things = sorted(set().union(*(g[h] for g in gives for h in HARNESSES)),
+                    key=lambda t: (t.split(":")[0], t))
+    rows, same = [], 0
+    for thing in things:
+        cells = [[thing in g[h] for h in HARNESSES] for g in gives]
+        clash = [h for i, h in enumerate(HARNESSES) if cells[0][i] and cells[1][i]
+                 and thing.startswith("skill:")]
+        if all(all(c) for c in cells) and not clash:
+            same += 1
+            if not show_all:
+                continue
+        rows.append({"thing": thing, "kind": thing.split(":")[0],
+                     names[0]: dict(zip(HARNESSES, cells[0])),
+                     names[1]: dict(zip(HARNESSES, cells[1])), "clash": clash})
+    return rows, same
+
+
+def compare_table(names, rows, same, show_all):
+    width = max([len("Thing")] + [len(r["thing"]) + 3 for r in rows])
+    kind = max([len("Kind")] + [len(r["kind"]) for r in rows])
+    block = 15
+    keys, names = names, [tilde(os.path.expanduser(n)) for n in names]
+    lines = ["%-*s  %-*s  %-*s  %s" % (width, "Thing", kind, "Kind", block, names[0], names[1]),
+             "%-*s  %-*s  %-*s  %s" % (width, "", kind, "", block, "Cl  pi  Cx", "Cl  pi  Cx"),
+             "%s  %s  %s  %s" % ("-" * width, "-" * kind, "-" * block, "-" * block)]
+    for r in rows:
+        sides = ["  ".join("✅" if r[n][h] else "· " for h in HARNESSES) for n in keys]
+        label = r["thing"] + (" ⚠️" if r["clash"] else "")
+        # each cell shows 2 columns wide, so a side is always 10 columns
+        lines.append("%-*s  %-*s  %s       %s" % (width, label, kind, r["kind"], sides[0], sides[1].rstrip()))
+    clashes = sum(1 for r in rows if r["clash"])
+    tail = "%d differences · %d same" % (len(rows) - (same if show_all else 0), same)
+    if not show_all:
+        tail += " (--all shows them)"
+    if clashes:
+        tail += " · %d ⚠️ same name in both" % clashes
+    return "\n".join(lines + ["", tail])
+
+
 def main(argv):
     if argv[:1] == ["help"]:
         print(__doc__.strip())
@@ -262,7 +392,18 @@ def main(argv):
     parser.add_argument("feature", nargs="?", metavar="FEATURE", help="show one feature in detail")
     parser.add_argument("--json", action="store_true", help="print JSON")
     parser.add_argument("--no-test", action="store_true", help="skip the self-tests")
+    parser.add_argument("--compare", nargs=2, metavar=("REPO1", "REPO2"),
+                        help="compare what two repos give each harness")
+    parser.add_argument("--all", action="store_true", help="with --compare, every row")
     opts = parser.parse_args(argv)
+
+    if opts.compare:
+        rows, same = compare(opts.compare, opts.all)
+        if opts.json:
+            print(json.dumps({"repos": opts.compare, "rows": rows, "same": same}, indent=2))
+        else:
+            print(compare_table(opts.compare, rows, same, opts.all))
+        return 0
 
     rows, unknown = report(not opts.no_test)
     if opts.feature:

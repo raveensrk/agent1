@@ -7,12 +7,62 @@ Uses made-up parts; the real harness homes are not read by the state checks.
 """
 import importlib.machinery
 import os
+import json
 import subprocess
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPT = os.path.join(HERE, "..", "..", "scripts", "agent1-features")
 features = importlib.machinery.SourceFileLoader("features", SCRIPT).load_module()
+
+
+def make_repo(root, skills, claude=True, codex=True):
+    """A made-up repo giving SKILLS to the harnesses asked for."""
+    os.makedirs(os.path.join(root, ".claude-plugin"))
+    os.makedirs(os.path.join(root, ".agents", "plugins"))
+    for name in skills:
+        os.makedirs(os.path.join(root, "skills", name))
+        open(os.path.join(root, "skills", name, "SKILL.md"), "w").close()
+    def write(path, data):
+        with open(os.path.join(root, path), "w") as f:
+            json.dump(data, f)
+    if claude:
+        write(".claude-plugin/marketplace.json", {"plugins": [{"name": "p", "source": "./"}]})
+    write("package.json", {"pi": {"skills": ["skills"]}})
+    if codex:
+        os.makedirs(os.path.join(root, "skills", ".codex-plugin"))
+        write(".agents/plugins/marketplace.json",
+              {"plugins": [{"name": "p", "source": {"source": "local", "path": "./skills"}}]})
+        write("skills/.codex-plugin/plugin.json", {"skills": "./"})
+
+
+class Compare(unittest.TestCase):
+    def test_rows_show_what_each_repo_gives(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            one, two = os.path.join(tmp, "one"), os.path.join(tmp, "two")
+            make_repo(one, ["alpha", "shared"])
+            make_repo(two, ["shared"], codex=False)
+            rows, same = features.compare([one, two], False)
+            byname = {r["thing"]: r for r in rows}
+            self.assertEqual(same, 0)
+            self.assertEqual(byname["skill:alpha"][one], {"claude": True, "pi": True, "codex": True})
+            self.assertEqual(byname["skill:shared"][two], {"claude": True, "pi": True, "codex": False})
+            self.assertEqual(byname["skill:shared"]["clash"], ["claude", "pi"])
+
+    def test_same_rows_hide_unless_all(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            one, two = os.path.join(tmp, "one"), os.path.join(tmp, "two")
+            make_repo(one, [])
+            make_repo(two, [])
+            os.makedirs(os.path.join(one, "commands"))
+            open(os.path.join(one, "commands", "go.md"), "w").close()
+            rows, _ = features.compare([one, two], False)
+            self.assertEqual([r["thing"] for r in rows], ["command:go"])
+
+    def test_an_unknown_repo_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            features.resolve_repo("no-such-repo-demo")
 
 
 class Judge(unittest.TestCase):
