@@ -12,8 +12,8 @@ A commit in that repo, on any branch, is this session's when:
 
   - its subject is one git printed, and its author date (kept by a rebase)
     or committer date (set by --amend) is in the window; or
-  - the call printed nothing (`git commit -q`) and its author date is in the
-    window. Then a commit another session made in the same seconds, in the
+  - the call printed no subject (`git commit -q`, and `git merge`, which
+    never prints one) and its author date is in the window. Then a commit another session made in the same seconds, in the
     same repo, is counted too.
 
 A commit id is never trusted: a rebase changes it. A removed worktree's
@@ -168,12 +168,11 @@ def read_transcript(path):
                     repo = toplevel(base)
                     if path and repo:
                         worktrees[resolve(base, path)] = repo
-                m = COMMIT.search(cmd)
-                if m:
+                for n, m in enumerate(COMMIT.finditer(cmd)):  # one per repo
                     d = git_dir(base_at(cwd, cmd, m.start()), m.group(1))
-                    calls[b["id"]] = (d, stamp(e["timestamp"]))
+                    calls[(b["id"], n)] = (d, stamp(e["timestamp"]))
     out = []
-    for i, (d, start) in calls.items():
+    for (i, _), (d, start) in calls.items():
         end, text = results.get(i, (start + 120, ""))
         out.append((d, start, end, {s for _, s in HEAD_LINE.findall(text)}))
     return out, touched, worktrees
@@ -308,7 +307,7 @@ def show(text, path, to_stdout):
         pager = f"delta --paging=always < {shlex.quote(path)}"
     else:
         pager = f"less -R {shlex.quote(path)}"
-    r = subprocess.run(["rex", "split", "--focus=false", "--label", "diff-session",
+    r = subprocess.run(["rex", "split", "--split=right", "--focus=false", "--label", "diff-session",
                         "--", "sh", "-c", pager], capture_output=True, text=True)
     if r.returncode != 0:
         die(f"rex split failed: {r.stderr.strip()} - read it with: less -R {path}")

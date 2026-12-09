@@ -121,6 +121,13 @@ class DiffSessionTest(unittest.TestCase):
                   T0 + 120)
         self.assertEqual(self.s.subjects(), {self.repo: ["two"]})
 
+    def test_one_command_commits_in_two_repos(self):
+        other = os.path.join(self.root, "other")
+        self.s.sh(f"git init -q {other}", self.root, T0)
+        self.s.call(f"cd {self.repo} && {self.commit('alpha')}; "
+                    f"cd {other} && {self.commit('beta')}", self.root, T0 + 100)
+        self.assertEqual(self.s.subjects(), {self.repo: ["alpha"], other: ["beta"]})
+
     def test_quoted_config_value(self):
         self.s.call(f'git -C {self.repo} -c user.name="A B" commit --allow-empty '
                     f'-m spaced', self.root, T0 + 100)
