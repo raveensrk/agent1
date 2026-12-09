@@ -5,94 +5,93 @@ name: Pandoc Markdown
 file_extensions: [pmd]
 scope: text.pandoc
 variables:
-  fence_end: '^\s*(?:```+|~~~+)\s*$'
 contexts:
   main:
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:python|py)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:python|py)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.python
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:bash|sh|zsh|shell)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:bash|sh|zsh|shell)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.shell.bash
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:json)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:json)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.json
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:yaml|yml)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:yaml|yml)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.yaml
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:rust|rs)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:rust|rs)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.rust
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:lua)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:lua)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.lua
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:toml)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:toml)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.toml
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:javascript|js)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:javascript|js)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.js
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:c)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:c)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.c
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:go)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:go)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.go
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:diff|patch)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:diff|patch)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.diff
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:markdown|md)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:markdown|md)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:text.html.markdown
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:html|htm)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:html|htm)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:text.html.basic
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+)\s*\{?\.?(?:typescript|ts)\b.*$\n?'
+    - match: '^\s*(```+|~~~+)\s*\{?\.?(?:typescript|ts)\b.*$\n?'
       scope: punctuation.definition.fence.pandoc
       embed: scope:source.ts
-      escape: '{{fence_end}}'
+      escape: '^\s*\1\s*$'
       escape_captures:
         0: punctuation.definition.fence.pandoc
-    - match: '^\s*(?:```+|~~~+).*$\n?'
+    - match: '^\s*(```+|~~~+).*$\n?'
       scope: punctuation.definition.fence.pandoc
       push: fenced
     - match: '^\s*\$\$\s*$'
@@ -193,7 +192,7 @@ contexts:
 
   fenced:
     - meta_content_scope: markup.raw.block.pandoc
-    - match: '{{fence_end}}'
+    - match: '^\s*\1\s*$'
       scope: punctuation.definition.fence.pandoc
       pop: true
 
