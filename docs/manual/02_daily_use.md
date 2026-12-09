@@ -49,8 +49,8 @@ needs `bat` and the `agent1-paint` program that `install.py` builds; without
 either, replies show unpainted. `agent1-paint --help` has the rest. pi and
 Codex have no way to repaint a reply, so they are not painted.
 
-Claude Code 2.1.337 ignores what the painter's `MessageDisplay` hook
-returns, so the painting is drawn by the paint-reply mod
+Claude Code 2.1.337 ignores what a `MessageDisplay` hook returns, so the
+plugin no longer registers one; the painting is drawn by the paint-reply mod
 ([README](../../mods/paint-reply/README.md)): it redraws each reply block in
 place, and `/paint-pane` shows the last reply in a pane.
 
