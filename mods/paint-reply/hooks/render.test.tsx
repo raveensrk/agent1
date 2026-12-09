@@ -39,3 +39,28 @@ test('a painter that fails leaves the block to the engine', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
   await ui.unmount()
 })
+
+test('a rebuilt painter repaints a block it painted before', async ($, on) => {
+  let mtime = 1
+  let word = 'Old'
+  on('env.get', () => ({ value: '/home/demo' }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: mtime } }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ hookSpecificOutput: { displayContent: word } }), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  const draw = async () => {
+    const ui = await $.ui.mount({
+      plugin: 'paint-reply',
+      component: 'AssistantMessage',
+      surface: 'terminal',
+      props: { text: 'same text', isFirstOfReply: true },
+    })
+    const found = (await ui.find({ type: 'Text', text: /^(Old|New)$/ }))?.text
+    await ui.unmount()
+    return found
+  }
+
+  expect(await draw()).toBe('Old')
+  word = 'New'
+  expect(await draw()).toBe('Old')
+  mtime = 2
+  expect(await draw()).toBe('New')
+})

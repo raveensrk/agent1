@@ -10,13 +10,20 @@ import { parse } from './parse'
 const PANE = 'paint-pane'
 const last = atom({ plugin: 'paint-reply', key: 'last' } as const, '', { shape: 'last-1' })
 const cache = new Map<string, Line[]>()
+let built = -1 // the painter's mtime when the cache was filled
 
 // paint runs agent1-paint on text, cached by text; null when it fails or is off.
+// A rebuilt painter empties the cache, so a fix shows on the next draw.
 async function paint($: EngineInterface, text: string): Promise<Line[] | null> {
+  const bin = (await $.env.get('HOME')) + '/.local/bin/agent1-paint'
+  const mtime = await $.fs.stat(bin).then(s => s.mtimeMs, () => built)
+  if (mtime !== built) {
+    cache.clear()
+    built = mtime
+  }
   const hit = cache.get(text)
   if (hit) return hit
   const event = JSON.stringify({ session_id: '', message_id: 'mod-' + Date.now(), delta: text, final: true })
-  const bin = (await $.env.get('HOME')) + '/.local/bin/agent1-paint'
   const ran = await $.process.run([bin, 'hook'], { stdin: event, timeoutMs: 10000 })
   let lines: Line[]
   try {
