@@ -28,21 +28,24 @@ type example struct {
 }
 
 // examples reads examples/show.txt: an "@@ Group | Name | scopes" line starts each
-// example, and its text runs to the next one.
+// example, and its text runs to the next one. A line that starts "@@ " but has
+// no two "|", such as a diff's "@@ -1,2 +1,2 @@", is example text.
 func examples(source string) []example {
 	var all []example
-	for _, block := range strings.Split("\n"+source, "\n@@ ")[1:] {
-		head, body, _ := strings.Cut(block, "\n")
-		parts := strings.SplitN(head, "|", 3)
-		if len(parts) != 3 {
-			continue
+	for _, line := range strings.Split(source, "\n") {
+		parts := strings.SplitN(strings.TrimPrefix(line, "@@ "), "|", 3)
+		if strings.HasPrefix(line, "@@ ") && len(parts) == 3 {
+			all = append(all, example{
+				Group:  strings.TrimSpace(parts[0]),
+				Name:   strings.TrimSpace(parts[1]),
+				Scopes: strings.Fields(parts[2]),
+			})
+		} else if len(all) > 0 {
+			all[len(all)-1].Text += line + "\n"
 		}
-		all = append(all, example{
-			Group:  strings.TrimSpace(parts[0]),
-			Name:   strings.TrimSpace(parts[1]),
-			Scopes: strings.Fields(parts[2]),
-			Text:   strings.TrimRight(body, "\n"),
-		})
+	}
+	for i := range all {
+		all[i].Text = strings.TrimRight(all[i].Text, "\n")
 	}
 	return all
 }

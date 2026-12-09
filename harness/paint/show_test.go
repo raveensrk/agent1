@@ -106,3 +106,10 @@ func TestReplyHasNoFindings(t *testing.T) {
 		t.Errorf("all: %v", found)
 	}
 }
+
+func TestADiffHunkLineIsExampleText(t *testing.T) {
+	got := examples("@@ Blocks | Diff | x\n```diff\n@@ -1 +1 @@\n-a\n+b\n```\n")
+	if len(got) != 1 || !strings.Contains(got[0].Text, "@@ -1 +1 @@\n-a\n+b") {
+		t.Fatalf("got %+v", got)
+	}
+}
