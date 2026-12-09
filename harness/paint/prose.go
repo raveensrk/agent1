@@ -113,7 +113,7 @@ func prose(text string) string {
 			if i+1 < len(lines) && defLine.MatchString(lines[i+1]) && strings.TrimSpace(line) != "" && !defLine.MatchString(line) {
 				line = "**" + strings.TrimSpace(line) + "**"
 			}
-			line = defLine.ReplaceAllString(line, "    ")
+			line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
 			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "") {
 				line = strings.Repeat("─", 40)
 			} else if m := bullet.FindStringSubmatch(line); m != nil {

@@ -448,7 +448,7 @@ type boxStyle struct {
 
 var boxStyles = []boxStyle{
 	{"255;135;255", "38;38;38", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
-	{"215;135;255", "28;28;28", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"135;175;255", "28;28;38", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
 	{"135;135;175", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
@@ -474,6 +474,7 @@ var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 
 // headingBox is the three lines that draw a heading of level in its box.
 func headingBox(level int, text string) []string {
+	text = strings.ReplaceAll(text, "❓", "?") // an emoji keeps its own red on the fill; a plain mark takes the heading color
 	st := boxStyles[min(level, len(boxStyles))-1]
 	w := max(st.width, cols(text)+2) // each box fits its text
 	lead := " "
