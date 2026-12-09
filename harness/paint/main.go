@@ -656,8 +656,9 @@ var (
 	cellMarkers = regexp.MustCompile("\\*\\*|__|~~|==|`|\\*")
 )
 
-// plainTables takes the markers out of pipe table cells and pads the
-// columns again, so a table still lines up once its markers are hidden.
+// plainTables pads pipe table cells by their width without markers, so the
+// columns line up once the markers are hidden, and the cells keep their
+// bold, italic and code.
 func plainTables(text string) string {
 	lines := strings.Split(text, "\n")
 	for i := 0; i < len(lines); {
@@ -675,6 +676,9 @@ func plainTables(text string) string {
 	return strings.Join(lines, "\n")
 }
 
+// shown is how many columns a cell takes once its markers are hidden.
+func shown(cell string) int { return cols(cellMarkers.ReplaceAllString(cell, "")) }
+
 func realign(rows []string) {
 	var cells [][]string
 	var widths []int
@@ -682,13 +686,10 @@ func realign(rows []string) {
 		parts := strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
 		for k := range parts {
 			parts[k] = strings.TrimSpace(parts[k])
-			if strings.Trim(parts[k], "-: ") != "" {
-				parts[k] = cellMarkers.ReplaceAllString(parts[k], "")
-			}
 			if k >= len(widths) {
 				widths = append(widths, 0)
 			}
-			if w := cols(parts[k]); w > widths[k] && strings.Trim(parts[k], "-: ") != "" {
+			if w := shown(parts[k]); w > widths[k] && strings.Trim(parts[k], "-: ") != "" {
 				widths[k] = w
 			}
 		}
@@ -702,7 +703,7 @@ func realign(rows []string) {
 			if strings.Trim(cell, "-: ") == "" && cell != "" {
 				cell = strings.Repeat("-", w)
 			} else {
-				cell += strings.Repeat(" ", w-cols(cell))
+				cell += strings.Repeat(" ", w-shown(cell))
 			}
 			b.WriteString(" " + cell + " |")
 		}
