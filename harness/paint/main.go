@@ -476,8 +476,10 @@ var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 func headingBox(level int, text string) []string {
 	st := boxStyles[min(level, len(boxStyles))-1]
 	w := max(st.width, cols(text)+2) // each box fits its text
+	lead := " "
 	if st.fill != "" {
-		w += 2 // a filled box gets a little more room
+		w += 2 // a filled box gets a little more room, on both sides
+		lead = "\u00a0\u00a0"
 	}
 	fg := "\x1b[38;2;" + st.color + "m"
 	body := fg
@@ -499,8 +501,8 @@ func headingBox(level int, text string) []string {
 	if st.fill != "" {
 		dim = "\x1b[38;2;108;108;108;48;2;" + st.fill + "m"
 	}
-	mid := escape(fg + st.v + end + body + " " + title + end + dim + attrs +
-		strings.Repeat("\u00a0", w-cols(text)-1) + end + fg + st.v + end)
+	mid := escape(fg + st.v + end + body + lead + title + end + dim + attrs +
+		strings.Repeat("\u00a0", w-cols(text)-cols(lead)) + end + fg + st.v + end)
 	return []string{
 		fg + st.tl + strings.Repeat(st.h, w) + st.tr + end,
 		mid,
