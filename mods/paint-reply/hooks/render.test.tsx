@@ -1,0 +1,41 @@
+import { expect, test } from 'claude-code/testing'
+
+const painted = JSON.stringify({
+  hookSpecificOutput: { displayContent: '\x1b[1;38;2;255;135;255mHi\x1b[0m there' },
+})
+
+test('a reply block is drawn painted, with the bullet', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'paint-pane' } }))
+  on('env.get', () => ({ value: '/home/demo' }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: painted, stderr: '' } }))
+
+  const ui = await $.ui.mount({
+    plugin: 'paint-reply',
+    component: 'AssistantMessage',
+    surface: 'terminal',
+    props: { text: '**Hi** there', isFirstOfReply: true },
+  })
+
+  expect((await ui.find({ type: 'Text', text: /●/ }))?.text).toBe('●')
+  expect((await ui.find({ type: 'Text', text: /^Hi$/ }))?.text).toBe('Hi')
+  await ui.unmount()
+})
+
+test('a painter that fails leaves the block to the engine', async ($, on) => {
+  on('env.get', () => ({ value: '/home/demo' }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+
+  const ui = await $.ui.mount({
+    plugin: 'paint-reply',
+    component: 'AssistantMessage',
+    surface: 'terminal',
+    props: { text: 'plain', isFirstOfReply: true },
+  })
+
+  expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  await ui.unmount()
+})

@@ -29,7 +29,7 @@ async function paint($: EngineInterface, text: string): Promise<Line[] | null> {
   return lines
 }
 
-function drawLines(Text: any, lines: Line[]) {
+function drawLines(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], lines: Line[]) {
   return lines.map(line => (
     <Text>
       {line.length === 0 ? ' ' : line.map(r => (
