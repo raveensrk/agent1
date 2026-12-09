@@ -12,8 +12,15 @@ import (
 // and horizontal rules. Code blocks and inline code are left as written.
 func prose(text string) string {
 	lines := strings.Split(text, "\n")
-	var out, notes, defs []string
+	var out, notes []string
 	var open []string
+	dropBlank := false
+	urls := map[string]string{}
+	for _, l := range lines {
+		if m := refDef.FindStringSubmatch(l); m != nil {
+			urls[strings.ToLower(m[1])] = m[2]
+		}
+	}
 	numbered, example := 0, 0
 	refs := map[string]int{}
 	note := func(id string) int {
@@ -24,9 +31,11 @@ func prose(text string) string {
 		return refs[id]
 	}
 	flush := func() {
-		for _, n := range notes {
-			out = append(out, n)
+		if len(notes) == 0 {
+			return
 		}
+		out = append(out, notes...)
+		out = append(out, "")
 		notes = nil
 	}
 	for i, line := range lines {
@@ -40,20 +49,33 @@ func prose(text string) string {
 		case code:
 		case top == "$$":
 			if strings.TrimSpace(line) != "$$" {
-				line = math(line)
+				line = "    " + math(strings.TrimSpace(line))
 			}
 		case len(next) > len(open) && !divOpen.MatchString(line):
 			// a code fence or $$ opens: keep the line
 		default:
 			if m := footDef.FindStringSubmatch(line); m != nil {
-				defs = append(defs, fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), m[2]))
+				line = fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), m[2])
+				out = append(out, line)
 				open = next
 				continue
 			}
 			if refDef.MatchString(line) {
 				open = next
-				continue // pandoc draws no link definition
+				dropBlank = true // pandoc draws no link definition, nor its gap
+				continue
 			}
+			line = refLink.ReplaceAllStringFunc(line, func(s string) string {
+				m := refLink.FindStringSubmatch(s)
+				id := m[2]
+				if id == "" {
+					id = m[1]
+				}
+				if url, ok := urls[strings.ToLower(id)]; ok {
+					return "[" + m[1] + "](" + url + ")"
+				}
+				return s
+			})
 			line = outside(inlineCode, line, func(t string) string {
 				t = footRef.ReplaceAllStringFunc(t, func(s string) string {
 					return sup(fmt.Sprint(note(footRef.FindStringSubmatch(s)[1])))
@@ -96,6 +118,12 @@ func prose(text string) string {
 				line = strings.Repeat("─", 40)
 			}
 		}
+		if dropBlank && strings.TrimSpace(line) == "" && len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+			dropBlank = false
+			open = next
+			continue
+		}
+		dropBlank = false
 		out = append(out, line)
 		open = next
 		if strings.TrimSpace(line) == "" && len(open) == 0 {
@@ -103,17 +131,14 @@ func prose(text string) string {
 		}
 	}
 	flush()
-	if len(defs) > 0 {
-		out = append(out, "")
-		out = append(out, defs...)
-	}
 	return strings.Join(out, "\n")
 }
 
 var (
 	inlineCode  = regexp.MustCompile("`[^`]*`")
 	footDef     = regexp.MustCompile(`^\[\^([^\]]+)\]:\s*(.*)$`)
-	refDef      = regexp.MustCompile(`^\s{0,3}\[[^\]^]+\]:\s+\S+`)
+	refDef      = regexp.MustCompile(`^\s{0,3}\[([^\]^]+)\]:\s+(\S+)`)
+	refLink     = regexp.MustCompile(`\[([^\]]+)\]\[([^\]]*)\]`)
 	footRef     = regexp.MustCompile(`\[\^([^\]]+)\]`)
 	inlineNote  = regexp.MustCompile(`\^\[([^\]]+)\]`)
 	inlineMath  = regexp.MustCompile(`\$[^\s$][^$]*[^\s$\\]\$|\$[^\s$]\$`)
