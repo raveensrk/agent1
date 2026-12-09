@@ -447,8 +447,8 @@ type boxStyle struct {
 }
 
 var boxStyles = []boxStyle{
-	{"255;135;255", "38;38;38", true, 60, "╔", "╗", "╚", "╝", "═", "║"},
-	{"215;135;255", "28;28;28", true, 40, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"255;135;255", "38;38;38", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
+	{"215;135;255", "28;28;28", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
 	{"135;135;175", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
@@ -475,7 +475,10 @@ var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 // headingBox is the three lines that draw a heading of level in its box.
 func headingBox(level int, text string) []string {
 	st := boxStyles[min(level, len(boxStyles))-1]
-	w := max(st.width, cols(text)+2)
+	w := max(st.width, cols(text)+2) // each box fits its text
+	if st.fill != "" {
+		w += 2 // a filled box gets a little more room
+	}
 	fg := "\x1b[38;2;" + st.color + "m"
 	body := fg
 	if st.bold {
