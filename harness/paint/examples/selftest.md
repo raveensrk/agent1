@@ -7,21 +7,17 @@ what it finds and runs again.
 
 ## Steps
 
-1. Run `~/.local/bin/agent1-paint show`, then print its output exactly,
-   followed by a line `SELFTEST-END`, and go straight on to the next
-   tool call in the same turn: text printed before a tool call is a
-   finished block, so the mod paints it at once. Never wait for the user.
-2. Empty the picture folder:
-   `rm -rf ~/tmp/paint_selftest && mkdir -p ~/tmp/paint_selftest`.
-3. Photograph the reply, page by page, top to bottom, in this pane:
-    1. Find the top: `rex block send-key -b "$REX_BLOCK" pageup` until
-       `rex block capture -b "$REX_BLOCK" --color never` shows the first
-       `Headings` box. Match a line that only the reply holds, not this
-       guide's own text.
-    2. Each page: `screencapture -x ~/tmp/paint_selftest/NN.png`, then
-       `sips -Z 1600` on it, then `pagedown`. Stop once the capture shows
-       `SELFTEST-END`.
-    3. Then `rex block send-key -b "$REX_BLOCK" end`.
+1. Run `~/repos/agent1/harness/paint/selftest_shots begin`: it empties
+   `~/tmp/paint_selftest/` and prints a token.
+2. Run `~/.local/bin/agent1-paint show`. Then print, as one block of text:
+   the line `SELFTEST-START <token>`, the output exactly, and the line
+   `SELFTEST-END <token>`. Go straight on to the next tool call in the same
+   turn: text printed before a tool call is a finished block, so the mod
+   paints it at once. Never wait for the user.
+3. Say hands off the pane, then run
+   `~/repos/agent1/harness/paint/selftest_shots take`. It scrolls up to
+   the start mark, photographs page by page down to the end mark, and
+   prints how many shots it took. On an error, stop and report it.
 4. Hand the pictures to a subagent, a fresh one each round, with the
    brief header from `docs/prompts/agent_brief_header.md`. It runs
    `/agents:judge2` on them with two factors, the same every round:
@@ -43,7 +39,6 @@ what it finds and runs again.
 
 ## Rules
 
-- Hands off the pane while pictures are taken; say so before step 3.
 - Fixes go only in the painter and its theme and syntax files. Never
   change `show.txt` to make a test pass.
 - Never push.

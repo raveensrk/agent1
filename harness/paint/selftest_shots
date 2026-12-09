@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# selftest_shots - the screenshot half of /agents:paint selftest.
+#
+#   selftest_shots begin   new run: empty ~/tmp/paint_selftest, print a token
+#   selftest_shots take    photograph the reply between the token's marks
+#
+# Claude prints "SELFTEST-START <token>" as the reply's first line and
+# "SELFTEST-END <token>" as its last. The token lives in a file, never on
+# this script's command line, so the tool call drawn in the pane cannot
+# match: only the reply holds the marks. Matching ignores what starts the
+# line (the reply's bullet, indents). Needs rex, screencapture and sips;
+# runs in the pane REX_BLOCK names.
+set -euo pipefail
+
+dir="$HOME/tmp/paint_selftest"
+usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; }
+
+screen() { rex block capture -b "$REX_BLOCK" --color never; }
+key() { rex block send-key -b "$REX_BLOCK" "$1" >/dev/null; }
+
+case "${1:-}" in
+-h | --help | help)
+	usage
+	exit 0
+	;;
+begin)
+	rm -rf "$dir"
+	mkdir -p "$dir"
+	token=$(printf '%04x%04x' "$RANDOM" "$RANDOM")
+	echo "$token" >"$dir/token"
+	echo "$token"
+	;;
+take)
+	[ -n "${REX_BLOCK:-}" ] || { echo "selftest_shots: REX_BLOCK is not set" >&2; exit 1; }
+	token=$(cat "$dir/token")
+	start="SELFTEST-START $token"
+	end="SELFTEST-END $token"
+	key end
+	found=0
+	for _ in $(seq 1 300); do
+		if screen | grep -qF "$start"; then
+			found=1
+			break
+		fi
+		key pageup
+	done
+	[ "$found" = 1 ] || { key end; echo "selftest_shots: start mark not found" >&2; exit 1; }
+	n=0
+	while :; do
+		n=$((n + 1))
+		shot=$(printf '%s/%02d.png' "$dir" "$n")
+		screencapture -x "$shot"
+		sips -Z 1600 "$shot" >/dev/null
+		if screen | grep -qF "$end"; then
+			break
+		fi
+		if [ "$n" -ge 60 ]; then
+			key end
+			echo "selftest_shots: end mark not found after 60 pages" >&2
+			exit 1
+		fi
+		key pagedown
+	done
+	key end
+	echo "$n shots in $dir"
+	;;
+*)
+	usage >&2
+	exit 1
+	;;
+esac
