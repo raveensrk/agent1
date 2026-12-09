@@ -271,6 +271,27 @@ def codex(run: Run, repo: str, remove: bool) -> None:
     run.write(CODEX_HOOKS, merged, "%s hooks from %s" % ("-=" if remove else "+=", tilde(repo)))
 
 
+def versions(run: Run, repo: str) -> None:
+    """A conflict when package.json and the plugin manifests name different versions."""
+    found = {}
+    files = [os.path.join(repo, "package.json")]
+    for market, key in ((".claude-plugin/marketplace.json", None),
+                        (".agents/plugins/marketplace.json", "path")):
+        for entry in load(os.path.join(repo, market)).get("plugins", []):
+            source = entry.get("source", "./")
+            root = os.path.join(repo, source.get(key, "./") if key else source)
+            files += [os.path.join(root, ".claude-plugin", "plugin.json"),
+                      os.path.join(root, ".codex-plugin", "plugin.json")]
+    for path in files:
+        version = load(path).get("version")
+        if version:
+            found[tilde(os.path.normpath(path))] = version
+    if len(set(found.values())) > 1:
+        run.conflicts += 1
+        run.say("conflict", repo, "versions differ; set one version in every file:\n" +
+                "\n".join("  %s  %s" % (v, f) for f, v in sorted(found.items())))
+
+
 def same_tree(a: str, b: str) -> bool:
     """True when folders A and B hold the same files with the same bytes."""
     def files(root):
@@ -599,6 +620,10 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
             build_step(run, repo, src, dest)
         for folder in plugins:
             claude(run, os.path.expanduser(folder), False)
+    versions(run, repo)
+    if run.conflicts:  # register nothing while the versions disagree
+        print("\n%d conflict(s); see the lines above." % run.conflicts)
+        return 1
     for step in (pi, claude, codex, codex_plugin):
         step(run, repo, opts.uninstall)
     for spec in skills or []:

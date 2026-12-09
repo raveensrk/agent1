@@ -257,6 +257,18 @@ class InstallLib(unittest.TestCase):
         self.assertEqual(calls()[-2:], ["plugin remove demo@demo-market",
                                         "plugin marketplace remove demo-market"])
 
+    def test_versions_that_differ_stop_the_install(self):
+        self.dump(os.path.join(self.repo, "package.json"),
+                  {"version": "0.2.0", "pi": {"skills": ["skills"]}})
+        os.makedirs(os.path.join(self.repo, ".codex-plugin"))
+        self.dump(os.path.join(self.repo, ".codex-plugin", "plugin.json"), {"version": "0.1.0"})
+        code, out = self.run_main("--apply")
+        self.assertEqual(code, 1)
+        self.assertIn("versions differ", out)
+        self.assertIn("0.1.0", out)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.read(self.pi)["packages"], ["npm:other"])
+
     def test_missing_harness_is_skipped(self):
         install_lib.CLAUDE_HOME = os.path.join(self.home, "absent")
         code, out = self.run_main("--apply")
