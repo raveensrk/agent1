@@ -28,6 +28,7 @@ func TestStillOpen(t *testing.T) {
 		{"fence with a language does not close", []string{"```bash"}, []string{"```python"}, []string{"```python"}},
 		{"math opens and closes", []string{"$$", "E = mc^2", "$$"}, nil, nil},
 		{"math stays open", []string{"$$", "E"}, nil, []string{"$$"}},
+		{"shorter fence does not close", []string{"```"}, []string{"````text"}, []string{"````text"}},
 		{"closed then reopened", []string{"```", "~~~sh"}, []string{"```"}, []string{"~~~sh"}},
 		{"div holds a code block", []string{"::: {.warning}", "```sh"}, nil, []string{"::: {.warning}", "```sh"}},
 		{"code closes, div stays", []string{"```"}, []string{"::: warning", "```sh"}, []string{"::: warning"}},
@@ -158,5 +159,21 @@ func TestFencesAndAttrsHidden(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q missing from:\n%s", want, got)
 		}
+	}
+}
+
+func TestNestedFenceShown(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	got := strings.ReplaceAll(ansi.ReplaceAllString(colored("````text\n```sh\nmake\n```\n````\n\n```sh\nmake\n```\n"), ""), "\\`", "`") // escape() guards backticks for the mod
+	if want := "text\n```sh\nmake\n```\n\nsh\nmake\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestDivGetsBar(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	got := ansi.ReplaceAllString(colored("::: {.sidebar}\nInside.\n:::\n\nAfter.\n"), "")
+	if want := "▎ Inside.\n\nAfter.\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

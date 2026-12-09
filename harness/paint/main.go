@@ -214,7 +214,8 @@ func stillOpen(lines []string, open []string) []string {
 				open = open[:len(open)-1]
 			}
 		case strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~"):
-			if mark != nil && text == mark[1] && mark[1][0] == top[0] {
+			// a closer is a bare fence of the same character, at least as long as the opener's
+			if mark != nil && text == mark[1] && mark[1][0] == top[0] && len(mark[1]) >= len(fence.FindStringSubmatch(top)[1]) {
 				open = open[:len(open)-1]
 			}
 		case mark != nil || text == "$$" || divOpen.MatchString(line):
@@ -417,6 +418,9 @@ func colored(text string) string {
 		}
 		if hide {
 			line = styled(line)
+			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
+				line = "\x1b[38;2;108;108;108m▎\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
+			}
 		}
 		out = append(out, line)
 		open = stillOpen(lines[i:i+1], open)
@@ -464,7 +468,7 @@ var boxStyles = []boxStyle{
 	{"255;135;255", "38;38;38", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
 	{"135;175;255", "0;0;95", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
-	{"135;135;175", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
+	{"175;175;215", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
 
 // cols is how many terminal columns text takes: emoji take 2, a variation
@@ -707,6 +711,11 @@ func hideMarkers(line string, code bool) string {
 	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;128;128;128m")
 	return quoteMark.ReplaceAllString(line, "\x1b[38;2;108;108;108m│ \x1b[0m")
+}
+
+// inDiv says whether the innermost open block is a fenced div.
+func inDiv(open []string) bool {
+	return len(open) > 0 && strings.HasPrefix(strings.TrimSpace(open[len(open)-1]), ":::")
 }
 
 // inCode says whether the innermost open block is a code block.
