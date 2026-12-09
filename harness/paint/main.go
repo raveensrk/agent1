@@ -474,7 +474,6 @@ var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 
 // headingBox is the three lines that draw a heading of level in its box.
 func headingBox(level int, text string) []string {
-	text = strings.ReplaceAll(text, "❓", "?") // an emoji keeps its own red on the fill; a plain mark takes the heading color
 	st := boxStyles[min(level, len(boxStyles))-1]
 	w := max(st.width, cols(text)+2) // each box fits its text
 	lead := " "
