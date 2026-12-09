@@ -47,7 +47,7 @@
 <dict><key>scope</key><string>punctuation.definition.definition.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>
 <dict><key>scope</key><string>markup.task.open.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ffd700</string></dict></dict>
 <dict><key>scope</key><string>markup.task.done.pandoc</string><key>settings</key><dict><key>foreground</key><string>#00ff00</string></dict></dict>
-<dict><key>scope</key><string>markup.div.pandoc</string><key>settings</key><dict><key>foreground</key><string>#87afaf</string></dict></dict>
+<dict><key>scope</key><string>markup.div.pandoc</string><key>settings</key><dict><key>foreground</key><string>#87afb0</string></dict></dict>
 <dict><key>scope</key><string>markup.recommended.pandoc</string><key>settings</key><dict><key>foreground</key><string>#00ff00</string></dict></dict>
 <dict><key>scope</key><string>markup.question.pandoc</string><key>settings</key><dict><key>foreground</key><string>#ff87ff</string><key>fontStyle</key><string>bold</string></dict></dict>
 <dict><key>scope</key><string>meta.link.definition.pandoc</string><key>settings</key><dict><key>foreground</key><string>#808080</string></dict></dict>

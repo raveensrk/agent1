@@ -385,6 +385,10 @@ func colored(text string) string {
 				continue
 			}
 		}
+		if hide && divFence.MatchString(line) {
+			open = stillOpen(lines[i:i+1], open)
+			continue // a div's ::: lines are markers too
+		}
 		if hide {
 			line = hideMarkers(line)
 		}
@@ -630,6 +634,7 @@ var (
 	escapeRun = regexp.MustCompile(`\x1b\[38;2;88;88;90m\\([^\x1b]*)\x1b\[0m`)
 	strikeRun = regexp.MustCompile(`\x1b\[38;2;128;128;129m`)
 	linkURL   = regexp.MustCompile(`\x1b\[38;2;128;128;130m([^\x1b]*)\x1b\[0m`)
+	divFence  = regexp.MustCompile(`^\x1b\[38;2;135;175;176m[^\x1b]*\x1b\[0m$`)
 	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m>\s*\x1b\[0m`)
 	escaped   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~^=:<>@$])")
 )
