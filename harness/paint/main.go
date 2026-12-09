@@ -401,6 +401,9 @@ func colored(text string) string {
 		if strings.TrimSpace(line) != "" {
 			line = escape(line)
 		}
+		if hide {
+			line = styled(line)
+		}
 		out = append(out, line)
 		open = stillOpen(lines[i:i+1], open)
 	}

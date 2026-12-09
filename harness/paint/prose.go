@@ -94,9 +94,9 @@ func prose(text string) string {
 				t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
 				t = classSpan.ReplaceAllString(t, "$1")
 				t = citation.ReplaceAllStringFunc(t, func(s string) string {
-					return "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")"
+					return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
 				})
-				return bareLink.ReplaceAllString(t, "$1")
+				return bareLink.ReplaceAllString(t, linkOn+"$1"+linkOff)
 			})
 			line = taskOpen.ReplaceAllString(line, "$1☐ ")
 			line = taskDone.ReplaceAllString(line, "$1☑ ")
@@ -132,6 +132,27 @@ func prose(text string) string {
 	}
 	flush()
 	return strings.Join(out, "\n")
+}
+
+// Marks prose leaves for styles bat cannot give; styled draws them.
+const (
+	linkOn  = "\ue000"
+	linkOff = "\ue001"
+	dimOn   = "\ue002"
+	dimOff  = "\ue003"
+)
+
+var marks = strings.NewReplacer(
+	linkOn, "\x1b[4;38;2;95;175;255m", linkOff, "\x1b[0m",
+	dimOn, "\x1b[38;2;128;128;128m", dimOff, "\x1b[0m",
+)
+
+// styled turns prose's marks into colors, and draws a rule dim.
+func styled(line string) string {
+	if ansi.ReplaceAllString(line, "") == strings.Repeat("─", 40) {
+		return "\x1b[38;2;88;88;88m" + strings.Repeat("─", 40) + "\x1b[0m"
+	}
+	return marks.Replace(line)
 }
 
 var (
