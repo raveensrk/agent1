@@ -1,0 +1,6 @@
+{
+  "name": "paint-reply",
+  "version": "0.1.0",
+  "description": "Paints each assistant reply in place with agent1-paint",
+  "types": "./types/index.d.ts"
+}

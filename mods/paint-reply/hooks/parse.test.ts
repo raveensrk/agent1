@@ -1,0 +1,21 @@
+import { expect, test } from 'claude-code/testing'
+
+import { parse } from './parse'
+
+test('a color, bold and a reset make styled runs', async () => {
+  const lines = parse('\x1b[1;38;2;255;135;255mHi\x1b[0m there')
+  expect(lines.length).toBe(1)
+  expect(lines[0]![0]).toEqual({ t: 'Hi', b: true, c: '#ff87ff' })
+  expect(lines[0]![1]).toEqual({ t: ' there' })
+})
+
+test('escaped markers lose their backslash, a real one stays', async () => {
+  const lines = parse('\\*\\*bold\\*\\* and \\\\n')
+  expect(lines[0]![0]!.t).toBe('**bold** and \\n')
+})
+
+test('each line is its own array, an empty line has no runs', async () => {
+  const lines = parse('a\n\nb')
+  expect(lines.length).toBe(3)
+  expect(lines[1]!.length).toBe(0)
+})

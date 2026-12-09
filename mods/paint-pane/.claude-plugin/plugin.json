@@ -1,1 +1,0 @@
-{ "name": "paint-pane", "version": "0.1.0", "description": "A pane beside the chat that shows the last reply painted by agent1-paint", "types": "./types/index.d.ts" }

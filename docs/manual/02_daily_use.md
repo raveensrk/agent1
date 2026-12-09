@@ -49,6 +49,15 @@ needs `bat` and the `agent1-paint` program that `install.py` builds; without
 either, replies show unpainted. `agent1-paint --help` has the rest. pi and
 Codex have no way to repaint a reply, so they are not painted.
 
+Claude Code 2.1.337 ignores what the painter's `MessageDisplay` hook
+returns, so the painting is drawn by the paint-reply mod
+([README](../../mods/paint-reply/README.md)): it redraws each reply block in
+place, and `/paint-pane` shows the last reply in a pane.
+
+`/paint show` prints every Pandoc Markdown example raw, then as itself, as a
+reply; `/paint show lists` prints one group, and `/paint show --html` opens
+the raw-beside-painted web page.
+
 ## Skills
 
 Skills load on demand when a task matches their description, or by name: in
