@@ -4,7 +4,6 @@
 name: Pandoc Markdown
 file_extensions: [pmd]
 scope: text.pandoc
-variables:
 contexts:
   main:
     - match: '^\s*(```+|~~~+)\s*\{?\.?(?:python|py)\b.*$\n?'
