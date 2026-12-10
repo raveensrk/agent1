@@ -4,7 +4,7 @@
 
 docs/rules/macos.md, Apps from ~/repos: the installer is install.sh or
 install.py at the repo's top folder; without --apply it prints what it would
-install and writes nothing. install_all_my_apps_from_repos.sh in ~/dot runs
+install and writes nothing. install_apps in ~/dot runs
 every installer with --apply, so an installer that never reads the flag
 installs on a bare call, and one that only knows another flag does nothing.
 

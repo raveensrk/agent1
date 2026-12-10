@@ -67,4 +67,4 @@ app.
 - Tests run only when the user asks for them.
 - Apps are built and installed by hand: each app repo's `./install.sh` builds
   and installs it, with no tests, and
-  `~/dot/script/install_all_my_apps_from_repos.sh` runs every changed one.
+  `~/dot/script/install_apps` runs every changed one.

@@ -57,7 +57,7 @@ folder, with its exec bit, never both. It does a dry run unless given
 handles `--apply`. An installer that saves its own repo's path in config
 carries the line `# install-in-place`, so it runs in the repo, not a copy.
 No git hook builds or installs ([git.md](git.md): Git hooks lint only).
-`~/dot/script/install_all_my_apps_from_repos.sh` runs every app repo's
+`~/dot/script/install_apps` runs every app repo's
 installer whose last commit changed since its last install; a running app is
 quit and reopened.
 
