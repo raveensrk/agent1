@@ -444,7 +444,7 @@ func colored(text string) string {
 		if hide {
 			line = styled(line)
 			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
-				line = "\x1b[38;2;108;108;108m▎\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
+				line = "\x1b[38;2;" + divColor(open[len(open)-1]) + "m▎\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
 			}
 			if inCode(open) {
 				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
@@ -782,8 +782,24 @@ func hideMarkers(line string, code bool) string {
 	line = markerRun.ReplaceAllString(line, "")
 	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
 	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
-	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;128;128;128m")
+	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 	return quoteMark.ReplaceAllString(line, "\x1b[38;2;135;175;255m│ \x1b[0m")
+}
+
+// divColor is the bar color of a div, by its class: the status colors for
+// warning, error and danger, success and note, grey for any other class.
+func divColor(fence string) string {
+	switch class := strings.ToLower(fence); {
+	case strings.Contains(class, "warning"):
+		return "255;215;95"
+	case strings.Contains(class, "error"), strings.Contains(class, "danger"):
+		return "255;95;95"
+	case strings.Contains(class, "success"):
+		return "95;215;95"
+	case strings.Contains(class, "note"):
+		return "135;175;255"
+	}
+	return "108;108;108"
 }
 
 // inDiv says whether the innermost open block is a fenced div.

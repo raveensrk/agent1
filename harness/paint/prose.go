@@ -34,8 +34,11 @@ func prose(text string) string {
 		if len(notes) == 0 {
 			return
 		}
+		for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+			out = out[:len(out)-1]
+		}
+		out = append(out, "", "\x1b[38;2;88;88;88m"+strings.Repeat("─", 20)+"\x1b[0m")
 		out = append(out, notes...)
-		out = append(out, "")
 		notes = nil
 	}
 	for i, line := range lines {
@@ -49,15 +52,15 @@ func prose(text string) string {
 		case code:
 		case top == "$$":
 			if strings.TrimSpace(line) != "$$" {
-				line = "    " + math(strings.TrimSpace(line))
+				line = "  " + math(strings.TrimSpace(line)) // at the block margin, set in a little
 			}
 		case len(next) > len(open) && !divOpen.MatchString(line):
 			// a code fence or $$ opens: keep the line
 		default:
 			if m := footDef.FindStringSubmatch(line); m != nil {
-				line = fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), m[2])
-				out = append(out, line)
+				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), m[2]))
 				open = next
+				dropBlank = true // the note moves to the end: its blank line goes too
 				continue
 			}
 			if refDef.MatchString(line) {
@@ -132,11 +135,8 @@ func prose(text string) string {
 		dropBlank = false
 		out = append(out, line)
 		open = next
-		if strings.TrimSpace(line) == "" && len(open) == 0 {
-			flush()
-		}
 	}
-	flush()
+	flush() // the notes go at the end of the reply, as pandoc puts them
 	return strings.Join(out, "\n")
 }
 

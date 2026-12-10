@@ -20,9 +20,9 @@ func TestProseRenders(t *testing.T) {
 		"Hook\n:   A program.":                   "***Hook***\n  " + dimOn + "│" + dimOff + " A program.",
 		"Above.\n\n* * *\n\nBelow.":              "Above.\n\n" + strings.Repeat("─", 40) + "\n\nBelow.",
 		"Read [it][m].\n\n[m]: https://x.org":    "Read [it](https://x.org).\n",
-		"A claim.[^1]\n\n[^1]: The source.":      "A claim.¹\n\n¹ The source.",
-		"Here.^[Inline note.]\n\nNext.":          "Here.¹\n\n¹ Inline note.\n\nNext.",
-		"$$\nE = mc^2\n$$":                       "$$\n    E = mc²\n$$",
+		"A claim.[^1]\n\n[^1]: The source.":      "A claim.¹\n\n" + noteRule + "\n¹ The source.",
+		"Here.^[Inline note.]\n\nNext.":          "Here.¹\n\nNext.\n\n" + noteRule + "\n¹ Inline note.",
+		"$$\nE = mc^2\n$$":                       "$$\n  E = mc²\n$$",
 		"Run `x^2^ $a$` here.":                   "Run `x^2^ $a$` here.",
 		"```text\nx^2^ and \\*s\\*\n```":         "```text\nx^2^ and \\*s\\*\n```",
 	}
@@ -32,3 +32,6 @@ func TestProseRenders(t *testing.T) {
 		}
 	}
 }
+
+// noteRule is the dim line above the notes at the end of a reply.
+const noteRule = "\x1b[38;2;88;88;88m────────────────────\x1b[0m"
