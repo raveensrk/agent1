@@ -35,6 +35,7 @@ assert.match(live, /A finished job/);
 assert.match(ruleSection(live), /^## Git squash rules \(loaded from /);
 assert.match(ruleSection(live, "x", "ask"), /Mode: ask\./);
 assert.match(live, /Auto mode: failures and lessons/);
+assert.match(live, /Undo: git reset --hard refs\/backup\/squash-/);
 assert.equal(ruleSection(""), "");
 assert.ok(CONFIG_PATH.endsWith(".local/state/agent1/git_squash.json"));
 

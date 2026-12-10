@@ -92,7 +92,7 @@ export function fixupHint(cwd: string, mode: Mode = readMode()): string {
 		const target = git(cwd, "log", "-1", "--format=%h %s", "HEAD~1");
 		const head = `Git squash: the commit just made, "${subject}", is a fixup of ${target} (same files, not pushed). `;
 		if (mode === "auto")
-			return `${head}Mode auto: following the Git squash rules, save the backup ref, squash the two now and show the new diff.`;
+			return `${head}Mode auto: following the Git squash rules, save the backup ref, squash the two now, report the two lines (Squashed ... into ..., Undo: ...) and show the new diff.`;
 		return (
 			`${head}Following the Git squash rules, end your reply by asking the user once whether to squash the two. ` +
 			"Without a user to ask, say the squash was skipped and why."
@@ -141,7 +141,7 @@ export function jobHint(root: string, ids: string[], reply: string, mode: Mode =
 	if (mode === "auto")
 		return (
 			`${head}Mode auto: following the Git squash rules, if the job is done, group the ones that belong ` +
-			"together from their diffs and squash each group of two or more now, backup ref first. " +
+			"together from their diffs and squash each group of two or more now, backup ref first, and report each with its Squashed and Undo lines. " +
 			"If they are separate jobs, say so in one line."
 		);
 	return (

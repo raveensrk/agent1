@@ -36,7 +36,12 @@ two or more commits, ask once whether to squash it into one commit.
    rebase; never use `-i` with an editor.
 5. The message of a squashed job: a new Conventional Commits summary line,
    then a body listing each old message, one per line.
-6. Show the new diff as the commit rule says.
+6. Report it in two lines, then show the new diff as the commit rule says:
+
+   ```text
+   Squashed 3 commits (8f1fed3, a2c4e19, 7ccd701) into f702ec9.
+   Undo: git reset --hard refs/backup/squash-7ccd701
+   ```
 
 ### Auto mode: failures and lessons
 
