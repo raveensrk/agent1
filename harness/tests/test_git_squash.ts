@@ -4,13 +4,14 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { GIT_COMMIT } from "../hook.ts";
 import { CONFIG_PATH, fixupHint, jobHint, lastIds, backupRefs, readEnabled, readMode, refExists, reportHint, readRule, ruleSection, squashSwitch } from "../extensions/git_squash.ts";
 
 const dir = mkdtempSync(join(homedir(), "tmp/git-squash-test-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 assert.equal(readMode(join(dir, "absent.json")), "auto", "default is auto");
 writeFileSync(join(dir, "broken.json"), "{not json");
 assert.equal(readMode(join(dir, "broken.json")), "auto");
@@ -41,6 +42,7 @@ assert.ok(CONFIG_PATH.endsWith(".local/state/agent1/git_squash.json"));
 
 // the fixup test, on an invented repo
 const repo = mkdtempSync(join(homedir(), "tmp/git-squash-repo-"));
+process.on("exit", () => rmSync(repo, { recursive: true, force: true }));
 const g = (...a: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=Demo", "-c", "user.email=demo@example.com", ...a]);
 g("init", "-q");
 writeFileSync(join(repo, "a.txt"), "1\n");
