@@ -8,6 +8,11 @@
             "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" rules",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/ignite.sh\" --map",
+            "timeout": 10
           }
         ]
       }

@@ -1,0 +1,2 @@
+Public AI agent rules, skills and a harness of checks, guards and git hooks.
+Loaded in place by pi, Claude Code and Codex.

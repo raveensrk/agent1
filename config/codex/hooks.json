@@ -22,6 +22,17 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${REPO}/scripts/ignite.sh\" --map",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
