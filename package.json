@@ -13,6 +13,7 @@
       "config/pi/extensions/*.ts",
       "config/pi/extensions/session-name/index.ts",
       "config/pi/extensions/plan_mode/index.ts",
+      "!config/pi/extensions/max_context.ts",
       "!harness/extensions/model_pick.ts",
       "!harness/extensions/startup_read.ts"
     ],
