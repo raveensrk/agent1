@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# install-in-place
 """Set up every AI agent harness from this repo. Dry-run by default.
 
   pi      ~/.pi/agent/settings.json `packages` lists ~/repos/agent1, and
