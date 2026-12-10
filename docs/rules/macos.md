@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-10
 ---
 
 # macOS
@@ -48,11 +48,17 @@ One exception: Felis goes in `~/Applications/MosaixDesign_Apps/Felis`.
 This covers the installer and any code that launches or looks up the app by
 its path.
 
-An app repo's `./install.sh` builds and installs its apps, with no tests, from
+An app repo's installer builds and installs its apps, with no tests, from
 any clean copy of the repo, and prints one `installed: PATH` line per app it
-installed. No git hook builds or installs ([git.md](git.md): Git hooks lint
-only). `~/dot/script/install_all_my_apps_from_repos.sh` runs every app repo's
-`install.sh` whose last commit changed since its last install; a running app is
+installed. The installer is `install.sh` or `install.py` at the repo's top
+folder, with its exec bit, never both. It does a dry run unless given
+`--apply`: it prints what it would install and writes nothing.
+[installer_apply.py](../../harness/checks/installer_apply.py) checks that it
+handles `--apply`. An installer that saves its own repo's path in config
+carries the line `# install-in-place`, so it runs in the repo, not a copy.
+No git hook builds or installs ([git.md](git.md): Git hooks lint only).
+`~/dot/script/install_all_my_apps_from_repos.sh` runs every app repo's
+installer whose last commit changed since its last install; a running app is
 quit and reopened.
 
 No installer touches the Dock: no pinning, no repointing, no `killall Dock`,
