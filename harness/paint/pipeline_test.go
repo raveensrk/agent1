@@ -237,3 +237,12 @@ func TestLintStatusLabel(t *testing.T) {
 		t.Fatal("real undefined label not flagged")
 	}
 }
+
+// A second # heading keeps its level: rumdl's one-top-heading fix would move
+// it down to ##.
+func TestSecondTopHeadingKept(t *testing.T) {
+	in := "# One\n\ntext\n\n# Two\n"
+	if got, _ := process(in); !strings.Contains(got, "\n# Two") {
+		t.Errorf("got %q", got)
+	}
+}

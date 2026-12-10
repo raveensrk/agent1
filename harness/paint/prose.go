@@ -111,7 +111,7 @@ func prose(text string) string {
 				return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", example), 1)
 			})
 			if i+1 < len(lines) && defLine.MatchString(lines[i+1]) && strings.TrimSpace(line) != "" && !defLine.MatchString(line) {
-				line = "**" + strings.TrimSpace(line) + "**"
+				line = "***" + strings.TrimSpace(line) + "***" // bold italic: bold alone is an example title
 			}
 			line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
 			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "") {

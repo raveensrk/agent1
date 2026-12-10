@@ -70,6 +70,15 @@ def apply(state, params):
         i += 1
 
 
+WIDE = re.compile("([\U0001F000-\U0010FFFF\u2b50\u2600-\u27bf]\ufe0f?)")
+
+
+def cells(text):
+    """Escapes text for HTML and gives each wide character two columns, the
+    way the terminal and the painter count it."""
+    return WIDE.sub(r'<span style="display:inline-block;width:2ch;text-align:center">\1</span>', html.escape(text))
+
+
 def style(state):
     fg, bg = state.get("fg", FG), state.get("bg", "")
     if state.get("rev"):
@@ -89,19 +98,44 @@ def style(state):
     return ";".join(css)
 
 
+HINT = "Jump to bottom"
+
+
+def cut_hint(line):
+    """Drops Claude Code's "Jump to bottom" badge and the spaces before it.
+    It covers the end of a page's last line; the pages overlap, so that line
+    shows whole on the next page."""
+    plain = SGR.sub("", line)
+    at = plain.find(HINT)
+    if at < 0:
+        return line
+    keep = len(plain[:at].rstrip())
+    out, seen, pos = [], 0, 0
+    for m in list(SGR.finditer(line)) + [None]:
+        end = m.start() if m else len(line)
+        text = line[pos:end]
+        out.append(text[:max(0, keep - seen)])
+        seen += len(text)
+        if m:
+            out.append(m.group(0))
+            pos = m.end()
+    return "".join(out)
+
+
 def to_html(text):
     out, state = [], {}
     for line in text.split("\n"):
         line = FORWARD.sub(lambda m: " " * int(m.group(1) or 1), line)  # vt writes runs of spaces as cursor moves
         line = OTHER.sub("", line)
+        line = cut_hint(line)
         pos, row = 0, []
         for m in SGR.finditer(line):
             if m.start() > pos:
-                row.append('<span style="%s">%s</span>' % (style(state), html.escape(line[pos:m.start()])))
+                row.append('<span style="%s">%s</span>' % (style(state), cells(line[pos:m.start()])))
             apply(state, m.group(1))
             pos = m.end()
         if pos < len(line):
-            row.append('<span style="%s">%s</span>' % (style(state), html.escape(line[pos:])))
+            row.append('<span style="%s">%s</span>' % (style(state), cells(line[pos:])))
         out.append("".join(row))
     return out
 

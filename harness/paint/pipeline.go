@@ -24,8 +24,10 @@ import (
 
 // The rules of rumdl that clash with the reply rules: a first line that must
 // be a top heading, two spaces after a list marker, and line length, which
-// the formatter settles. Nested lists indent 4 spaces.
-var rumdlArgs = []string{"-", "--no-config", "--flavor", "pandoc", "-d", "MD041,MD064,MD013,MD018", "-c", "MD007.indent = 4"}
+// the formatter settles, a bold line used as a title, and one top heading
+// only, whose fix moves every later # heading down a level. Nested lists
+// indent 4 spaces.
+var rumdlArgs = []string{"-", "--no-config", "--flavor", "pandoc", "-d", "MD041,MD064,MD013,MD018,MD036,MD025", "-c", "MD007.indent = 4"}
 
 var panacheArgs = []string{"--isolated", "--flavor", "pandoc"}
 
@@ -144,7 +146,7 @@ func widest(lines []string) int {
 // widest setting that fits the limit. ok is false when none fits.
 func grid(table []string) ([]string, bool) {
 	indent := table[0][:len(table[0])-len(strings.TrimLeft(table[0], " "))]
-	room := limit - len(indent)
+	room := limit - len(indent) - 4 // Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
 	for i, line := range table {
 		table[i] = strings.TrimPrefix(line, indent)
 	}
@@ -155,6 +157,9 @@ func grid(table []string) ([]string, bool) {
 			return nil, false
 		}
 		drawn := strings.Split(strings.TrimRight(out, "\n"), "\n")
+		for i, line := range drawn {
+			drawn[i] = strings.TrimPrefix(line, "  ") // pandoc's own indent: the reply's is enough
+		}
 		if widest(drawn) <= room && strings.HasPrefix(strings.TrimSpace(drawn[0]), "+") {
 			for i, line := range drawn {
 				drawn[i] = indent + unescapeRow(line)
