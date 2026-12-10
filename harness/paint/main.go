@@ -943,6 +943,7 @@ func boxGrid(rows []string) []string {
 	}
 	for r, row := range rows {
 		if !gridEdge.MatchString(row) {
+			row = padHidden(row)
 			if header {
 				row = gridCell.ReplaceAllString(row, "| **$1**$2")
 			}
@@ -979,6 +980,27 @@ func boxGrid(rows []string) []string {
 		out[r] = b.String()
 	}
 	return out
+}
+
+// padHidden adds, at the end of each grid cell, one space per marker bat will
+// hide in it, such as a code span's backticks: pandoc counted them in the
+// cell's width, so without the spaces the borders after them shift left.
+func padHidden(row string) string {
+	var b strings.Builder
+	start, code := 0, false
+	for i := 0; i < len(row); i++ {
+		switch {
+		case row[i] == '`':
+			code = !code
+		case row[i] == '|' && !code && (i == 0 || row[i-1] != '\\'):
+			cell := row[start:i]
+			b.WriteString(cell)
+			b.WriteString(strings.Repeat(" ", len(cell)-len(cellMarkers.ReplaceAllString(cell, ""))))
+			start = i
+		}
+	}
+	b.WriteString(row[start:])
+	return b.String()
 }
 
 func shown(cell string) int { return cols(cellMarkers.ReplaceAllString(cell, "")) }
