@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 BG, FG = "#1c1c1c", "#d0d0d0"
 FORWARD = re.compile(r"\x1b\[(\d*)C")
@@ -70,13 +71,27 @@ def apply(state, params):
         i += 1
 
 
-WIDE = re.compile("([\U0001F000-\U0010FFFF\u2b50\u2600-\u27bf]\ufe0f?)")
+def wide(ch, after):
+    """Two columns, the way a terminal draws it: an East Asian wide
+    character, or one that a VS16 turns into an emoji."""
+    return unicodedata.east_asian_width(ch) in ("W", "F") or after == "\ufe0f"
 
 
 def cells(text):
-    """Escapes text for HTML and gives each wide character two columns, the
-    way the terminal and the painter count it."""
-    return WIDE.sub(r'<span style="display:inline-block;width:2ch;text-align:center">\1</span>', html.escape(text))
+    """Escapes text for HTML and gives each wide character two columns."""
+    out = []
+    for i, ch in enumerate(text):
+        after = text[i + 1] if i + 1 < len(text) else ""
+        if ch == "\ufe0f":
+            continue
+        if wide(ch, after):
+            out.append('<span style="display:inline-block;width:2ch;text-align:center">%s</span>' % html.escape(ch + ("\ufe0f" if after == "\ufe0f" else "")))
+        elif 0x2190 <= ord(ch) < 0x2C00:
+            # a symbol the font may draw wide, such as ✔: hold it to one column
+            out.append('<span style="display:inline-block;width:1ch">%s</span>' % html.escape(ch))
+        else:
+            out.append(html.escape(ch))
+    return "".join(out)
 
 
 def style(state):

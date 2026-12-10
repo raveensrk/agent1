@@ -446,6 +446,9 @@ func colored(text string) string {
 			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
 				line = "\x1b[38;2;108;108;108m▎\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
 			}
+			if inCode(open) {
+				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
+			}
 		}
 		out = append(out, line)
 		open = stillOpen(lines[i:i+1], open)
