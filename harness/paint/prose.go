@@ -22,6 +22,7 @@ func prose(text string) string {
 		}
 	}
 	numbered, example := 0, 0
+	lettered := false // inside a lettered item, whose marker is drawn a column shorter
 	refs := map[string]int{}
 	note := func(id string) int {
 		if n, ok := refs[id]; ok {
@@ -113,13 +114,20 @@ func prose(text string) string {
 			} else if strings.TrimSpace(line) != "" {
 				numbered = 0
 			}
-			line = letterItem.ReplaceAllString(line, "$1 ") // A.  needs two spaces in pandoc; drawn, one, as 1. has
+			if letterItem.MatchString(line) {
+				lettered = true
+				line = letterItem.ReplaceAllString(line, "$1 ") // A.  needs two spaces in pandoc; drawn, one, as 1. has
+			} else if lettered && strings.HasPrefix(line, "    ") {
+				line = line[1:] // its nested lines move in by the column the marker lost
+			} else if strings.TrimSpace(line) != "" {
+				lettered = false
+			}
 			line = exampleItem.ReplaceAllStringFunc(line, func(s string) string {
 				example++
 				return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", example), 1)
 			})
 			if i+1 < len(lines) && defLine.MatchString(lines[i+1]) && strings.TrimSpace(line) != "" && !defLine.MatchString(line) {
-				line = "***" + strings.TrimSpace(line) + "***" // bold italic: bold alone is an example title
+				line = termOn + strings.TrimSpace(line) + dimOff // bold white: bold alone is yellow, an example title's color
 			}
 			line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
 			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "") {
@@ -158,6 +166,7 @@ const (
 	warnOn  = "\ue008"
 	errorOn = "\ue009"
 	okOn    = "\ue00a"
+	termOn  = "\ue00b"
 )
 
 var marks = strings.NewReplacer(
@@ -170,6 +179,7 @@ var marks = strings.NewReplacer(
 	warnOn, "\x1b[38;2;255;215;95m",
 	errorOn, "\x1b[38;2;255;95;95m",
 	okOn, "\x1b[38;2;95;215;95m",
+	termOn, "\x1b[1;38;2;238;238;238m",
 )
 
 // statusOn is the mark that colors a span of a status class like its div.

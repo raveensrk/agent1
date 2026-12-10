@@ -18,7 +18,7 @@ func TestProseRenders(t *testing.T) {
 		"- One\n- Two\n    - Three":              "• One\n• Two\n    ◦ Three",
 		"#. One\n#. Two":                         "1. One\n2. Two",
 		"(@) One\n(@) Two":                       "(1) One\n(2) Two",
-		"Hook\n:   A program.":                   "***Hook***\n  " + dimOn + "│" + dimOff + " A program.",
+		"Hook\n:   A program.":                   termOn + "Hook" + dimOff + "\n  " + dimOn + "│" + dimOff + " A program.",
 		"Above.\n\n* * *\n\nBelow.":              "Above.\n\n" + strings.Repeat("─", 40) + "\n\nBelow.",
 		"Read [it][m].\n\n[m]: https://x.org":    "Read [it](https://x.org).\n",
 		"A claim.[^1]\n\n[^1]: The source.":      "A claim.¹\n\n" + noteRule + "\n¹ The source.",

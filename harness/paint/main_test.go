@@ -124,7 +124,7 @@ func TestRealBatHidesMarkers(t *testing.T) {
 	got = regexp.MustCompile(`\\(.)`).ReplaceAllString(got, "$1") // the mod's unescape
 	got = strings.ReplaceAll(got, " ", "")
 	want := "Some bold and it, code, gone, hi, *star*.\n\n" +
-		"│ A quote.\n\n▎ In a div.\n\n" +
+		"│ A quote.\n\n│ In a div.\n\n" +
 		"Read the manual (https://example.com/m).\n\n" +
 		"┌─────┬─────┐\n│ A   │ B   │\n╞═════╪═════╡\n│ x   │ y   │\n└─────┴─────┘"
 	if got != want {

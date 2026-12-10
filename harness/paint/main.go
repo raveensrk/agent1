@@ -445,7 +445,7 @@ func colored(text string) string {
 		if hide {
 			line = styled(line)
 			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
-				bar := "▎"
+				bar := "│" // thin, as a quote's, in the status color
 				if divColor(open[len(open)-1]) == divGrey {
 					bar = "┆" // a div of any other class: dashed, unlike a quote's solid │
 				}
