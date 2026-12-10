@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { GIT_COMMIT } from "../hook.ts";
-import { CONFIG_PATH, fixupHint, jobHint, lastIds, readEnabled, readMode, readRule, ruleSection, squashSwitch } from "../extensions/git_squash.ts";
+import { CONFIG_PATH, fixupHint, jobHint, lastIds, backupRefs, readEnabled, readMode, refExists, reportHint, readRule, ruleSection, squashSwitch } from "../extensions/git_squash.ts";
 
 const dir = mkdtempSync(join(homedir(), "tmp/git-squash-test-"));
 assert.equal(readMode(join(dir, "absent.json")), "auto", "default is auto");
@@ -64,6 +64,21 @@ assert.match(jobHint(repo, ids, "Done.", "auto"), /Mode auto: .*squash each grou
 assert.equal(jobHint(repo, ids, "Shall I squash these?"), "", "an offer already made");
 assert.equal(jobHint(repo, ids.slice(1), "Done."), "", "one commit is no job to squash");
 assert.equal(jobHint(repo, ["0000000000000000000000000000000000000000", ids[1]], "Done."), "", "a gone commit is dropped");
+
+assert.equal(refExists(repo, "refs/backup/squash-none"), false, "a named ref that was never saved");
+execFileSync("git", ["-C", repo, "update-ref", "refs/backup/squash-real", "HEAD"]);
+assert.equal(refExists(repo, "refs/backup/squash-real"), true);
+
+// the report check: a backup ref marks a squash, the reply must carry both lines
+assert.deepEqual(backupRefs("git update-ref refs/backup/squash-abc1234 HEAD && git reset --soft HEAD~1"), ["refs/backup/squash-abc1234"]);
+assert.deepEqual(backupRefs("git log refs/backup/squash-abc1234"), [], "a read is no squash");
+assert.deepEqual(backupRefs('node -e \'f("git update-ref refs/backup/squash-abc1234 HEAD")\''), [], "quoted text is no squash");
+assert.deepEqual(backupRefs("cd x && git -C ~/r update-ref refs/backup/squash-a1 HEAD"), ["refs/backup/squash-a1"]);
+const ok = "Squashed 2 commits (aaa, bbb) into ccc.\nUndo: git reset --hard refs/backup/squash-abc1234";
+assert.equal(reportHint(["refs/backup/squash-abc1234"], ok), "");
+assert.match(reportHint(["refs/backup/squash-abc1234"], "Done."), /does not report the squash/);
+assert.match(reportHint(["refs/backup/squash-abc1234"], "Undo: git reset --hard refs/backup/squash-abc1234"), /does not report/, "Squashed line missing");
+assert.match(reportHint(["refs/backup/squash-abc1234", "refs/backup/squash-def5678"], ok), /squash-def5678 but/, "one of two missing");
 
 for (const c of ["git commit -m x", "git -C ~/x commit", "cd x && git commit -qam y"]) assert.match(c, GIT_COMMIT, c);
 for (const c of ["git log --grep commit", "git show HEAD # commit", "echo commit"]) assert.doesNotMatch(c, GIT_COMMIT, c);

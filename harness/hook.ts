@@ -86,7 +86,8 @@
  *                                 (/git-squash-suggest); rules adds its rule
  *   squash     PostToolUse        after a Bash `git commit`, while the switch is
  *                                 on, adds a fixupHint as additionalContext
- *                                 and records the commit for squash-job
+ *                                 and records the commit for squash-job;
+ *                                 a squash backup ref is recorded as pending
  *   squash-job Stop               2+ unpushed commits this session and no
  *                                 squash offer in the reply: block once
  *
@@ -414,11 +415,22 @@ function loadSquash(event: Event): Record<string, string[]> {
 
 /** Stop: 2+ unpushed commits this session and no squash offer: send the reply back, once per set. */
 function squashJob(event: Event): number {
-	if (!squash.readEnabled() || event.stop_hook_active) return 0;
+	if (event.stop_hook_active) return 0;
 	const made = loadSquash(event);
+	const pending = made["#pending"] ?? [];
+	if (pending.length) {
+		delete made["#pending"];
+		writeFileSync(squashPath(event), `${JSON.stringify(made)}\n`);
+		const hint = squash.reportHint(pending, event.last_assistant_message ?? "");
+		if (hint) {
+			process.stdout.write(`${JSON.stringify({ decision: "block", reason: hint })}\n`);
+			return 0;
+		}
+	}
+	if (!squash.readEnabled()) return 0;
 	const asked = new Set(made["#asked"] ?? []);
 	for (const [root, ids] of Object.entries(made)) {
-		if (root === "#asked") continue;
+		if (root.startsWith("#")) continue;
 		const key = [...ids].sort().join(",");
 		if (asked.has(key)) continue;
 		const hint = squash.jobHint(root, ids, event.last_assistant_message ?? "");
@@ -433,6 +445,14 @@ function squashJob(event: Event): number {
 
 function squashHint(event: Event): number {
 	const command = String((event.tool_input as { command?: unknown } | undefined)?.command ?? "");
+	const here = event.cwd ?? process.cwd();
+	const refs = event.tool_name === "Bash" ? squash.backupRefs(command).filter((r) => squash.refExists(here, r)) : [];
+	if (refs.length) {
+		const made = loadSquash(event);
+		made["#pending"] = [...new Set([...(made["#pending"] ?? []), ...refs])];
+		mkdirSync(STATE_DIR, { recursive: true });
+		writeFileSync(squashPath(event), `${JSON.stringify(made)}\n`);
+	}
 	if (event.tool_name !== "Bash" || !GIT_COMMIT.test(command) || !squash.readEnabled()) return 0;
 	const cwd = event.cwd ?? process.cwd();
 	const root = squash.repoRoot(cwd);

@@ -150,6 +150,36 @@ export function jobHint(root: string, ids: string[], reply: string, mode: Mode =
 	);
 }
 
+/** Backup refs a Bash command saves by running `git update-ref refs/backup/squash-<id>`: each marks a squash. */
+export function backupRefs(command: string): string[] {
+	const run = /(^|[;&|]\s*)git\s+(?:-[Cc]\s+\S+\s+)*update-ref\s+(refs\/backup\/squash-[\w.-]+)/g;
+	return [...new Set([...command.matchAll(run)].map((m) => m[2]))];
+}
+
+/** True when ref exists in the repo at cwd: a ref only named in quoted text never does. */
+export function refExists(cwd: string, ref: string): boolean {
+	try {
+		git(cwd, "show-ref", "--verify", "--quiet", ref);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The report check, for the Stop hook: every squash this turn (one backup ref
+ * each) needs its two lines in the reply. Returns the nudge text, or "".
+ */
+export function reportHint(refs: string[], reply: string): string {
+	const missing = refs.filter((r) => !reply.includes(`Undo: git reset --hard ${r}`) || !/Squashed \d+ commits/.test(reply));
+	if (!missing.length) return "";
+	return (
+		`Git squash: you saved ${missing.join(", ")} but the reply does not report the squash. ` +
+		"Following the Git squash rules, add for each one the two lines " +
+		"`Squashed <n> commits (<ids>) into <id>.` and `Undo: git reset --hard <ref>`, then the new diff."
+	);
+}
+
 export const USAGE = "usage: /git-squash-suggest off|ask|auto|status";
 
 export default function (pi: ExtensionAPI) {
