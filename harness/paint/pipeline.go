@@ -153,7 +153,8 @@ func grid(table []string) ([]string, bool) {
 	for i, line := range table {
 		table[i] = strings.TrimPrefix(line, indent)
 	}
-	for columns := room; columns >= 40; columns -= 4 {
+	for columns := room + 8; columns >= 40; columns -= 2 { // pandoc rounds down: start wide, keep the widest that fits
+		table[1] = ruleFor(table, columns)
 		out, ok := tool(strings.Join(table, "\n")+"\n", "pandoc", "-f", "markdown",
 			"-t", "markdown-simple_tables-multiline_tables-pipe_tables+grid_tables", fmt.Sprintf("--columns=%d", columns))
 		if !ok {
@@ -171,6 +172,61 @@ func grid(table []string) ([]string, bool) {
 		}
 	}
 	return nil, false
+}
+
+// shortCell is the widest a column's cells may be for the column to keep its
+// full width when a table is redrawn.
+const shortCell = 15
+
+// ruleFor rewrites a pipe table's rule line for a grid of the given columns.
+// pandoc sizes each column by its share of the rule's dashes, so a short
+// column such as a date would wrap ("03" over "Dec"). Each short column gets
+// its widest cell plus 3 (pandoc's border and padding); the long columns share
+// what is left, by their widest cells. With no long column the rule stays.
+func ruleFor(table []string, columns int) string {
+	split := func(row string) []string {
+		return strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
+	}
+	marks := split(table[1])
+	widths := make([]int, len(marks))
+	for r, row := range table {
+		if r == 1 {
+			continue
+		}
+		for k, c := range split(row) {
+			if k < len(widths) {
+				widths[k] = max(widths[k], utf8.RuneCountInString(strings.TrimSpace(c)))
+			}
+		}
+	}
+	left, long := columns, 0
+	for _, w := range widths {
+		if w <= shortCell {
+			left -= w + 3
+		} else {
+			long += w
+		}
+	}
+	if long == 0 || left <= 0 {
+		return table[1]
+	}
+	parts := make([]string, len(marks))
+	for k, w := range widths {
+		n := w + 3
+		if w > shortCell {
+			n = max(left*w/long, 3)
+		}
+		m := strings.TrimSpace(marks[k])
+		dash := strings.Repeat("-", n)
+		if strings.HasPrefix(m, ":") {
+			dash = ":" + dash[1:]
+		}
+		if strings.HasSuffix(m, ":") && len(m) > 1 {
+			dash = dash[:n-1] + ":"
+		}
+		parts[k] = dash
+	}
+	return "| " + strings.Join(parts, " | ") + " |"
 }
 
 // unescapeRow drops the backslashes pandoc puts before punctuation in a grid
