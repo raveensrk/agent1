@@ -1383,3 +1383,23 @@ if __name__ == "__main__":
         else:
             print(f"ok   {name}")
     sys.exit(1 if failures else 0)
+
+
+def test_installer_apply_wants_apply_in_a_top_folder_installer():
+    """A top-folder install.sh or install.py must handle --apply; deeper ones are not installers."""
+    check = os.path.join(CHECKS, "installer_apply.py")
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, ".git"))
+        os.makedirs(os.path.join(root, "tools"))
+        good = os.path.join(root, "install.sh")
+        bad = os.path.join(root, "install.py")
+        deep = os.path.join(root, "tools", "install.sh")
+        with open(good, "w") as fh:
+            fh.write('#!/bin/bash\n[ "$1" = --apply ] || exit 0\n')
+        for path in (bad, deep):
+            with open(path, "w") as fh:
+                fh.write("#!/usr/bin/env python3\nprint('installed: x')\n")
+        run = subprocess.run([sys.executable, check, good, bad, deep], capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr
+        assert bad in run.stdout and "fix:" in run.stdout, run.stdout
+        assert good not in run.stdout and deep not in run.stdout, run.stdout
