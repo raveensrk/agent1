@@ -56,7 +56,8 @@ two or more commits, ask once whether to squash it into one commit.
     - the user undid an auto squash.
 3. File it the way the Self improvement rule does, with
    `task-router-2 add ... --tag ai_agent_self_improvement_idea --tag
-   git_squash`, after `task-router-2 search` finds no same idea. The note
+   git_squash`, after `task-router-2 search "<words>" --tag git_squash`
+   finds no same idea (search takes no `--file`). The note
    holds the error, the commands run and the commit list.
 4. Only file. Never edit this rule or its hook for a lesson without a yes.
 
