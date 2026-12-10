@@ -7,8 +7,9 @@ links and the gnu.org manual stylesheet (a local copy, gnu_manual.css).
 books/index.html lists every book. books/ is git ignored.
 
 A repo with docs/manual, docs/design and docs/notes gets a book in parts:
-Manual, Design, Notes, then Rules (docs/rules) and Prompts (docs/prompts) when
-those folders exist, as in agent1. A repo with a flat docs/ gets a one-part
+Manual, Design, Notes, then Rules (docs/rules), Triggered rules
+(docs/triggered_rules) and Prompts (docs/prompts) when those folders exist,
+as in agent1. A repo with a flat docs/ gets a one-part
 book.
 In each folder README.md comes first, then the other .md files by name,
 then its subfolders the same way.
@@ -57,7 +58,8 @@ LUA = HERE / "publish_books.lua"
 CSS = HERE / "gnu_manual.css"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PARTS = [("manual", "Manual"), ("design", "Design"), ("notes", "Notes"),
-         ("rules", "Rules"), ("prompts", "Prompts")]
+         ("rules", "Rules"), ("triggered_rules", "Triggered rules"),
+         ("prompts", "Prompts")]
 
 SHORT = """usage: publish_books [--repos DIR] [--out DIR] [REPO...]
        publish_books [--repos DIR] --book REPO...
