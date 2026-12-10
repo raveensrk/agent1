@@ -1,7 +1,12 @@
 ## Git squash suggestions
 
-Offer to squash commits that belong together. Squash only commits that are
-not pushed, and only after a yes. Switch: `/git-squash-suggest on|off`.
+Squash commits that belong together. Squash only commits that are not
+pushed. Switch: `/git-squash-suggest off|ask|auto`; the mode heads this
+section.
+
+- `ask`: ask once, squash only after a yes.
+- `auto` (the default): squash without asking, backup ref first, then show
+  the new diff. Wherever this rule says "ask", auto squashes instead.
 
 ### A fixup
 
@@ -32,6 +37,23 @@ two or more commits, ask once whether to squash it into one commit.
 5. The message of a squashed job: a new Conventional Commits summary line,
    then a body listing each old message, one per line.
 6. Show the new diff as the commit rule says.
+
+### Auto mode: failures and lessons
+
+1. A squash that fails partway (a rebase conflict, a hook refusal): run
+   `git rebase --abort` if a rebase is open, then
+   `git reset --hard refs/backup/squash-<short-id>`, say so in one line,
+   and file a task.
+2. File a task too, without asking, on any of these signals:
+    - the fixup test missed a fixup, or flagged a commit that was not one;
+    - a squash needed a manual step a script could do;
+    - the grouping of a job was unclear and had to be guessed;
+    - the user undid an auto squash.
+3. File it the way the Self improvement rule does, with
+   `task-router-2 add ... --tag ai_agent_self_improvement_idea --tag
+   git_squash`, after `task-router-2 search` finds no same idea. The note
+   holds the error, the commands run and the commit list.
+4. Only file. Never edit this rule or its hook for a lesson without a yes.
 
 Never squash a pushed commit. Landing a branch still never squashes
 ([git.md](../../docs/rules/git.md)). If a session misses a squash twice, add a

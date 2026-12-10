@@ -142,7 +142,7 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_telegra
 
 [git-squash]
 kind = "behaviour"
-about = "Offers to squash fixups and finished jobs, with its on/off switch"
+about = "Squashes fixups and finished jobs, or asks first; switch off|ask|auto"
 [git-squash.claude]
 where = ["hook:SessionStart:rules"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_git_squash.ts"

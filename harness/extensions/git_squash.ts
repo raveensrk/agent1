@@ -1,12 +1,13 @@
 /**
  * git_squash: the rule that offers to squash related commits, with its switch.
  *
- * /git-squash-suggest on|off decides whether git_squash.md reaches the prompt:
+ * /git-squash-suggest off|ask|auto decides whether git_squash.md reaches the prompt:
  * pi on the next request, Claude Code on the next session (hook.ts rules).
  * Same shape as telegraph.ts; the rule is appended, never replaced.
  *
- * Config: ~/.local/state/agent1/git_squash.json {"enabled": bool}, one switch
- * for every harness. Absent or malformed means on, the chosen default.
+ * Config: ~/.local/state/agent1/git_squash.json {"mode": "off|ask|auto"}, one
+ * switch for every harness. Absent or malformed means auto, the chosen default.
+ * An old {"enabled": true} reads as auto, {"enabled": false} as off.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,17 +18,26 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 export const RULE_PATH = join(homedir(), "repos/agent1/harness/extensions/git_squash.md");
 export const CONFIG_PATH = join(homedir(), ".local/state/agent1/git_squash.json");
 
-export function readEnabled(path = CONFIG_PATH): boolean {
+export type Mode = "off" | "ask" | "auto";
+export const MODES: Mode[] = ["off", "ask", "auto"];
+
+export function readMode(path = CONFIG_PATH): Mode {
 	try {
-		return (JSON.parse(readFileSync(path, "utf8")) as { enabled?: unknown }).enabled !== false;
+		const c = JSON.parse(readFileSync(path, "utf8")) as { mode?: unknown; enabled?: unknown };
+		if (MODES.includes(c.mode as Mode)) return c.mode as Mode;
+		return c.enabled === false ? "off" : "auto";
 	} catch {
-		return true;
+		return "auto";
 	}
 }
 
-export function writeEnabled(enabled: boolean, path = CONFIG_PATH): void {
+export function readEnabled(path = CONFIG_PATH): boolean {
+	return readMode(path) !== "off";
+}
+
+export function writeMode(mode: Mode, path = CONFIG_PATH): void {
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, `${JSON.stringify({ enabled }, null, 2)}\n`);
+	writeFileSync(path, `${JSON.stringify({ mode }, null, 2)}\n`);
 }
 
 export function readRule(path = RULE_PATH): string {
@@ -38,18 +48,19 @@ export function readRule(path = RULE_PATH): string {
 	}
 }
 
-export function ruleSection(rule: string, path = RULE_PATH): string {
+export function ruleSection(rule: string, path = RULE_PATH, mode: Mode = readMode()): string {
 	if (!rule.trim()) return "";
-	return `## Git squash rules (loaded from ${path})\n\n${rule.trim()}`;
+	return `## Git squash rules (loaded from ${path})\n\nMode: ${mode}.\n\n${rule.trim()}`;
 }
 
-/** The switch: on|off writes, status or nothing reads. Returns the line to show, or null on a bad word. */
+/** The switch: off|ask|auto writes (on is auto), status or nothing reads. Returns the line to show, or null on a bad word. */
 export function squashSwitch(word: string, path = CONFIG_PATH): string | null {
-	if (word === "on" || word === "off") writeEnabled(word === "on", path);
+	const mode = word === "on" ? "auto" : word;
+	if (MODES.includes(mode as Mode)) writeMode(mode as Mode, path);
 	else if (word && word !== "status") return null;
 	const rule = readRule() ? "found" : "MISSING";
 	return (
-		`git squash suggestions: ${readEnabled(path) ? "on" : "off"} - rule ${rule} at ${RULE_PATH}; ` +
+		`git squash: ${readMode(path)} - rule ${rule} at ${RULE_PATH}; ` +
 		"pi applies it on the next request, Claude Code on the next session"
 	);
 }
@@ -65,7 +76,7 @@ function git(cwd: string, ...args: string[]): string {
  * The deterministic fixup test: HEAD has a fix-like message, HEAD~1 is not
  * pushed, and both change the same files. Returns the nudge text, or "".
  */
-export function fixupHint(cwd: string): string {
+export function fixupHint(cwd: string, mode: Mode = readMode()): string {
 	try {
 		const subject = git(cwd, "log", "-1", "--format=%s");
 		if (!FIX_MESSAGE.test(subject)) return "";
@@ -79,9 +90,11 @@ export function fixupHint(cwd: string): string {
 		}
 		if (upstream && git(cwd, "branch", "-r", "--contains", "HEAD~1")) return "";
 		const target = git(cwd, "log", "-1", "--format=%h %s", "HEAD~1");
+		const head = `Git squash: the commit just made, "${subject}", is a fixup of ${target} (same files, not pushed). `;
+		if (mode === "auto")
+			return `${head}Mode auto: following the Git squash rules, save the backup ref, squash the two now and show the new diff.`;
 		return (
-			`Git squash: the commit just made, "${subject}", is a fixup of ${target} (same files, not pushed). ` +
-			"Following the Git squash rules, end your reply by asking the user once whether to squash the two. " +
+			`${head}Following the Git squash rules, end your reply by asking the user once whether to squash the two. ` +
 			"Without a user to ask, say the squash was skipped and why."
 		);
 	} catch {
@@ -112,7 +125,7 @@ export function lastIds(cwd: string, count: number): string[] {
  * in a repo, those still on HEAD's line and not on any remote. Two or more
  * give a reminder; the reply that already offers a squash gives none.
  */
-export function jobHint(root: string, ids: string[], reply: string): string {
+export function jobHint(root: string, ids: string[], reply: string, mode: Mode = readMode()): string {
 	if (/squash/i.test(reply)) return "";
 	const live = ids.filter((id) => {
 		try {
@@ -124,14 +137,20 @@ export function jobHint(root: string, ids: string[], reply: string): string {
 	});
 	if (live.length < 2) return "";
 	const list = live.map((id) => git(root, "log", "-1", "--format=%h %s", id)).join("; ");
+	const head = `Git squash: this session made ${live.length} unpushed commits in ${root}: ${list}. `;
+	if (mode === "auto")
+		return (
+			`${head}Mode auto: following the Git squash rules, if the job is done, group the ones that belong ` +
+			"together from their diffs and squash each group of two or more now, backup ref first. " +
+			"If they are separate jobs, say so in one line."
+		);
 	return (
-		`Git squash: this session made ${live.length} unpushed commits in ${root}: ${list}. ` +
-		"Following the Git squash rules, if the job is done, group the ones that belong together from their diffs " +
+		`${head}Following the Git squash rules, if the job is done, group the ones that belong together from their diffs ` +
 		"and end your reply by asking once whether to squash each group. If they are separate jobs, say so in one line."
 	);
 }
 
-export const USAGE = "usage: /git-squash-suggest on|off|status";
+export const USAGE = "usage: /git-squash-suggest off|ask|auto|status";
 
 export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
@@ -142,7 +161,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("git-squash-suggest", {
-		description: "Turn git squash suggestions on or off, or show their state",
+		description: "Set git squash to off, ask or auto, or show its state",
 		handler: async (args, ctx) => {
 			const line = squashSwitch(args.trim().toLowerCase());
 			ctx.ui.notify(line ?? USAGE, line ? "info" : "warning");

@@ -82,7 +82,7 @@
  *   jev        on|off|status      the prompt check's switch (agent1-jev),
  *                                 in ~/.local/state/agent1/prompt_check.json
  *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
- *   git-squash on|off|status      the squash-suggestion switch
+ *   git-squash off|ask|auto|status the squash switch
  *                                 (/git-squash-suggest); rules adds its rule
  *   squash     PostToolUse        after a Bash `git commit`, while the switch is
  *                                 on, adds a fixupHint as additionalContext
@@ -741,7 +741,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "git-squash") {
 		const line = squash.squashSwitch(arg.trim().toLowerCase());
 		if (!line) {
-			process.stderr.write("usage: hook.ts git-squash on|off|status\n");
+			process.stderr.write("usage: hook.ts git-squash off|ask|auto|status\n");
 			return 1;
 		}
 		process.stdout.write(`${line}\n`);

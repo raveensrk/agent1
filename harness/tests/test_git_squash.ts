@@ -8,18 +8,24 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { GIT_COMMIT } from "../hook.ts";
-import { CONFIG_PATH, fixupHint, jobHint, lastIds, readEnabled, readRule, ruleSection, squashSwitch } from "../extensions/git_squash.ts";
+import { CONFIG_PATH, fixupHint, jobHint, lastIds, readEnabled, readMode, readRule, ruleSection, squashSwitch } from "../extensions/git_squash.ts";
 
 const dir = mkdtempSync(join(homedir(), "tmp/git-squash-test-"));
-assert.equal(readEnabled(join(dir, "absent.json")), true, "default is on");
+assert.equal(readMode(join(dir, "absent.json")), "auto", "default is auto");
 writeFileSync(join(dir, "broken.json"), "{not json");
-assert.equal(readEnabled(join(dir, "broken.json")), true);
+assert.equal(readMode(join(dir, "broken.json")), "auto");
+writeFileSync(join(dir, "old_on.json"), '{"enabled": true}');
+assert.equal(readMode(join(dir, "old_on.json")), "auto", "old on reads as auto");
+writeFileSync(join(dir, "old_off.json"), '{"enabled": false}');
+assert.equal(readMode(join(dir, "old_off.json")), "off", "old off reads as off");
 
 const sw = join(dir, "switch.json");
 assert.match(squashSwitch("off", sw) ?? "", /: off - rule found/);
 assert.equal(readEnabled(sw), false);
-assert.match(squashSwitch("on", sw) ?? "", /: on - /);
-assert.match(squashSwitch("", sw) ?? "", /: on - /, "a bare call shows state");
+assert.match(squashSwitch("ask", sw) ?? "", /: ask - /);
+assert.equal(readEnabled(sw), true);
+assert.match(squashSwitch("on", sw) ?? "", /: auto - /, "on means auto");
+assert.match(squashSwitch("", sw) ?? "", /: auto - /, "a bare call shows state");
 assert.equal(squashSwitch("bogus", sw), null);
 
 const live = readRule();
@@ -27,6 +33,8 @@ assert.ok(live.startsWith("## Git squash suggestions"), live.slice(0, 40));
 assert.match(live, /A fixup/);
 assert.match(live, /A finished job/);
 assert.match(ruleSection(live), /^## Git squash rules \(loaded from /);
+assert.match(ruleSection(live, "x", "ask"), /Mode: ask\./);
+assert.match(live, /Auto mode: failures and lessons/);
 assert.equal(ruleSection(""), "");
 assert.ok(CONFIG_PATH.endsWith(".local/state/agent1/git_squash.json"));
 
@@ -40,7 +48,8 @@ assert.equal(fixupHint(repo), "", "a root commit has no target");
 writeFileSync(join(repo, "a.txt"), "2\n"); g("commit", "-qam", "feat: two");
 assert.equal(fixupHint(repo), "", "a feat message is no fixup");
 writeFileSync(join(repo, "a.txt"), "3\n"); g("commit", "-qam", "fix typo");
-assert.match(fixupHint(repo), /is a fixup of \w+ feat: two/);
+assert.match(fixupHint(repo, "ask"), /is a fixup of \w+ feat: two.*asking/);
+assert.match(fixupHint(repo, "auto"), /Mode auto: .*squash the two now/);
 writeFileSync(join(repo, "b.txt"), "x\n"); g("add", "."); g("commit", "-qm", "fix typo");
 assert.equal(fixupHint(repo), "", "different files: no fixup");
 
@@ -49,7 +58,8 @@ assert.equal("git commit -m a && git commit -m b".match(new RegExp(GIT_COMMIT.so
 
 // the finished-job test: two unpushed commits remind, a squash offer or one commit does not
 const ids = ["HEAD~1", "HEAD"].map((r) => execFileSync("git", ["-C", repo, "rev-parse", r], { encoding: "utf8" }).trim());
-assert.match(jobHint(repo, ids, "Done."), /made 2 unpushed commits/);
+assert.match(jobHint(repo, ids, "Done.", "ask"), /made 2 unpushed commits.*asking/);
+assert.match(jobHint(repo, ids, "Done.", "auto"), /Mode auto: .*squash each group/);
 assert.equal(jobHint(repo, ids, "Shall I squash these?"), "", "an offer already made");
 assert.equal(jobHint(repo, ids.slice(1), "Done."), "", "one commit is no job to squash");
 assert.equal(jobHint(repo, ["0000000000000000000000000000000000000000", ids[1]], "Done."), "", "a gone commit is dropped");

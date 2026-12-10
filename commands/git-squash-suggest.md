@@ -1,6 +1,6 @@
 ---
-description: Turn git squash suggestions on or off, or show their state
-argument-hint: "on|off|status"
+description: Set git squash to off, ask or auto, or show its state
+argument-hint: "off|ask|auto|status"
 allowed-tools: Bash(~/repos/agent1/harness/hook.ts:*)
 ---
 
