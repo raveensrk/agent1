@@ -52,7 +52,7 @@ func prose(text string) string {
 		case code:
 		case top == "$$":
 			if strings.TrimSpace(line) != "$$" {
-				line = "  " + math(strings.TrimSpace(line)) // at the block margin, set in a little
+				line = math(strings.TrimSpace(line)) // at the block margin: the bar marks it, as code's does
 			}
 		case len(next) > len(open) && !divOpen.MatchString(line):
 			// a code fence or $$ opens: keep the line
@@ -193,7 +193,7 @@ var (
 var (
 	supMap  = strings.NewReplacer("0", "⁰", "1", "¹", "2", "²", "3", "³", "4", "⁴", "5", "⁵", "6", "⁶", "7", "⁷", "8", "⁸", "9", "⁹", "+", "⁺", "-", "⁻", "=", "⁼", "(", "⁽", ")", "⁾", "n", "ⁿ", "i", "ⁱ")
 	subMap  = strings.NewReplacer("0", "₀", "1", "₁", "2", "₂", "3", "₃", "4", "₄", "5", "₅", "6", "₆", "7", "₇", "8", "₈", "9", "₉", "+", "₊", "-", "₋", "=", "₌", "(", "₍", ")", "₎")
-	capsMap = strings.NewReplacer("a", "ᴀ", "b", "ʙ", "c", "ᴄ", "d", "ᴅ", "e", "ᴇ", "f", "ꜰ", "g", "ɢ", "h", "ʜ", "i", "ɪ", "j", "ᴊ", "k", "ᴋ", "l", "ʟ", "m", "ᴍ", "n", "ɴ", "o", "ᴏ", "p", "ᴘ", "q", "ǫ", "r", "ʀ", "s", "ꜱ", "t", "ᴛ", "u", "ᴜ", "v", "ᴠ", "w", "ᴡ", "y", "ʏ", "z", "ᴢ")
+	capsMap = strings.NewReplacer("a", "ᴀ", "b", "ʙ", "c", "ᴄ", "d", "ᴅ", "e", "ᴇ", "f", "ꜰ", "g", "ɢ", "h", "ʜ", "i", "ɪ", "j", "ᴊ", "k", "ᴋ", "l", "ʟ", "m", "ᴍ", "n", "ɴ", "o", "ᴏ", "p", "ᴘ", "q", "ǫ", "r", "ʀ", "s", "s", "t", "ᴛ", "u", "ᴜ", "v", "ᴠ", "w", "ᴡ", "y", "ʏ", "z", "ᴢ")
 	greek   = strings.NewReplacer(`\alpha`, "α", `\beta`, "β", `\gamma`, "γ", `\delta`, "δ", `\epsilon`, "ε", `\theta`, "θ", `\lambda`, "λ", `\mu`, "μ", `\pi`, "π", `\sigma`, "σ", `\phi`, "φ", `\omega`, "ω", `\Delta`, "Δ", `\Sigma`, "Σ", `\Omega`, "Ω", `\cdot`, "·", `\times`, "×", `\le`, "≤", `\ge`, "≥", `\ne`, "≠", `\infty`, "∞", `\sqrt`, "√")
 	mathSup = regexp.MustCompile(`\^(\{[^}]*\}|.)`)
 	mathSub = regexp.MustCompile(`_(\{[^}]*\}|.)`)

@@ -126,6 +126,10 @@ def grid(text):
     return rows
 
 
+# Color emoji that rsvg-convert draws as a filled square, and the plain
+# glyph and color that stand in for each in the picture.
+SUBST = {"\u2705": ("\u2714", "#5fd75f"), "\u2139": ("i", "#87afff")}
+
 CW, LH, PAD = 9, 19, 12  # cell width, line height, margin, in pixels
 
 
@@ -146,6 +150,8 @@ def to_svg(rows):
             x = PAD + col * CW
             if bg:
                 out.append('<rect x="%d" y="%d" width="%d" height="%d" fill="%s"/>' % (x, top, w * CW, LH, bg))
+            if ch.rstrip("\ufe0f") in SUBST:  # a color emoji rsvg draws as a bare square
+                ch, fg = SUBST[ch.rstrip("\ufe0f")]
             if ch.strip():
                 attrs = ['x="%.1f"' % (x + w * CW / 2), 'y="%d"' % (top + 14), 'fill="%s"' % fg, 'text-anchor="middle"']
                 if st.get("bold"):

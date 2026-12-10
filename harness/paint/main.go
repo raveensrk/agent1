@@ -49,7 +49,8 @@ var assets embed.FS
 const short = `usage: agent1-paint hook|lint|on|off|markers|status|show|help
 
 Shows each Claude Code reply once, when it is complete: fixed, linted,
-formatted within 80 characters and painted by bat as Pandoc Markdown.
+formatted within 80 characters and painted by bat as Pandoc Markdown,
+with the mark extension on: ==text== is a highlight.
 
   hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
   lint     print what no program could fix in the reply on stdin, as JSON
@@ -444,10 +445,14 @@ func colored(text string) string {
 		if hide {
 			line = styled(line)
 			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
-				line = "\x1b[38;2;" + divColor(open[len(open)-1]) + "m▎\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
+				bar := "▎"
+				if divColor(open[len(open)-1]) == divGrey {
+					bar = "┆" // a div of any other class: dashed, unlike a quote's solid │
+				}
+				line = "\x1b[38;2;" + divColor(open[len(open)-1]) + "m" + bar + "\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
 			}
 			if len(open) > 0 && strings.TrimSpace(open[len(open)-1]) == "$$" {
-				line = "\x1b[38;2;175;135;215m┃\x1b[0m " + line // display math: a purple bar marks the block
+				line = "\x1b[38;2;215;135;255m┋\x1b[0m " + line // display math: a dotted magenta bar, unlike code's
 			}
 			if inCode(open) {
 				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
@@ -802,8 +807,11 @@ func divColor(fence string) string {
 	case strings.Contains(class, "note"):
 		return "135;175;255"
 	}
-	return "108;108;108"
+	return divGrey
 }
+
+// divGrey is the bar color of a div whose class names no status.
+const divGrey = "108;108;108"
 
 // inDiv says whether the innermost open block is a fenced div.
 func inDiv(open []string) bool {

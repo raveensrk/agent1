@@ -173,7 +173,7 @@ func TestNestedFenceShown(t *testing.T) {
 func TestDivGetsBar(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	got := ansi.ReplaceAllString(colored("::: {.sidebar}\nInside.\n:::\n\nAfter.\n"), "")
-	if want := "▎ Inside.\n\nAfter.\n"; got != want {
+	if want := "┆ Inside.\n\nAfter.\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

@@ -9,7 +9,7 @@ func TestProseRenders(t *testing.T) {
 	cases := map[string]string{
 		"Area x^2^, and water is H~2~O.":         "Area x², and water is H₂O.",
 		"The area is $\\pi r^2$.":                "The area is πr².",
-		"A word in [Small Caps]{.smallcaps}.":    "A word in Sᴍᴀʟʟ Cᴀᴘꜱ.",
+		"A word in [Small Caps]{.smallcaps}.":    "A word in Sᴍᴀʟʟ Cᴀᴘs.",
 		"A [span of words]{.note} with a class.": "A span of words with a class.",
 		"[@doe2020, p. 12] shows it.":            dimOn + "(doe2020, p. 12)" + dimOff + " shows it.",
 		"See <https://pandoc.org> for more.":     "See " + linkOn + "https://pandoc.org" + linkOff + " for more.",
@@ -22,7 +22,7 @@ func TestProseRenders(t *testing.T) {
 		"Read [it][m].\n\n[m]: https://x.org":    "Read [it](https://x.org).\n",
 		"A claim.[^1]\n\n[^1]: The source.":      "A claim.¹\n\n" + noteRule + "\n¹ The source.",
 		"Here.^[Inline note.]\n\nNext.":          "Here.¹\n\nNext.\n\n" + noteRule + "\n¹ Inline note.",
-		"$$\nE = mc^2\n$$":                       "$$\n  E = mc²\n$$",
+		"$$\nE = mc^2\n$$":                       "$$\nE = mc²\n$$",
 		"Run `x^2^ $a$` here.":                   "Run `x^2^ $a$` here.",
 		"```text\nx^2^ and \\*s\\*\n```":         "```text\nx^2^ and \\*s\\*\n```",
 	}

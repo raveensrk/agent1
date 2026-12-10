@@ -35,6 +35,8 @@ closed for you.
       It changes no file.
     - The whole reply is one pandoc document, so footnote numbers keep
       counting from one example to the next; that is right.
+    - The painter reads Pandoc Markdown with the `mark` extension on, so
+      `==marked==` is a highlight; that is right.
     - Each `NN.png` has an `NN.txt` with the page's text. It opens every
       picture and says how many it opened. Before it calls a character,
       mark or line wrong or missing, it checks that page's `NN.txt`.
