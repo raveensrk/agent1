@@ -20,11 +20,17 @@
  *
  * pi runs the default export; Claude Code and Codex reach `judge` through
  * harness/hook.ts. Reads TYPESAFE_API_KEY; writes LOG_PATH.
+ *
+ * Opt-in: /question-judge on|off (hook.ts question-judge) sets the switch in
+ * CONFIG_PATH, {"enabled": bool}, one for every harness. Absent or malformed
+ * means off. While off nothing is judged, and question_judge.md, the rule that
+ * runs judge-draft, stays out of the session start rules.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const PASS = 9;
 export const MAX_REWRITES = 2;
@@ -34,6 +40,46 @@ export const LOG_PATH = join(homedir(), ".local/state/agent1/question_judge.json
 export const API = "https://api.typesafe.ai/v1/systemone";
 export const MODEL = "jev-latest";
 const MARK = "❓";
+export const CONFIG_PATH = join(homedir(), ".local/state/agent1/question_judge.json");
+export const RULE_PATH = fileURLToPath(new URL("./question_judge.md", import.meta.url));
+
+/** The opt-in switch: on only when CONFIG_PATH says {"enabled": true}. */
+export function readEnabled(path = CONFIG_PATH): boolean {
+	try {
+		return (JSON.parse(readFileSync(path, "utf8")) as { enabled?: unknown }).enabled === true;
+	} catch {
+		return false;
+	}
+}
+
+export function writeEnabled(enabled: boolean, path = CONFIG_PATH): void {
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, `${JSON.stringify({ enabled }, null, 2)}\n`);
+}
+
+export function readRule(path = RULE_PATH): string {
+	try {
+		return readFileSync(path, "utf8").trim();
+	} catch {
+		return "";
+	}
+}
+
+export function ruleSection(rule: string, path = RULE_PATH): string {
+	if (!rule.trim()) return "";
+	return `## Question judge rules (loaded from ${path})\n\n${rule.trim()}`;
+}
+
+/** The switch: on|off writes, status or nothing reads. Returns the line to show, or null on a bad word. */
+export function judgeSwitch(word: string, path = CONFIG_PATH): string | null {
+	if (word === "on" || word === "off") writeEnabled(word === "on", path);
+	else if (word && word !== "status") return null;
+	const rule = readRule() ? "found" : "MISSING";
+	return (
+		`question judge: ${readEnabled(path) ? "on" : "off"} - rule ${rule} at ${RULE_PATH}; ` +
+		"pi applies it on the next request, Claude Code on the next session"
+	);
+}
 
 export type Finding = { rule: string; message: string };
 export type Parts = Record<string, number>;
@@ -316,6 +362,7 @@ export default function (pi: ExtensionAPI) {
 	let rewrites = 0;
 
 	pi.on("agent_before_settle", async (_event, ctx) => {
+		if (!readEnabled()) return;
 		const reply = lastReply(ctx.sessionManager.buildContextEntries() as Entry[]);
 		const result = await step("pi", reply, rewrites);
 		rewrites = result.rewrites;

@@ -96,6 +96,20 @@ for (const prompt of ["D", "yes do it", "/telegraph off please now", "! git stat
 	assert.equal(run(["voice"], { prompt }).stdout, "", `no reminder for: ${prompt}`);
 }
 
+// question-judge: opt-in, off by default; while off every judge command lets the question through
+{
+	const failing = "## ❓ Which one?\n\nA.  **Yes**\n\nB.  **No**\n";
+	const offRun = (args: string[], input: string, env: Record<string, string> = {}) =>
+		spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, ...args], { input, encoding: "utf8", env: { ...process.env, HOME: dir, ...env } });
+	assert.match(offRun(["question-judge", "status"], "").stdout, /^question judge: off - /, "off by default");
+	assert.equal(offRun(["judge-gate", "off"], failing).stdout, "show\n", "gate shows while off");
+	assert.match(offRun(["judge-draft"], failing, { CLAUDE_CODE_SESSION_ID: "off" }).stdout, /^question judge off: print/);
+	assert.equal(run(["judge"], { session_id: "off", last_assistant_message: failing }, dir).stdout, "", "Stop hook silent while off");
+	assert.doesNotMatch(offRun(["rules"], "").stdout, /Question judge rules/, "rule left out while off");
+	assert.equal(offRun(["question-judge", "maybe"], "").status, 1, "a bad word is refused");
+	assert.match(offRun(["question-judge", "on"], "").stdout, /^question judge: on - rule found/);
+	assert.match(JSON.parse(offRun(["rules"], "").stdout).hookSpecificOutput.additionalContext, /Question judge rules[\s\S]*judge-draft/, "rule loads while on");
+}
 // judge-draft: a draft is judged before it is printed; the one let through is not judged again
 const draftRun = (input: string) =>
 	spawnSync("node", ["--experimental-strip-types", "--no-warnings", HOOK, "judge-draft"], {

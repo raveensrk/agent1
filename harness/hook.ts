@@ -35,6 +35,11 @@
  *                                 session (loaded names in
  *                                 <session_id>.triggered.json); Claude Code
  *                                 and Codex
+ *   question-judge on|off|status  the question judge's opt-in switch
+ *                                 (/question-judge), off by default; while
+ *                                 off the judge commands below let every
+ *                                 question through, and rules leaves out
+ *                                 question_judge.md
  *   judge [AGENT]  Stop           question_judge: a reply that asks the user
  *                                 a question is checked for format and
  *                                 readability; a weak one is sent back for a
@@ -120,6 +125,7 @@ import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shar
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
 import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
+import * as qjudge from "./extensions/question_judge.ts";
 import { step as widthStep } from "./extensions/reply_width.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
@@ -363,6 +369,7 @@ function rules(): number {
 	const parts = [currentRules()];
 	if (readEnabled()) parts.push(ruleSection(readRule()));
 	if (squash.readEnabled()) parts.push(squash.ruleSection(squash.readRule()));
+	if (qjudge.readEnabled()) parts.push(qjudge.ruleSection(qjudge.readRule()));
 	const context = parts.filter(Boolean).join("\n\n");
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } })}\n`,
@@ -559,6 +566,10 @@ async function judgeDraft(): Promise<number> {
 		process.stderr.write("hook.ts: judge-draft needs CLAUDE_CODE_SESSION_ID\n");
 		return 1;
 	}
+	if (!qjudge.readEnabled()) {
+		process.stdout.write("question judge off: print the question unchanged.\n");
+		return 0;
+	}
 	const draft = readOr("/dev/stdin", "");
 	const key = questionKey(draft);
 	if (!key) {
@@ -590,6 +601,10 @@ async function judgeGate(session: string): Promise<number> {
 		process.stderr.write("hook.ts: judge-gate needs a SESSION_ID: hook.ts judge-gate SESSION_ID < REPLY.md\n");
 		return 1;
 	}
+	if (!qjudge.readEnabled()) {
+		process.stdout.write("show\n");
+		return 0;
+	}
 	const reply = readOr("/dev/stdin", "");
 	const key = questionKey(reply);
 	const path = statePath({ session_id: session }).replace(/\.json$/, ".judge.json");
@@ -612,7 +627,7 @@ async function judgeGate(session: string): Promise<number> {
  * file of its own: the other Stop hooks run at once and would overwrite it.
  */
 async function judgeQuestion(event: Event, agent: string): Promise<number> {
-	if (!event.last_assistant_message) return 0;
+	if (!event.last_assistant_message || !qjudge.readEnabled()) return 0;
 	const path = statePath(event).replace(/\.json$/, ".judge.json");
 	const state = loadJudge(path);
 	const key = questionKey(event.last_assistant_message);
@@ -703,7 +718,7 @@ function replyLint(event: Event): number {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash on|off|status\n       hook.ts jev on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash|question-judge on|off|status\n       hook.ts jev on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -727,6 +742,15 @@ async function main(argv: string[]): Promise<number> {
 		const line = squash.squashSwitch(arg.trim().toLowerCase());
 		if (!line) {
 			process.stderr.write("usage: hook.ts git-squash on|off|status\n");
+			return 1;
+		}
+		process.stdout.write(`${line}\n`);
+		return 0;
+	}
+	if (command === "question-judge") {
+		const line = qjudge.judgeSwitch(arg.trim().toLowerCase());
+		if (!line) {
+			process.stderr.write("usage: hook.ts question-judge on|off|status\n");
 			return 1;
 		}
 		process.stdout.write(`${line}\n`);
