@@ -17,18 +17,6 @@
       ]
     },
     "npm:pi-powerline-footer",
-    "npm:@narumitw/pi-usage",
-    "npm:@dietrichgebert/ponytail",
-    "npm:pi-caveman",
-    "npm:@injaneity/pi-computer-use",
-    "npm:@narumitw/pi-worktree",
-    {
-      "source": "npm:pi-subagents",
-      "extensions": [],
-      "skills": [],
-      "prompts": [],
-      "themes": []
-    },
     "npm:pi-thinking-box",
     "~/repos/agent1"
   ],
