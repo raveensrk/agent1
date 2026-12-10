@@ -38,6 +38,7 @@ they bring it up again.
 
 - The item you recommend first. Then unfinished, risk, follow-up, ship.
 - Inside a kind, most useful first.
+- A large item the user has not asked for goes last.
 - Up to 5 items. Fewer if fewer are real. Never pad.
 
 ## 4. Show
