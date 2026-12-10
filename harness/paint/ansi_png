@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""ansi_png - draw a page of terminal text, colors included, as a picture.
+
+usage: ansi_png IN.ansi OUT.png
+
+Reads text with ANSI color codes (as `rex block capture --format vt`
+gives it), writes it as a dark HTML page beside OUT, and has headless
+Firefox photograph that page. No screen is used, so the user can keep
+working while the self test runs. Handles the codes the painter uses:
+true color and 256 color foreground and background, bold, dim, italic,
+underline, strikeout, reverse and reset.
+"""
+import html
+import os
+import re
+import subprocess
+import sys
+
+BG, FG = "#1c1c1c", "#d0d0d0"
+FORWARD = re.compile(r"\x1b\[(\d*)C")
+SGR = re.compile(r"\x1b\[([0-9;:]*)m")
+OTHER = re.compile(r"\x1b(\[[0-9;?]*[A-Za-ln-z]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Z0-9])")
+
+
+def cube(n):
+    """A 256-color index as #rrggbb."""
+    base = ["000000", "800000", "008000", "808000", "000080", "800080", "008080", "c0c0c0",
+            "808080", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff"]
+    if n < 16:
+        return "#" + base[n]
+    if n < 232:
+        n -= 16
+        steps = [0, 95, 135, 175, 215, 255]
+        return "#%02x%02x%02x" % (steps[n // 36], steps[n // 6 % 6], steps[n % 6])
+    v = 8 + (n - 232) * 10
+    return "#%02x%02x%02x" % (v, v, v)
+
+
+def apply(state, params):
+    """Changes state by one SGR sequence."""
+    p = [int(x) if x else 0 for x in re.split(r"[;:]", params)] if params else [0]
+    i = 0
+    while i < len(p):
+        c = p[i]
+        if c == 0:
+            state.clear()
+        elif c in (38, 48) and i + 1 < len(p):
+            key = "fg" if c == 38 else "bg"
+            if p[i + 1] == 2 and i + 4 < len(p):
+                state[key] = "#%02x%02x%02x" % tuple(p[i + 2:i + 5])
+                i += 4
+            elif p[i + 1] == 5 and i + 2 < len(p):
+                state[key] = cube(p[i + 2])
+                i += 2
+        elif c == 39:
+            state.pop("fg", None)
+        elif c == 49:
+            state.pop("bg", None)
+        elif 30 <= c <= 37 or 90 <= c <= 97:
+            state["fg"] = cube(c - 30 if c < 90 else c - 82)
+        elif 40 <= c <= 47 or 100 <= c <= 107:
+            state["bg"] = cube(c - 40 if c < 100 else c - 92)
+        else:
+            flag = {1: "bold", 2: "dim", 3: "italic", 4: "under", 7: "rev", 9: "strike"}.get(c)
+            off = {22: ("bold", "dim"), 23: ("italic",), 24: ("under",), 27: ("rev",), 29: ("strike",)}.get(c)
+            if flag:
+                state[flag] = True
+            for f in off or ():
+                state.pop(f, None)
+        i += 1
+
+
+def style(state):
+    fg, bg = state.get("fg", FG), state.get("bg", "")
+    if state.get("rev"):
+        fg, bg = bg or BG, fg
+    css = ["color:" + fg]
+    if bg:
+        css.append("background:" + bg)
+    if state.get("bold"):
+        css.append("font-weight:bold")
+    if state.get("dim"):
+        css.append("opacity:.6")
+    if state.get("italic"):
+        css.append("font-style:italic")
+    deco = [d for d, k in (("underline", "under"), ("line-through", "strike")) if state.get(k)]
+    if deco:
+        css.append("text-decoration:" + " ".join(deco))
+    return ";".join(css)
+
+
+def to_html(text):
+    out, state = [], {}
+    for line in text.split("\n"):
+        line = FORWARD.sub(lambda m: " " * int(m.group(1) or 1), line)  # vt writes runs of spaces as cursor moves
+        line = OTHER.sub("", line)
+        pos, row = 0, []
+        for m in SGR.finditer(line):
+            if m.start() > pos:
+                row.append('<span style="%s">%s</span>' % (style(state), html.escape(line[pos:m.start()])))
+            apply(state, m.group(1))
+            pos = m.end()
+        if pos < len(line):
+            row.append('<span style="%s">%s</span>' % (style(state), html.escape(line[pos:])))
+        out.append("".join(row))
+    return out
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help", "help"):
+        print(__doc__ if sys.argv[1] == "help" else __doc__.split("\n\n")[1])
+        return 0
+    if len(sys.argv) != 3:
+        print("ansi_png: needs IN.ansi OUT.png, see 'ansi_png --help'", file=sys.stderr)
+        return 1
+    src, png = sys.argv[1], os.path.abspath(sys.argv[2])
+    with open(src, encoding="utf-8", errors="replace") as f:
+        rows = to_html(f.read().rstrip("\n"))
+    page = png[:-4] + ".html"
+    with open(page, "w", encoding="utf-8") as f:
+        f.write('<!doctype html><meta charset="utf-8"><style>body{margin:0;background:%s}'
+                'pre{margin:0;padding:12px;font:15px/1.25 Menlo,monospace;color:%s}</style>'
+                "<pre>%s</pre>" % (BG, FG, "\n".join(rows)))
+    profile = os.path.expanduser("~/tmp/paint_selftest_ffprofile")
+    os.makedirs(profile, exist_ok=True)
+    height = 24 + 19 * max(len(rows), 1)
+    ff = "/Applications/Firefox.app/Contents/MacOS/firefox"
+    run = subprocess.run([ff, "--headless", "--no-remote", "--profile", profile,
+                          "--window-size=1400,%d" % height, "--screenshot", png, "file://" + page],
+                         capture_output=True, timeout=60)
+    if not os.path.exists(png):
+        print("ansi_png: firefox made no picture: %s" % run.stderr.decode()[-300:], file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

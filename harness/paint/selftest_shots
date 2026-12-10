@@ -9,8 +9,10 @@
 # "SELFTEST-END <token>" as its last. The token lives in a file, never on
 # this script's command line, so the tool call drawn in the pane cannot
 # match: only the reply holds the marks. Matching ignores what starts the
-# line (the reply's bullet, indents). Needs rex, screencapture and sips;
-# runs in the pane REX_BLOCK names.
+# line (the reply's bullet, indents). Each page is the pane's text with its
+# colors, drawn as a picture by ansi_png, so the screen is never used and
+# the user can keep working. Needs rex and Firefox; runs in the pane
+# REX_BLOCK names.
 set -euo pipefail
 
 dir="$HOME/tmp/paint_selftest"
@@ -18,12 +20,7 @@ usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; }
 
 screen() { rex block capture -b "$REX_BLOCK" --color never; }
 key() { rex block send-key -b "$REX_BLOCK" "$1" >/dev/null; }
-# front brings this pane's window to the front, then the pane: a block
-# focus alone leaves another window showing.
-front() {
-	rex focus "$(rex whoami --json | sed -n 's/.*"window_id": *"\([^"]*\)".*/\1/p')" >/dev/null
-	rex block focus "$REX_BLOCK" >/dev/null
-}
+here=$(cd "$(dirname "$0")" && pwd)
 
 case "${1:-}" in
 -h | --help | help)
@@ -56,10 +53,9 @@ take)
 	while :; do
 		n=$((n + 1))
 		shot=$(printf '%s/%02d.png' "$dir" "$n")
-		front # screencapture takes the whole screen: this tab must be in front
-		screencapture -x "$shot"
-		sips -Z 1600 "$shot" >/dev/null
-		screen >"${shot%.png}.txt" # the text too: a line under a badge or a page break is still read
+		rex block capture -b "$REX_BLOCK" --format vt >"${shot%.png}.ansi"
+		"$here/ansi_png" "${shot%.png}.ansi" "$shot"
+		screen >"${shot%.png}.txt" # the text too, for the judge to check a thin character
 		if screen | grep -qF "$end"; then
 			break
 		fi
@@ -71,10 +67,10 @@ take)
 		key pagedown
 	done
 	key end
-	# pages of different text must not photograph alike: if they do, another
-	# window was in front
-	if [ "$n" -gt 2 ] && [ "$(md5 -q "$dir"/*.png | sort -u | wc -l)" -le 1 ]; then
-		echo "selftest_shots: all $n shots are the same picture; another window was in front" >&2
+	# a page with no color code was captured as plain text: the pictures
+	# would be grey and the judge would score colors it cannot see
+	if ! grep -q $'\x1b\\[[0-9;]*m' "$dir"/*.ansi; then
+		echo "selftest_shots: the captures hold no color codes" >&2
 		exit 1
 	fi
 	echo "$n shots in $dir"
