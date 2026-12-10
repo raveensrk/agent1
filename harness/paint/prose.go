@@ -88,13 +88,17 @@ func prose(text string) string {
 					notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(n)), inlineNote.FindStringSubmatch(s)[1]))
 					return sup(fmt.Sprint(n))
 				})
-				t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return math(texSpaces(s[1 : len(s)-1])) })
+				t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return mathOn + math(texSpaces(s[1:len(s)-1])) + dimOff })
 				t = supRun.ReplaceAllStringFunc(t, func(s string) string { return sup(s[1 : len(s)-1]) })
 				t = subRun.ReplaceAllStringFunc(t, func(s string) string {
 					m := subRun.FindStringSubmatch(s)
 					return m[1] + sub(m[2])
 				})
 				t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
+				t = statusSpan.ReplaceAllStringFunc(t, func(s string) string {
+					m := statusSpan.FindStringSubmatch(s)
+					return statusOn[strings.ToLower(m[2])] + m[1] + dimOff
+				})
 				t = classSpan.ReplaceAllString(t, "$1")
 				t = citation.ReplaceAllStringFunc(t, func(s string) string {
 					return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
@@ -149,6 +153,11 @@ const (
 	dimOff  = "\ue003"
 	greenOn = "\ue004"
 	greyOn  = "\ue005"
+	mathOn  = "\ue006"
+	noteOn  = "\ue007"
+	warnOn  = "\ue008"
+	errorOn = "\ue009"
+	okOn    = "\ue00a"
 )
 
 var marks = strings.NewReplacer(
@@ -156,7 +165,15 @@ var marks = strings.NewReplacer(
 	dimOn, "\x1b[38;2;128;128;128m", dimOff, "\x1b[0m",
 	greenOn, "\x1b[38;2;95;215;95m",
 	greyOn, "\x1b[38;2;168;168;168m",
+	mathOn, "\x1b[3;38;2;175;215;135m", // italic green, as display math
+	noteOn, "\x1b[38;2;135;175;255m",
+	warnOn, "\x1b[38;2;255;215;95m",
+	errorOn, "\x1b[38;2;255;95;95m",
+	okOn, "\x1b[38;2;95;215;95m",
 )
+
+// statusOn is the mark that colors a span of a status class like its div.
+var statusOn = map[string]string{"note": noteOn, "warning": warnOn, "error": errorOn, "danger": errorOn, "success": okOn}
 
 // styled turns prose's marks into colors, and draws a rule dim.
 func styled(line string) string {
@@ -178,6 +195,7 @@ var (
 	subRun      = regexp.MustCompile(`(^|[^~])~([^\s~]+)~`)
 	smallCaps   = regexp.MustCompile(`\[([^\]]+)\]\{\.smallcaps\}`)
 	classSpan   = regexp.MustCompile(`\[([^\]]+)\]\{[^}]*\}`)
+	statusSpan  = regexp.MustCompile(`(?i)\[([^\]]+)\]\{\.(note|warning|error|danger|success)\}`)
 	citation    = regexp.MustCompile(`\[@[^\]]+\]`)
 	bareLink    = regexp.MustCompile(`<(https?://[^>\s]+)>`)
 	bullet      = regexp.MustCompile(`^(\s*)[-*+] `)

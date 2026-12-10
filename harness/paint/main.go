@@ -501,7 +501,7 @@ type boxStyle struct {
 }
 
 var boxStyles = []boxStyle{
-	{"255;135;255", "38;38;38", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
+	{"255;135;255", "", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
 	{"135;175;255", "", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
 	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
 	{"175;175;215", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
@@ -775,6 +775,7 @@ var (
 	strikeRun = regexp.MustCompile(`\x1b\[38;2;128;128;129m`)
 	linkURL   = regexp.MustCompile(`\x1b\[38;2;128;128;130m([^\x1b]*)\x1b\[0m`)
 	divFence  = regexp.MustCompile(`^\x1b\[38;2;135;175;176m[^\x1b]*\x1b\[0m$`)
+	codeRun   = regexp.MustCompile(`\x1b\[38;2;255;175;135m`) // inline code: bat drops a theme's background
 	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m>\s*\x1b\[0m`)
 	escaped   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~^=:<>@$])")
 )
@@ -790,6 +791,7 @@ func hideMarkers(line string, code bool) string {
 	line = markerRun.ReplaceAllString(line, "")
 	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
 	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
+	line = codeRun.ReplaceAllString(line, "\x1b[38;2;255;175;135;48;2;58;58;58m")
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 	return quoteMark.ReplaceAllString(line, "\x1b[38;2;135;175;255m│ \x1b[0m")
 }

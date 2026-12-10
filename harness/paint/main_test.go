@@ -177,3 +177,10 @@ func TestDivGetsBar(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestInlineCodeHasBackground(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if got := colored("Run `make` now.\n"); !strings.Contains(got, "48;2;58;58;58m") {
+		t.Errorf("no background on inline code: %q", got)
+	}
+}

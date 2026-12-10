@@ -128,7 +128,7 @@ def grid(text):
 
 # Color emoji that rsvg-convert draws as a filled square, and the plain
 # glyph and color that stand in for each in the picture.
-SUBST = {"\u2705": ("\u2714", "#5fd75f"), "\u2139": ("i", "#87afff")}
+SUBST = {"\u2705": ("\u2714", "#5fd75f"), "\u2139": ("i", "#87afff"), "\u2753": ("?", "#ff5f5f")}
 
 CW, LH, PAD = 9, 19, 12  # cell width, line height, margin, in pixels
 
