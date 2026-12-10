@@ -4,8 +4,8 @@
 usage: ansi_png IN.ansi OUT.png
 
 Reads text with ANSI color codes (as `rex block capture --format vt`
-gives it), writes it as a dark HTML page beside OUT, and has headless
-Firefox photograph that page. No screen is used, so the user can keep
+gives it), writes it as an SVG beside OUT with every character in its own
+fixed cell, and has rsvg-convert draw it. No screen is used, so the user can keep
 working while the self test runs. Handles the codes the painter uses:
 true color and 256 color foreground and background, bold, dim, italic,
 underline, strikeout, reverse and reset.
@@ -77,42 +77,6 @@ def wide(ch, after):
     return unicodedata.east_asian_width(ch) in ("W", "F") or after == "\ufe0f"
 
 
-def cells(text):
-    """Escapes text for HTML and gives each wide character two columns."""
-    out = []
-    for i, ch in enumerate(text):
-        after = text[i + 1] if i + 1 < len(text) else ""
-        if ch == "\ufe0f":
-            continue
-        if wide(ch, after):
-            out.append('<span style="display:inline-block;width:2ch;text-align:center">%s</span>' % html.escape(ch + ("\ufe0f" if after == "\ufe0f" else "")))
-        elif 0x2190 <= ord(ch) < 0x2C00:
-            # a symbol the font may draw wide, such as ✔: hold it to one column
-            out.append('<span style="display:inline-block;width:1ch">%s</span>' % html.escape(ch))
-        else:
-            out.append(html.escape(ch))
-    return "".join(out)
-
-
-def style(state):
-    fg, bg = state.get("fg", FG), state.get("bg", "")
-    if state.get("rev"):
-        fg, bg = bg or BG, fg
-    css = ["color:" + fg]
-    if bg:
-        css.append("background:" + bg)
-    if state.get("bold"):
-        css.append("font-weight:bold")
-    if state.get("dim"):
-        css.append("opacity:.6")
-    if state.get("italic"):
-        css.append("font-style:italic")
-    deco = [d for d, k in (("underline", "under"), ("line-through", "strike")) if state.get(k)]
-    if deco:
-        css.append("text-decoration:" + " ".join(deco))
-    return ";".join(css)
-
-
 HINT = "Jump to bottom"
 
 
@@ -137,22 +101,69 @@ def cut_hint(line):
     return "".join(out)
 
 
-def to_html(text):
-    out, state = [], {}
+def grid(text):
+    """The page as rows of cells: (character, columns, state)."""
+    rows, state = [], {}
     for line in text.split("\n"):
         line = FORWARD.sub(lambda m: " " * int(m.group(1) or 1), line)  # vt writes runs of spaces as cursor moves
         line = OTHER.sub("", line)
         line = cut_hint(line)
         pos, row = 0, []
+
+        def add(chunk):
+            for i, ch in enumerate(chunk):
+                if ch == "\ufe0f":
+                    continue
+                after = chunk[i + 1] if i + 1 < len(chunk) else ""
+                row.append((ch + ("\ufe0f" if after == "\ufe0f" else ""), 2 if wide(ch, after) else 1, dict(state)))
+
         for m in SGR.finditer(line):
-            if m.start() > pos:
-                row.append('<span style="%s">%s</span>' % (style(state), cells(line[pos:m.start()])))
+            add(line[pos:m.start()])
             apply(state, m.group(1))
             pos = m.end()
-        if pos < len(line):
-            row.append('<span style="%s">%s</span>' % (style(state), cells(line[pos:])))
-        out.append("".join(row))
-    return out
+        add(line[pos:])
+        rows.append(row)
+    return rows
+
+
+CW, LH, PAD = 9, 19, 12  # cell width, line height, margin, in pixels
+
+
+def to_svg(rows):
+    """Every character sits in its own cell, so a font that draws a glyph
+    wider or narrower never moves the next one."""
+    width = PAD * 2 + CW * max([sum(c[1] for c in r) for r in rows] + [80])
+    height = PAD * 2 + LH * max(len(rows), 1)
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">' % (width, height),
+           '<rect width="100%%" height="100%%" fill="%s"/>' % BG,
+           '<g font-family="Menlo, Monaco, monospace" font-size="15" xml:space="preserve">']
+    for y, row in enumerate(rows):
+        col, top = 0, PAD + y * LH
+        for ch, w, st in row:
+            fg, bg = st.get("fg", FG), st.get("bg", "")
+            if st.get("rev"):
+                fg, bg = bg or BG, fg
+            x = PAD + col * CW
+            if bg:
+                out.append('<rect x="%d" y="%d" width="%d" height="%d" fill="%s"/>' % (x, top, w * CW, LH, bg))
+            if ch.strip():
+                attrs = ['x="%.1f"' % (x + w * CW / 2), 'y="%d"' % (top + 14), 'fill="%s"' % fg, 'text-anchor="middle"']
+                if st.get("bold"):
+                    attrs.append('font-weight="bold"')
+                if st.get("italic"):
+                    attrs.append('font-style="italic"')
+                if st.get("dim"):
+                    attrs.append('opacity="0.6"')
+                deco = [d for d, k in (("underline", "under"), ("line-through", "strike")) if st.get(k)]
+                if deco:
+                    attrs.append('text-decoration="%s"' % " ".join(deco))
+                out.append("<text %s>%s</text>" % (" ".join(attrs), html.escape(ch)))
+            for k, dy in (("under", 16), ("strike", 9)):  # rsvg draws no text-decoration: lines by hand
+                if st.get(k):
+                    out.append('<rect x="%d" y="%d" width="%d" height="1" fill="%s"/>' % (x, top + dy, w * CW, fg))
+            col += w
+    out.append("</g></svg>")
+    return "\n".join(out)
 
 
 def main():
@@ -164,21 +175,13 @@ def main():
         return 1
     src, png = sys.argv[1], os.path.abspath(sys.argv[2])
     with open(src, encoding="utf-8", errors="replace") as f:
-        rows = to_html(f.read().rstrip("\n"))
-    page = png[:-4] + ".html"
-    with open(page, "w", encoding="utf-8") as f:
-        f.write('<!doctype html><meta charset="utf-8"><style>body{margin:0;background:%s}'
-                'pre,pre *{font-family:Menlo,Monaco,"SF Mono",Courier,monospace!important}pre{margin:0;padding:12px;font-size:15px;line-height:1.25;color:%s}</style>'
-                "<pre>%s</pre>" % (BG, FG, "\n".join(rows)))
-    profile = os.path.expanduser("~/tmp/paint_selftest_ffprofile")
-    os.makedirs(profile, exist_ok=True)
-    height = 24 + 19 * max(len(rows), 1)
-    ff = "/Applications/Firefox.app/Contents/MacOS/firefox"
-    run = subprocess.run([ff, "--headless", "--no-remote", "--profile", profile,
-                          "--window-size=1400,%d" % height, "--screenshot", png, "file://" + page],
-                         capture_output=True, timeout=60)
-    if not os.path.exists(png):
-        print("ansi_png: firefox made no picture: %s" % run.stderr.decode()[-300:], file=sys.stderr)
+        rows = grid(f.read().rstrip("\n"))
+    svg = png[:-4] + ".svg"
+    with open(svg, "w", encoding="utf-8") as f:
+        f.write(to_svg(rows))
+    run = subprocess.run(["rsvg-convert", "-o", png, svg], capture_output=True, timeout=60)
+    if run.returncode != 0 or not os.path.exists(png):
+        print("ansi_png: rsvg-convert made no picture: %s" % run.stderr.decode()[-300:], file=sys.stderr)
         return 1
     return 0
 

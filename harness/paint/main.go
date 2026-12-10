@@ -446,6 +446,9 @@ func colored(text string) string {
 			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
 				line = "\x1b[38;2;" + divColor(open[len(open)-1]) + "m▎\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
 			}
+			if len(open) > 0 && strings.TrimSpace(open[len(open)-1]) == "$$" {
+				line = "\x1b[38;2;175;135;215m┃\x1b[0m " + line // display math: a purple bar marks the block
+			}
 			if inCode(open) {
 				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
 			}

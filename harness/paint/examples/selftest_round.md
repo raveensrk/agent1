@@ -11,10 +11,12 @@ closed for you.
 1. Run `~/repos/agent1/harness/paint/selftest_shots begin`: it empties
    `~/tmp/paint_selftest/` and prints a token.
 2. Run `~/.local/bin/agent1-paint show --painted`. Then print, as one
-   block of text: the line `SELFTEST-START <token>`, the output exactly, and the line
-   `SELFTEST-END <token>`. Go straight on to the next tool call in the same
-   turn: text printed before a tool call is a finished block, so the mod
-   paints it at once. Never wait for the user.
+   block of text: the line `SELFTEST-START <token>` and the output exactly.
+   Run `true`, then print the line `SELFTEST-END <token>` as a block of its
+   own: the painter puts footnotes at the end of a block, and they must
+   come before the end mark. Go straight on to the next tool call in the
+   same turn: text printed before a tool call is a finished block, so the
+   mod paints it at once. Never wait for the user.
 3. Run `~/repos/agent1/harness/paint/selftest_shots take`. It scrolls up
    to the start mark, photographs page by page down to the end mark, and
    prints how many shots it took. On an error, write the result file with

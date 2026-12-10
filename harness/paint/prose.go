@@ -109,6 +109,7 @@ func prose(text string) string {
 			} else if strings.TrimSpace(line) != "" {
 				numbered = 0
 			}
+			line = letterItem.ReplaceAllString(line, "$1 ") // A.  needs two spaces in pandoc; drawn, one, as 1. has
 			line = exampleItem.ReplaceAllStringFunc(line, func(s string) string {
 				example++
 				return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", example), 1)
@@ -184,6 +185,7 @@ var (
 	taskDone    = regexp.MustCompile(`^(\s*)[-*+] \[[xX]\] `)
 	autoItem    = regexp.MustCompile(`^(\s*)#\.`)
 	exampleItem = regexp.MustCompile(`^\s*\(@\)`)
+	letterItem  = regexp.MustCompile(`^(\s*[A-Za-z][.)]) {2,}`)
 	defLine     = regexp.MustCompile(`^:\s{1,3}`)
 	rule        = regexp.MustCompile(`^\s{0,3}([-*_])(\s*[-*_]){2,}\s*$`)
 )
