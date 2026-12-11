@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Export every prompt typed into Claude Code, Codex and pi to one JSON file.
+
+Reads the local session logs:
+  Claude Code  ~/.claude/projects/**/*.jsonl
+  Codex        ~/.codex/sessions/**/*.jsonl
+  pi           ~/.pi/agent/sessions/**/*.jsonl
+
+Keeps typed text only: slash commands as typed, no skill expansions, hook
+context, tool results or subagent briefs. Drops prompts with pasted data
+(paste marker, fenced code, stack trace, `$ cmd` shell output or more
+than 20 lines). Prompts are
+unique after trimming, squeezing whitespace and folding case. Sorted largest
+first by character count.
+
+Each entry: prompt, chars, harness, first_seen, count, cwd.
+
+Options:
+  --out|-o FILE   output file (default ~/tmp/prompts.json)
+  --home DIR      read logs under DIR instead of ~ (for tests)
+  --dry-run|-n    print counts, write nothing
+
+Files read: the session logs above. File written: the --out file.
+Exit codes: 0 success, 1 failure.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+MAX_LINES = 20
+PASTE = re.compile(r"\[Pasted text #\d+|<pasted_content|\[Image #\d+\]|<image ")
+TRACE = re.compile(r"Traceback \(most recent call last\)|^\s+at \S+\(.*:\d+\)|panicked at|^\$ \S", re.M)
+NOISE = ("<", "# AGENTS.md", "Caveat:", "[Request interrupted", "Base directory for this skill",
+         "Follow ~/repos/agent1/docs/prompts/agent_brief_header.md")
+CMD = re.compile(r"<command-name>(/?[^<]*)</command-name>.*?(?:<command-args>(.*?)</command-args>)?", re.S)
+
+
+def texts(content):
+    if isinstance(content, str):
+        return [content]
+    out = []
+    for b in content or []:
+        if isinstance(b, dict) and b.get("type") in ("text", "input_text"):
+            out.append(b.get("text", ""))
+    return out
+
+
+def clean(text):
+    """Return the typed prompt, or None when it is not one."""
+    text = text.strip()
+    m = CMD.search(text) if text.startswith("<command-") else None
+    if m:
+        name = m.group(1) if m.group(1).startswith("/") else "/" + m.group(1)
+        return f"{name} {(m.group(2) or '').strip()}".strip()
+    if not text or text.startswith(NOISE):
+        return None
+    return text
+
+
+def pasted(text):
+    return bool(PASTE.search(text) or "```" in text or TRACE.search(text)
+                or text.count("\n") + 1 > MAX_LINES)
+
+
+def lines(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+    except OSError:
+        return
+
+
+def claude(home):
+    for p in (home / ".claude/projects").glob("**/*.jsonl"):
+        if "subagents" in p.parts:
+            continue
+        for r in lines(p):
+            if r.get("type") != "user" or r.get("isMeta") or r.get("isSidechain"):
+                continue
+            content = (r.get("message") or {}).get("content")
+            if isinstance(content, list) and any(
+                    isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+                continue
+            for t in texts(content):
+                yield t, r.get("timestamp", ""), r.get("cwd", "")
+
+
+def codex(home):
+    for p in (home / ".codex/sessions").glob("**/*.jsonl"):
+        cwd, sub = "", False
+        for r in lines(p):
+            pl = r.get("payload") or {}
+            if r.get("type") == "session_meta":
+                cwd = pl.get("cwd", "")
+                sub = "subagent" in json.dumps(pl.get("source", ""))
+            elif not sub and r.get("type") == "response_item" and pl.get("role") == "user":
+                for t in texts(pl.get("content")):
+                    yield t, r.get("timestamp", ""), cwd
+
+
+def pi(home):
+    for p in (home / ".pi/agent/sessions").glob("**/*.jsonl"):
+        cwd, rows = "", []
+        sub = False
+        for r in lines(p):
+            if r.get("type") == "session":
+                cwd = r.get("cwd", "")
+            elif r.get("type") == "session_info" and str(r.get("name", "")).startswith("subagent-"):
+                sub = True
+            elif r.get("type") == "message" and (r.get("message") or {}).get("role") == "user":
+                rows += [(t, r.get("timestamp", ""), cwd) for t in texts(r["message"].get("content"))]
+        if not sub:
+            yield from rows
+
+
+def collect(home):
+    seen = {}
+    for harness, gen in (("claude-code", claude), ("codex", codex), ("pi", pi)):
+        for raw, ts, cwd in gen(home):
+            text = clean(raw)
+            if text is None or pasted(text):
+                continue
+            key = " ".join(text.split()).casefold()
+            e = seen.get(key)
+            if e is None:
+                seen[key] = {"prompt": text, "chars": len(text), "harness": harness,
+                             "first_seen": ts, "count": 1, "cwd": cwd}
+                continue
+            e["count"] += 1
+            if ts and (not e["first_seen"] or ts < e["first_seen"]):
+                e.update(prompt=text, chars=len(text), harness=harness, first_seen=ts, cwd=cwd)
+    return sorted(seen.values(), key=lambda e: (-e["chars"], e["prompt"]))
+
+
+def main(argv):
+    if argv[:1] == ["help"]:
+        print(__doc__)
+        return 0
+    ap = argparse.ArgumentParser(prog="export_prompts",
+                                 description=__doc__.split("\n\n")[0],
+                                 epilog="example: export_prompts --dry-run")
+    ap.add_argument("--out", "-o", default="~/tmp/prompts.json")
+    ap.add_argument("--home", default="~")
+    ap.add_argument("--dry-run", "-n", action="store_true")
+    a = ap.parse_args(argv)
+    entries = collect(Path(a.home).expanduser())
+    by = {}
+    for e in entries:
+        by[e["harness"]] = by.get(e["harness"], 0) + 1
+    summary = ", ".join(f"{k} {v}" for k, v in sorted(by.items()))
+    out = Path(a.out).expanduser()
+    if a.dry_run:
+        print(f"would write {len(entries)} prompts ({summary}) to {out}")
+        return 0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(entries, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"wrote {len(entries)} prompts ({summary}) to {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as exc:  # noqa: BLE001
+        print(f"export_prompts: {exc}", file=sys.stderr)
+        sys.exit(1)
