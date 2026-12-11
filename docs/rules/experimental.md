@@ -116,6 +116,10 @@ An app that spans several machines or operating systems is tested on
 Docker containers that play those machines: one container each, with
 invented data, real network between them, and one taken offline mid-test.
 
+Before you add a rule, search every rule file (`rg -i` over agent1's
+`docs/rules/`, agent2 and the repo's own rules) for the same or a similar
+rule. If one exists, update it instead of adding a second one.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
