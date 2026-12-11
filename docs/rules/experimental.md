@@ -110,6 +110,10 @@ really does, start to end. Run the happy path first, then adversarial
 cases: bad input, odd sizes, empty and huge data, failures in the middle,
 keys pressed at the wrong time.
 
+An app that spans several machines or operating systems is tested on
+Docker containers that play those machines: one container each, with
+invented data, real network between them, and one taken offline mid-test.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
