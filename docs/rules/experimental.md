@@ -94,6 +94,13 @@ a wide reply back. Exempt there:
 2. Text shown as it is, such as command output, a diff or a quote of a file.
    Put it in a fenced code block.
 
+Use subagents where the harness has them and the work fits: a long build,
+independent parts that can run in parallel, or a wide search whose
+conclusion is all you need. Keep small edits, quick lookups and anything
+that needs the user's answers in the main session. Brief each subagent with
+[agent_brief_header.md](../prompts/agent_brief_header.md), and check its
+work yourself before you report it done.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
