@@ -62,6 +62,25 @@ measured time, a picture of the screen.
 - A factor with no proof is marked `not measured`. It gets no number, and
   the report says what would measure it. Never guess a number.
 
+### A TUI
+
+A TUI is tested at the 4 sizes in
+[tui.md](../../docs/rules/tui.md#testing), which also says when a size
+passes. The judge adds:
+
+1. Rex: one tab, opened with `--focus=false`, split into 4 panes: full,
+   1/2 width, 1/2 height, 1/4. Never tmux while Rex is there.
+2. Each pane runs on its own sandbox under `~/tmp`: its own data folder
+   and env vars, so no two panes share state.
+3. The same steps run in all 4 panes in parallel.
+4. Proof for Appearance: `screencapture` of the Rex window at each key
+   step, such as the main screen, the help page, a search match and after a
+   resize. Each picture shows all 4 panes.
+5. When done, close the tab. The pictures stay in `~/tmp` and the report
+   names them.
+6. No Rex: 4 tmux panes at the same sizes, read back as text. Appearance
+   is then marked `no screenshot` in the report.
+
 ## Score
 
 - Each factor: 0 to 10, with one line of why.
