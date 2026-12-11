@@ -70,12 +70,16 @@ passes. The judge adds:
 
 1. Rex: one tab, opened with `--focus=false`, split into 4 panes: full,
    1/2 width, 1/2 height, 1/4. Never tmux while Rex is there.
+   Read each pane's size with `rex capture` first. A pane under the app's
+   minimum size gets a full-size pane via `rex zoom` instead.
 2. Each pane runs on its own sandbox under `~/tmp`: its own data folder
    and env vars, so no two panes share state.
 3. The same steps run in all 4 panes in parallel.
 4. Proof for Appearance: `screencapture` of the Rex window at each key
    step, such as the main screen, the help page, a search match and after a
-   resize. Each picture shows all 4 panes.
+   resize. Each picture shows all 4 panes. If the window is on another
+   Space, bring it to the front once before the first picture, and say so
+   in the report.
 5. When done, close the tab. The pictures stay in `~/tmp` and the report
    names them.
 6. No Rex: 4 tmux panes at the same sizes, read back as text. Appearance
