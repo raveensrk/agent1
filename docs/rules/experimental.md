@@ -105,6 +105,11 @@ Keep the main session neat. Hand file dumps, long logs and trial-and-error
 to a subagent, and bring back only its conclusion. Show the user results
 and decisions, not the steps it took to reach them.
 
+Test with real-world use cases acted out on invented data: the jobs a user
+really does, start to end. Run the happy path first, then adversarial
+cases: bad input, odd sizes, empty and huge data, failures in the middle,
+keys pressed at the wrong time.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
