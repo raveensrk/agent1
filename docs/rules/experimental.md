@@ -101,6 +101,10 @@ that needs the user's answers in the main session. Brief each subagent with
 [agent_brief_header.md](../prompts/agent_brief_header.md), and check its
 work yourself before you report it done.
 
+Keep the main session neat. Hand file dumps, long logs and trial-and-error
+to a subagent, and bring back only its conclusion. Show the user results
+and decisions, not the steps it took to reach them.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
