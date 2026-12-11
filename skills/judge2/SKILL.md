@@ -75,9 +75,24 @@ measured time, a picture of the screen.
 A round is one run of steps 2 to 5. A failed round is followed by fixes and
 a new round, 5 rounds at most.
 
-1. The judge never fixes. After a failed report, the session that ran the
-   skill fixes the gaps and bugs, then runs steps 2 to 5 again on the changed
-   work.
+1. The judge never fixes. After a failed report, fix and test before the
+   next round:
+    1. Fix: the session starts one fix subagent for the round. Its brief
+       starts with
+       [agent_brief_header.md](../../docs/prompts/agent_brief_header.md),
+       then lists every gap and bug from the report. It edits in place and
+       does not commit.
+    2. Test: the session writes its own check before it reads how the
+       subagent tested: a check per bug, a fresh read of each gap's place,
+       and the tests near the changed files only, never the full suite. The
+       subagent's own tests do not count
+       ([independent_check.md](../../docs/rules/independent_check.md)).
+    3. Check failed: send only the failing lines back to the same subagent,
+       2 tries at most. Still failing: go on, and the next report names the
+       fix that failed.
+    4. Check passed: the session commits the round, such as
+       `fix: judge2 round 2 gaps`, then runs steps 2 to 5 again on the
+       changed work.
 2. Stop at the first pass, or after round 5.
 3. Keep the same factors in every round, so the scores can be compared.
 4. A new round reads the changed work fresh and gets new proof. It never
@@ -86,7 +101,8 @@ a new round, 5 rounds at most.
    it at round 1.
 6. No user to ask: one round only. The caller decides what to fix.
 7. The last reply has one table with a row for each round: the overall
-   score, each factor's score, and what was fixed before it. After round 5
+   score, each factor's score, what was fixed before it, the check result
+   (pass, or the fix that failed) and any regressions it found. After round 5
    with no pass, say so and list the gaps left.
 
 ## Report
