@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# harness-check: {"id": "markdown_bare_path", "applies": ["*.md", "!**/archive/**", "!**/deck/**", "!**/content/**", "!**/notes/**"], "quadrant": "feedback/computational"}
+# harness-check: {"id": "markdown_bare_path", "applies": ["*.md", "!**/archive/**", "!**/deck/**", "!**/content/**", "!**/notes/**", "!**/man/**"], "quadrant": "feedback/computational"}
 """File paths in markdown prose must be markdown links.
 
 docs/triggered_rules/markdown.md: a path is written as [name](path), not as bare text. Fenced code
 blocks, indented blocks and inline code spans are skipped - a path inside a
 command example is not prose. Directories are skipped too: the rule is about
 files you can open. Notes and content archives are out of scope; the rule is
-about what the agent writes.
+about what the agent writes. Man page sources (man/) are skipped: pandoc
+prints a link as text plus its raw target, so a plain path reads better.
 
     markdown_bare_path.py FILE...      (or paths on stdin)
 """
