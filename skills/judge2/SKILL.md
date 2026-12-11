@@ -119,10 +119,13 @@ a new round, 5 rounds at most.
 5. Work this session did not make: ask once before the first fix. A no ends
    it at round 1.
 6. No user to ask: one round only. The caller decides what to fix.
-7. The last reply has one table with a row for each round: the overall
-   score, each factor's score, what was fixed before it, the check result
-   (pass, or the fix that failed) and any regressions it found. After round 5
-   with no pass, say so and list the gaps left.
+7. Every round ends with a reply that shows its score: the overall score,
+   pass or fail, and one table with a row for each round so far: the
+   overall score, each factor's score, what was fixed before it, the check
+   result (pass, or the fix that failed) and any regressions it found. Show
+   it the moment the round ends, also when the judge ran as a subagent,
+   before any fix starts. After round 5 with no pass, say so and list the
+   gaps left.
 
 ## Report
 
