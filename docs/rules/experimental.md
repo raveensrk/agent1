@@ -124,7 +124,7 @@ rule. If one exists, update it instead of adding a second one.
 
 When a task ends, look back over the session for one way to improve agent1: a
 missing, wrong or ignored rule, a manual step a script could do, a wasted turn.
-Add it silently as a task: `task-router-2 --db shared add "<title>" --list ideas
+Add it silently as a task: `task-router-2 --db personal add "<title>" --list ideas
 --path ~/repos/<repo> --tag
 ai_agent_self_improvement_idea --tag <rule|skill|bug|feature> --note-file <f>`.
 The note is a full brief a new session can start from alone: what happened,
