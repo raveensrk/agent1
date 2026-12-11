@@ -15,6 +15,14 @@ Personal notes. Copy terms into prompts. Agents do not treat this file as rules.
 
 ## Shared Vocabulary
 
+- Emulate
+- Simulate
+- Container
+- Virtual Machine
+- https://specstory.com/learning/glossary
+- Happy path
+- adversarial testing
+- Red teaming
 - honored
 - synchronize
 - override
