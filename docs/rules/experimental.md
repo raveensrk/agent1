@@ -99,7 +99,9 @@ independent parts that can run in parallel, or a wide search whose
 conclusion is all you need. Keep small edits, quick lookups and anything
 that needs the user's answers in the main session. Brief each subagent with
 [agent_brief_header.md](../prompts/agent_brief_header.md), and check its
-work yourself before you report it done.
+work yourself before you report it done. Run independent parts in parallel:
+one subagent per part, each in its own git worktree and branch, landed on
+main one at a time.
 
 Keep the main session neat. Hand file dumps, long logs and trial-and-error
 to a subagent, and bring back only its conclusion. Show the user results
