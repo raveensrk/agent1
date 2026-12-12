@@ -114,6 +114,10 @@ What goes where:
   screens, commands and design decisions. No source paths, line numbers,
   test names, function names or language-specific build steps.
 
+- It says how things are, not when they became so: no date stamps such as
+  "Decided 2026-12-12" or "Planned on ..." on a decision or a section.
+  Git keeps the history; dated working history goes in `docs/notes/`.
+
 - The manual is for people; it may show how to run a command, but usage itself
   stays in `--help`, and the manual links to it.
 
