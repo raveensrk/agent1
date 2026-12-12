@@ -107,6 +107,21 @@ Keep the main session neat. Hand file dumps, long logs and trial-and-error
 to a subagent, and bring back only its conclusion. Show the user results
 and decisions, not the steps it took to reach them.
 
+Docs go in their own lane. A project's docs are `docs/`, `README.md` and
+`AGENTS.md`; a docs subagent owns them.
+
+1. A tiny fix stays in the main session: 5 changed lines or fewer, in one
+   file (`git diff --numstat`). Anything bigger goes to the docs subagent.
+2. Start it as soon as the code change is clear, in parallel, in its own
+   git worktree and branch. It lands on main after the code does.
+3. It runs the [docs skill](../../skills/docs) in update mode. Its brief
+   starts with [agent_brief_header.md](../prompts/agent_brief_header.md)
+   and gives the code diff and what changed.
+4. Before it lands, the main agent reads its diff, runs `harness/lint.py`
+   on the changed files, and checks the docs match the code.
+5. A harness with no subagents does the docs work in the main session, as
+   a separate step at the end of the task.
+
 Test with real-world use cases acted out on invented data: the jobs a user
 really does, start to end. Run the happy path first, then adversarial
 cases: bad input, odd sizes, empty and huge data, failures in the middle,
