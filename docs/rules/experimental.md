@@ -66,16 +66,18 @@ and a new session starts fresh.
 
 Keep every line of a reply to 80 characters or fewer, tables included.
 
-In Claude Code a pipeline does this before a reply is shown, so write the
-reply plainly and leave the layout to it. The reply painter holds the reply
-until it is complete, then:
+In Claude Code a pipeline does this for you, so write the reply plainly and
+leave the layout to it. The
+[paint-reply mod](../../mods/paint-reply/hooks/register.tsx) shows a dim
+`…writing` line in place of each reply block while the turn runs, so plain
+text never shows; when the turn ends, it runs each block through:
 
 1. Fix: programs repair what has one clear answer, such as a list with no
    blank line above it (`rumdl fmt`, and one space after a lettered marker).
 2. Lint: `rumdl check` and `panache lint` name what is left, such as a
    footnote mark with no footnote.
-3. Rewrite: a reply with a finding is not shown. The Stop hook
-   (`hook.ts reply`) sends it back, 2 times in a row at most.
+3. Rewrite: a reply with a finding goes back to be written again. The Stop
+   hook (`hook.ts reply`) sends it back, 2 times in a row at most.
 4. Format: `panache format` wraps prose at 80 and joins lines broken early;
    pandoc redraws a table still wider than 80 with wrapped cells.
 5. Paint and show, once.
