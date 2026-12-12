@@ -107,6 +107,12 @@ Keep the main session neat. Hand file dumps, long logs and trial-and-error
 to a subagent, and bring back only its conclusion. Show the user results
 and decisions, not the steps it took to reach them.
 
+When you start an agent in a new terminal tab or window, end its prompt
+with how to reach you: your session name, your session id, your AI agent
+harness's name (Claude Code, pi, Codex) and the line "Message me when you
+are finished or stuck. When finished, send your report, then exit."
+A subagent needs no such line; it reports back on its own.
+
 Docs go in their own lane. A project's docs are `docs/`, `README.md` and
 `AGENTS.md`; a docs subagent owns them.
 
