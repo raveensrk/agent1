@@ -64,3 +64,19 @@ test('a rebuilt painter repaints a block it painted before', async ($, on) => {
   mtime = 2
   expect(await draw()).toBe('New')
 })
+
+test('an unpainted block is held while a turn runs', async ($, on) => {
+  on('env.get', () => ({ value: '/home/demo' }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: painted, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('turn.start', () => ({ turnId: 't1' }))
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  const ui = await $.ui.mount({
+    plugin: 'paint-reply',
+    component: 'AssistantMessage',
+    surface: 'terminal',
+    props: { text: '**Hi** half', isFirstOfReply: true },
+  })
+  expect((await ui.find({ type: 'Text', text: /writing/ }))?.text).toBe('…writing')
+  expect(await ui.find({ type: 'Text', text: /half/ })).toBe(undefined)
+  await ui.unmount()
+})

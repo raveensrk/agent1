@@ -3,6 +3,6 @@ export type Line = Run[]
 
 declare module 'claude-code' {
   interface PluginState {
-    'paint-reply': { last: Shaped<string> }
+    'paint-reply': { last: Shaped<string>; busy: Shaped<boolean> }
   }
 }

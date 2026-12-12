@@ -1,6 +1,8 @@
 // paint-reply: paints each assistant reply block in place with agent1-paint
 // (bat, Pandoc syntax), since Claude Code ignores MessageDisplay output.
 // /paint-pane also opens a pane with the last reply painted.
+// While a main-loop turn runs, a block not yet painted is held behind a dim
+// line, so plain text never shows before the painted one.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -9,6 +11,7 @@ import { parse } from './parse'
 
 const PANE = 'paint-pane'
 const last = atom({ plugin: 'paint-reply', key: 'last' } as const, '', { shape: 'last-1' })
+const busy = atom({ plugin: 'paint-reply', key: 'busy' } as const, false, { shape: 'busy-1' })
 const cache = new Map<string, Line[]>()
 let built = -1 // the painter's mtime when the cache was filled
 
@@ -57,10 +60,19 @@ export const register: Register = on => {
     return { text: 'Painted reply pane opened.' }
   })
 
+  // A main-loop turn holds unpainted blocks; its end, by any reason, frees them.
+  on('turn.start', async ($, e, next) => {
+    if (!e.agentId) await update($, busy, () => true)
+    return next(e)
+  })
+
   // Only the text is kept: the pane paints it when drawn.
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
-    if (!e.agentId && e.answer.trim()) await update($, last, () => e.answer)
+    if (!e.agentId) {
+      if (e.answer.trim()) await update($, last, () => e.answer)
+      await update($, busy, () => false)
+    }
     return done
   })
 
@@ -68,15 +80,18 @@ export const register: Register = on => {
   // does not. A painter that fails leaves the block as Claude Code draws it.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || e.props.isSummary || !e.props.text.trim()) return next(e)
-    const lines = await paint($, e.props.text)
-    if (!lines) return next(e)
     const { Box, Text } = $.ui.resolve(e)
+    const held = (await read($, busy)) && !cache.has(e.props.text)
+    const lines = held ? null : await paint($, e.props.text)
+    if (!held && !lines) return next(e)
     return (
       <Box flexDirection="row" marginTop={1}>
         <Box width={2} flexShrink={0}>
           <Text>{e.props.isFirstOfReply ? '●' : ' '}</Text>
         </Box>
-        <Box flexDirection="column" flexGrow={1}>{drawLines(Text, lines)}</Box>
+        <Box flexDirection="column" flexGrow={1}>
+          {lines ? drawLines(Text, lines) : <Text dimColor>…writing</Text>}
+        </Box>
       </Box>
     )
   })
