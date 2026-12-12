@@ -5,7 +5,8 @@ pushed. Switch: `/git-squash-suggest off|ask|auto`; the mode heads this
 section.
 
 - `ask`: ask once, squash only after a yes.
-- `auto` (the default): squash without asking, backup ref first, then show
+- `off` (the default): no squash suggestions.
+- `auto`: squash without asking, backup ref first, then show
   the new diff. Wherever this rule says "ask", auto squashes instead.
 
 ### A fixup

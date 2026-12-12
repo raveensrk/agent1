@@ -6,7 +6,7 @@
  * Same shape as telegraph.ts; the rule is appended, never replaced.
  *
  * Config: ~/.local/state/agent1/git_squash.json {"mode": "off|ask|auto"}, one
- * switch for every harness. Absent or malformed means auto, the chosen default.
+ * switch for every harness. Absent or malformed means off, the default.
  * An old {"enabled": true} reads as auto, {"enabled": false} as off.
  */
 import { execFileSync } from "node:child_process";
@@ -25,9 +25,9 @@ export function readMode(path = CONFIG_PATH): Mode {
 	try {
 		const c = JSON.parse(readFileSync(path, "utf8")) as { mode?: unknown; enabled?: unknown };
 		if (MODES.includes(c.mode as Mode)) return c.mode as Mode;
-		return c.enabled === false ? "off" : "auto";
+		return c.enabled === true ? "auto" : "off";
 	} catch {
-		return "auto";
+		return "off";
 	}
 }
 

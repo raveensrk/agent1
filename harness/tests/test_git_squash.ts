@@ -12,9 +12,9 @@ import { CONFIG_PATH, fixupHint, jobHint, lastIds, backupRefs, readEnabled, read
 
 const dir = mkdtempSync(join(homedir(), "tmp/git-squash-test-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
-assert.equal(readMode(join(dir, "absent.json")), "auto", "default is auto");
+assert.equal(readMode(join(dir, "absent.json")), "off", "default is off");
 writeFileSync(join(dir, "broken.json"), "{not json");
-assert.equal(readMode(join(dir, "broken.json")), "auto");
+assert.equal(readMode(join(dir, "broken.json")), "off");
 writeFileSync(join(dir, "old_on.json"), '{"enabled": true}');
 assert.equal(readMode(join(dir, "old_on.json")), "auto", "old on reads as auto");
 writeFileSync(join(dir, "old_off.json"), '{"enabled": false}');
