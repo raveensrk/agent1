@@ -24,6 +24,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { API, JEV_TIMEOUT_MS, MODEL } from "./question_judge.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export const SWITCH_PATH = join(homedir(), ".local/state/agent1/prompt_check.json");
 export const LOG_PATH = join(homedir(), ".local/state/agent1/prompt_check.jsonl");
@@ -197,3 +198,6 @@ export function lastClaudeReply(transcript: string): string {
 	}
 	return "";
 }
+
+/** pi is not wired yet: Claude Code runs this check through hook.ts. */
+export default function (_pi: ExtensionAPI) {}
