@@ -36,6 +36,16 @@ overrides any default to branch before committing on main. Larger work, and
 any second session on the repo ([Parallel sessions](parallel_sessions.md)),
 still takes a branch.
 
+## Squash and Fix Up
+
+Keep history clean: squash and fix up unpushed commits as needed, without
+asking. A fix to your own last commit (a typo, a failing test) is folded into
+it; small commits of one job become one commit. Never rewrite pushed commits
+or commits this session did not make. Save a backup ref first
+(`git update-ref refs/backup/squash-<short-id> HEAD`), never use `rebase -i`,
+and say in the reply what was squashed. The step-by-step method is in
+[git_squash.md](../../harness/extensions/git_squash.md).
+
 ## Landing a Branch
 
 Never suggest opening a PR. In every repo, once work is committed on a branch other than main, suggest landing it locally as one step and wait for a yes:
