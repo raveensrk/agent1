@@ -1,6 +1,10 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -74,5 +78,56 @@ func TestGridWithManyMediumColumns(t *testing.T) {
 		if !strings.Contains(got, cell) {
 			t.Errorf("%q wrapped", cell)
 		}
+	}
+}
+
+const narrowTable = "| ID     | Pri | Due        | Tags                 |\n" +
+	"| ------ | --- | ---------- | -------------------- |\n" +
+	"| `r1wb` | C   | 2026-12-03 | web, raveenkumar_com |\n"
+
+// paintedTable runs a table through the whole pipeline, painted by bat in a
+// sandbox home, and returns the lines a user sees: colors taken out, and the
+// backslashes escape adds dropped, as Claude Code's renderer drops them.
+func paintedTable(t *testing.T, in string) []string {
+	if _, err := exec.LookPath("bat"); err != nil {
+		t.Skip("bat not found")
+	}
+	t.Setenv("HOME", t.TempDir())
+	text, _ := format(in)
+	out := ansi.ReplaceAllString(colored(text), "")
+	out = regexp.MustCompile(`\\(.)`).ReplaceAllString(out, "$1")
+	t.Log("\n" + out)
+	return strings.Split(strings.TrimRight(out, "\n"), "\n")
+}
+
+// TestPaintedTablesHideMarkers checks a narrow and a wide table come out of
+// the painter with no ** or backticks on screen, and one set of borders at
+// the same columns on every line.
+func TestPaintedTablesHideMarkers(t *testing.T) {
+	for name, in := range map[string]string{"narrow": narrowTable, "wide": codeTable} {
+		t.Run(name, func(t *testing.T) {
+			lines := paintedTable(t, in)
+			want := borders(lines[0])
+			for _, line := range lines {
+				if strings.ContainsAny(line, "*`|") {
+					t.Errorf("marker or pipe on screen: %s", line)
+				}
+				if got := borders(line); !same(got, want) || len(got) != len(want) {
+					t.Errorf("borders %v, want %v: %s", got, want, line)
+				}
+			}
+		})
+	}
+}
+
+// TestUnpaintedReplyIsRaw checks a bat that fails, such as one whose cache
+// an older bat built, leaves the reply as written, not half rendered.
+func TestUnpaintedReplyIsRaw(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "bat"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	t.Setenv("HOME", t.TempDir())
+	if got := colored(narrowTable); got != narrowTable {
+		t.Errorf("got\n%s\nwant the table as written", got)
 	}
 }

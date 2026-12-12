@@ -169,6 +169,8 @@ func batEnv() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	version, _ := exec.Command("bat", "--version").Output()
+	sum.Write(version) // a new bat cannot read an old bat's cache
 	env := []string{"BAT_CONFIG_DIR=" + root, "BAT_CACHE_PATH=" + filepath.Join(root, "cache"),
 		"COLORTERM=truecolor"}
 	for _, pair := range os.Environ() { // the user's own bat settings stay out
@@ -393,14 +395,14 @@ func colored(text string) string {
 	if err != nil {
 		return text
 	}
-	hide := markersHidden()
+	hide, raw := markersHidden(), text
 	if hide {
 		text = prose(plainTables(text))
 	}
 	lines := strings.Split(text, "\n")
 	painted, ok := paint(lines, nil, env)
 	if !ok {
-		return text
+		return raw // never the half rendered text, whose added ** would show
 	}
 	var out []string
 	var open []string
