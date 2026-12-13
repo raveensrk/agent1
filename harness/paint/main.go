@@ -1000,7 +1000,7 @@ func padHidden(row string) string {
 		case row[i] == '|' && !code && (i == 0 || row[i-1] != '\\'):
 			cell := row[start:i]
 			b.WriteString(cell)
-			b.WriteString(strings.Repeat(" ", len(cell)-len(cellMarkers.ReplaceAllString(cell, ""))))
+			b.WriteString(strings.Repeat(" ", max(cols(cell)-shown(cell), 0)))
 			start = i
 		}
 	}
@@ -1008,7 +1008,8 @@ func padHidden(row string) string {
 	return b.String()
 }
 
-func shown(cell string) int { return cols(cellMarkers.ReplaceAllString(cell, "")) }
+// shown is the columns a cell shows: markers and span markup hidden.
+func shown(cell string) int { return cols(cellMarkers.ReplaceAllString(spanText(cell), "")) }
 
 func realign(rows []string) {
 	var cells [][]string

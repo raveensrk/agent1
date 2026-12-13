@@ -131,3 +131,26 @@ func TestUnpaintedReplyIsRaw(t *testing.T) {
 		t.Errorf("got\n%s\nwant the table as written", got)
 	}
 }
+
+// A table's box is as wide as the text it shows: span markup is not counted.
+func TestTableSizedBySpanText(t *testing.T) {
+	for _, in := range []string{
+		"| [g [r]{.red} g]{.green} |\n|---|\n| x |",
+		"| [cell long text here]{.red} | x |\n|---|---|\n| a | b |",
+		"| [**ok**]{.success} | 漢字 |\n|---|---|\n| a | b |",
+	} {
+		lines := strings.Split(plainTables(in), "\n")
+		top := cols(lines[0])
+		for _, l := range lines[1:] {
+			if w := cols(unmarked(cellMarkers.ReplaceAllString(spanText(l), ""))); w != top {
+				t.Errorf("%q: row %q shows %d columns, box is %d", in, l, w, top)
+			}
+		}
+		if !strings.Contains(lines[1], "]{") {
+			t.Errorf("%q: span markup lost, cell would not be colored: %q", in, lines[1])
+		}
+	}
+	if w := widest([]string{"| [cell long text here]{.red} |"}); w != 23 {
+		t.Errorf("widest counts span markup: %d", w)
+	}
+}

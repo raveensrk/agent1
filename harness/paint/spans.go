@@ -110,7 +110,9 @@ func allSpans(line string) [][]int {
 			open := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
 			if i+1 < len(line) && line[i+1] == '{' {
-				if k := strings.IndexAny(line[i+2:], "}\n"); k >= 0 && line[i+2+k] == '}' {
+				// the attribute list ends at the first }; one that meets a bracket
+				// or the line end first is no span, so its text stays as written
+				if k := strings.IndexAny(line[i+2:], "}[]\n"); k >= 0 && line[i+2+k] == '}' {
 					spans = append(spans, []int{open, i + 3 + k, open + 1, i, i + 2, i + 2 + k})
 					i += 2 + k
 				}

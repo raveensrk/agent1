@@ -142,7 +142,7 @@ func lint(text string) []finding {
 func widest(lines []string) int {
 	most := 0
 	for _, line := range lines {
-		if n := utf8.RuneCountInString(line); n > most {
+		if n := cols(spanText(line)); n > most { // what shows: span markup hidden
 			most = n
 		}
 	}

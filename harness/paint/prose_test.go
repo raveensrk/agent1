@@ -214,3 +214,18 @@ func TestNestedSpanInColorDiv(t *testing.T) {
 		}
 	}
 }
+
+// Broken span markup is left as written: no character of it vanishes.
+func TestBrokenSpanKeepsText(t *testing.T) {
+	for in, want := range map[string]string{
+		"[a [b]{.red c]{.green} z": "a [b]{.red c z",
+		"[a [b]{.red} c z":         "[a b c z",
+		"[x]{":                     "[x]{",
+		"[x]{.red":                 "[x]{.red",
+		"]{.red}":                  "]{.red}",
+	} {
+		if got := spanText(in); got != want {
+			t.Errorf("spanText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
