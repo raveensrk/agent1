@@ -142,3 +142,13 @@ func TestWideSpanPlaceholderWidth(t *testing.T) {
 		t.Errorf("placeholder for 日本語 is %d columns, want 6", got)
 	}
 }
+
+func TestProseFootnoteInline(t *testing.T) {
+	got := prose("Footnote[^1] here.\n\n[^1]: note [n]{.note} and x^2^\n")
+	if strings.Contains(got, "{.note}") || strings.Contains(got, "^2^") {
+		t.Fatalf("footnote text not styled: %q", got)
+	}
+	if !strings.Contains(got, noteOn+"n"+dimOff) || !strings.Contains(got, "x²") {
+		t.Fatalf("footnote spans missing: %q", got)
+	}
+}

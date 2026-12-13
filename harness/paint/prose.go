@@ -42,6 +42,48 @@ func prose(text string) string {
 		out = append(out, notes...)
 		notes = nil
 	}
+	// inline styles a line's text: the body's and a footnote's alike
+	inline := func(line string) string {
+		line = refLink.ReplaceAllStringFunc(line, func(s string) string {
+			m := refLink.FindStringSubmatch(s)
+			id := m[2]
+			if id == "" {
+				id = m[1]
+			}
+			if url, ok := urls[strings.ToLower(id)]; ok {
+				return "[" + m[1] + "](" + url + ")"
+			}
+			return s
+		})
+		line = colorSpans(line) // before inline code is cut out: a span may hold code
+		line = outside(inlineCode, line, func(t string) string {
+			t = footRef.ReplaceAllStringFunc(t, func(s string) string {
+				return sup(fmt.Sprint(note(footRef.FindStringSubmatch(s)[1])))
+			})
+			t = inlineNote.ReplaceAllStringFunc(t, func(s string) string {
+				n := note(fmt.Sprintf("inline-%d", len(refs)))
+				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(n)), inlineNote.FindStringSubmatch(s)[1]))
+				return sup(fmt.Sprint(n))
+			})
+			t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return mathOn + math(texSpaces(s[1:len(s)-1])) + dimOff })
+			t = supRun.ReplaceAllStringFunc(t, func(s string) string { return sup(s[1 : len(s)-1]) })
+			t = subRun.ReplaceAllStringFunc(t, func(s string) string {
+				m := subRun.FindStringSubmatch(s)
+				return m[1] + sub(m[2])
+			})
+			t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
+			t = statusSpan.ReplaceAllStringFunc(t, func(s string) string {
+				m := statusSpan.FindStringSubmatch(s)
+				return statusOn[strings.ToLower(m[2])] + m[1] + dimOff
+			})
+			t = classSpan.ReplaceAllString(t, "$1")
+			t = citation.ReplaceAllStringFunc(t, func(s string) string {
+				return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
+			})
+			return bareLink.ReplaceAllString(t, linkOn+"$1"+linkOff)
+		})
+		return line
+	}
 	for i, line := range lines {
 		top := ""
 		if len(open) > 0 {
@@ -59,7 +101,7 @@ func prose(text string) string {
 			// a code fence or $$ opens: keep the line
 		default:
 			if m := footDef.FindStringSubmatch(line); m != nil {
-				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), m[2]))
+				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), inline(m[2])))
 				open = next
 				dropBlank = true // the note moves to the end: its blank line goes too
 				continue
@@ -69,44 +111,7 @@ func prose(text string) string {
 				dropBlank = true // pandoc draws no link definition, nor its gap
 				continue
 			}
-			line = refLink.ReplaceAllStringFunc(line, func(s string) string {
-				m := refLink.FindStringSubmatch(s)
-				id := m[2]
-				if id == "" {
-					id = m[1]
-				}
-				if url, ok := urls[strings.ToLower(id)]; ok {
-					return "[" + m[1] + "](" + url + ")"
-				}
-				return s
-			})
-			line = colorSpans(line) // before inline code is cut out: a span may hold code
-			line = outside(inlineCode, line, func(t string) string {
-				t = footRef.ReplaceAllStringFunc(t, func(s string) string {
-					return sup(fmt.Sprint(note(footRef.FindStringSubmatch(s)[1])))
-				})
-				t = inlineNote.ReplaceAllStringFunc(t, func(s string) string {
-					n := note(fmt.Sprintf("inline-%d", len(refs)))
-					notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(n)), inlineNote.FindStringSubmatch(s)[1]))
-					return sup(fmt.Sprint(n))
-				})
-				t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return mathOn + math(texSpaces(s[1:len(s)-1])) + dimOff })
-				t = supRun.ReplaceAllStringFunc(t, func(s string) string { return sup(s[1 : len(s)-1]) })
-				t = subRun.ReplaceAllStringFunc(t, func(s string) string {
-					m := subRun.FindStringSubmatch(s)
-					return m[1] + sub(m[2])
-				})
-				t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
-				t = statusSpan.ReplaceAllStringFunc(t, func(s string) string {
-					m := statusSpan.FindStringSubmatch(s)
-					return statusOn[strings.ToLower(m[2])] + m[1] + dimOff
-				})
-				t = classSpan.ReplaceAllString(t, "$1")
-				t = citation.ReplaceAllStringFunc(t, func(s string) string {
-					return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
-				})
-				return bareLink.ReplaceAllString(t, linkOn+"$1"+linkOff)
-			})
+			line = inline(line)
 			line = taskOpen.ReplaceAllString(line, "$1"+greyOn+"◯"+dimOff+" ")
 			line = taskDone.ReplaceAllString(line, "$1"+greenOn+"✔"+dimOff+" ")
 			if autoItem.MatchString(line) {
