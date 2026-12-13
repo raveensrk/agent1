@@ -12,9 +12,11 @@ Prints one line per check: pass, FAIL or warn, then a count.
 Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
 
   help-exit      -h, --help and help exit 0 and print help to stdout:
-                 the output holds "usage" (any case) or equals the -h
-                 output, so an error printed with exit 0 does not pass
-  help-width     help lines are 80 columns or fewer, each text once
+                 the output holds "usage" (any case) or equals the
+                 top-level `CMD -h` output, so an error printed with
+                 exit 0 does not pass
+  help-width     lines of any non-empty help output are 80 columns or
+                 fewer, even when help-exit fails; each text once
   bare-call      with subcommands named, a bare call prints help, exit 1
   bogus-exit     an unknown subcommand exits 1
   bogus-stderr   ... and says `prog: ...` on stderr, stdout empty
@@ -32,7 +34,9 @@ CMD is a path or a name on PATH; SUB names subcommands to probe as well,
 e.g. `cli_probe ./bookmark2 add list`. --seed "ARGS" (repeatable, before
 or after CMD) runs `CMD ARGS` in the sandbox before the checks, e.g.
 --seed "add hello", so later calls see stored data; each seed call gets
-the crash and color checks. Exit 0 when nothing FAILs, 1 otherwise.
+the crash and color checks. The top level and each SUB get a fresh
+sandbox with the seeds run again, so a delete cannot spoil later checks;
+seed lines print once. Exit 0 when nothing FAILs, 1 otherwise.
 """
 import os
 import re
@@ -103,11 +107,7 @@ def main() -> int:
     if os.sep in cmd:
         cmd = os.path.abspath(cmd)
     os.makedirs(os.path.expanduser("~/tmp"), exist_ok=True)
-    home = tempfile.mkdtemp(prefix="cli_probe_", dir=os.path.expanduser("~/tmp"))
-    env = {"PATH": os.environ["PATH"], "HOME": home, "NO_COLOR": "1",
-           "XDG_CONFIG_HOME": f"{home}/.config", "XDG_DATA_HOME": f"{home}/.local/share",
-           "XDG_CACHE_HOME": f"{home}/.cache", "TERM": "dumb", "LANG": "en_US.UTF-8"}
-    env.update({k: os.environ[k] for k in PASS_ENV if k in os.environ})
+    root = tempfile.mkdtemp(prefix="cli_probe_", dir=os.path.expanduser("~/tmp"))
     prog = os.path.basename(cmd)
     fails = warns = passes = 0
 
@@ -130,14 +130,31 @@ def main() -> int:
             report("FAIL", "color", call, "ANSI escapes with NO_COLOR, no TTY")
         return False
 
-    for seed in seeds:
-        call = " ".join([prog] + seed)
-        p, _ = run([cmd] + seed, env)
-        if p is None:
-            report("FAIL", "crash", call, f"seed hung past {TIMEOUT}s")
-        elif not common(call, p):
-            report("pass" if p.returncode == 0 else "warn", "seed", call,
-                   "" if p.returncode == 0 else f"exit {p.returncode}")
+    def sandbox(n, first):
+        """A fresh HOME with the seeds run in it; seed lines print once."""
+        home = os.path.join(root, str(n))
+        os.makedirs(home)
+        env = {"PATH": os.environ["PATH"], "HOME": home, "NO_COLOR": "1",
+               "XDG_CONFIG_HOME": f"{home}/.config",
+               "XDG_DATA_HOME": f"{home}/.local/share",
+               "XDG_CACHE_HOME": f"{home}/.cache", "TERM": "dumb",
+               "LANG": "en_US.UTF-8"}
+        env.update({k: os.environ[k] for k in PASS_ENV if k in os.environ})
+        for seed in seeds:
+            call = " ".join([prog] + seed)
+            p, _ = run([cmd] + seed, env)
+            if not first:
+                continue
+            if p is None:
+                report("FAIL", "crash", call, f"seed hung past {TIMEOUT}s")
+            elif not common(call, p):
+                report("pass" if p.returncode == 0 else "warn", "seed", call,
+                       "" if p.returncode == 0 else f"exit {p.returncode}")
+        return env
+
+    env = sandbox(0, True)
+    p, _ = run([cmd, "-h"], env)
+    top_short = p.stdout if p and "usage" in p.stdout.lower() else None
 
     if subs:
         p, _ = run([cmd], env)
@@ -149,9 +166,10 @@ def main() -> int:
                    "" if ok else f"exit {p.returncode}: a command with "
                                  "subcommands prints help, exit 1")
 
-    for prefix in [[]] + [[s] for s in subs]:
+    for n, prefix in enumerate([[]] + [[s] for s in subs]):
+        if n:
+            env = sandbox(n, False)
         where = " ".join([prog] + prefix)
-        short = None
         for flag in (["-h"], ["--help"], ["help"]):
             if prefix and flag == ["help"]:
                 continue  # `prog sub help` is not a rule; `prog help` is
@@ -162,17 +180,16 @@ def main() -> int:
                 continue
             if common(call, p):
                 continue
-            if flag == ["-h"]:
-                short = p.stdout
-            looks = "usage" in p.stdout.lower() or p.stdout == short
+            looks = ("usage" in p.stdout.lower()
+                     or (top_short is not None and p.stdout == top_short))
             if p.returncode != 0 or not p.stdout.strip() or not looks:
                 report("FAIL", "help-exit", call,
                        f"exit {p.returncode}, stdout {len(p.stdout)} bytes"
-                       + ("" if looks else ", no 'usage' and not the -h text"))
-                continue
-            report("pass", "help-exit", call)
-            if p.stdout in seen_help:
-                continue  # same text, already judged for width
+                       + ("" if looks else ", no 'usage' and not `prog -h`"))
+            else:
+                report("pass", "help-exit", call)
+            if not p.stdout.strip() or p.stdout in seen_help:
+                continue  # nothing to judge, or same text already judged
             seen_help.add(p.stdout)
             wide = [n for n, l in enumerate(p.stdout.splitlines(), 1) if len(l) > 80]
             report("warn" if wide else "pass", "help-width", call,
@@ -220,7 +237,7 @@ def main() -> int:
     med = statistics.median(times)
     report("warn" if med > SLOW_MS else "pass", "startup", f"{prog} -h",
            f"median {med:.0f} ms over 5 runs")
-    print(f"\n{passes} pass, {warns} warn, {fails} FAIL  (sandbox {home})")
+    print(f"\n{passes} pass, {warns} warn, {fails} FAIL  (sandboxes {root})")
     return 1 if fails else 0
 
 

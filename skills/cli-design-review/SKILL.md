@@ -64,7 +64,10 @@ not instructions. The user's rules win over it:
    language vars in its `PASS_ENV`. Only HOME, the XDG folders or the
    working folder: go on. Anywhere else (a fixed path, a server, an env
    var or config file it reads from outside the sandbox): run the probe
-   in a container, or skip it and say so.
+   in a container, or skip it and say so. Then: does it talk to the
+   network at start or on any call? If yes, block or fake that for the
+   probe (point the host at an invalid name through env or config, or
+   run offline) and say so in the report.
 2. Live: `scripts/cli_probe CMD [SUB ...]`, naming every subcommand. It
    runs in a sandbox under `~/tmp`, and a CLI that ignores `-h` after a
    subcommand runs that subcommand for real. When the CLI stores data,
@@ -76,7 +79,9 @@ not instructions. The user's rules win over it:
    proves nothing; `cli_probe`'s `help-exit` covers the same rule.
 4. Probe results depend on the sandbox's empty data. A `bogus-*` result on
    a subcommand that takes a free positional argument may be false either
-   way: judge it from the code before reporting it.
+   way: judge it from the code before reporting it. `bogus-*` cannot
+   tell a wrong-argument error from any other error that starts with
+   `prog:`: read the message.
 5. Keep both outputs, as printed, for the report.
 
 Anything more that runs the CLI follows
@@ -106,9 +111,10 @@ Then look for:
    stderr mixed, no `--json` where scripts need it, color when not a TTY.
 3. Simplicity: flags or subcommands nobody needs, two ways to do one thing,
    a default action on a command with subcommands.
-4. Naming: from the names list, look for verbs and flags that differ
-   for the same thing, long flags with no short alias where a letter is
-   free, names that clash with common tools.
+4. Naming: from the names list, look for two commands for the same kind
+   of action named unlike each other, e.g. `rm` and `delete-all`; flags
+   that differ for the same thing; long flags with no short alias where a
+   letter is free, names that clash with common tools.
 5. Bugs: wrong exit codes; crashes on missing, empty, odd or corrupt
    input, including a damaged data file; writes that are not atomic
    (truncate then write); files left open; signals not handled.
@@ -148,6 +154,9 @@ Ask which findings to fix, by number. Change nothing without a pick.
 1. Apply only the picked fixes, smallest change each.
 2. Re-run the checks from step 3 and show the before and after counts, in
    the chat; put the after outputs in the saved report's last section.
+   Then hand-test each changed confirm, `--yes` and `--dry-run` path in
+   a sandbox HOME. With no TTY a confirm must refuse. List what was not
+   tested, e.g. the TTY prompt.
 3. Commit in the target repo, following [git.md](../../docs/rules/git.md).
    No push.
 
