@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -106,6 +107,27 @@ next:
 // resets it after, so the span color is set again after each run.
 var emphasisRun = regexp.MustCompile(`\*{1,3}|_{1,3}`)
 
+// afterClosingRuns puts on after each emphasis run of t that closes an
+// emphasis: one with a non-space before it and a space, punctuation or the
+// end after it. A mark after an opening run would stop pandoc and bat from
+// reading the emphasis; an underscore inside a word is no emphasis at all.
+func afterClosingRuns(t, on string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range emphasisRun.FindAllStringIndex(t, -1) {
+		prev, _ := utf8.DecodeLastRuneInString(t[:m[0]])
+		next, _ := utf8.DecodeRuneInString(t[m[1]:])
+		closes := m[0] > 0 && !unicode.IsSpace(prev) &&
+			(m[1] == len(t) || unicode.IsSpace(next) || (unicode.IsPunct(next) && next != '_'))
+		b.WriteString(t[last:m[1]])
+		if closes {
+			b.WriteString(on)
+		}
+		last = m[1]
+	}
+	return b.String() + t[last:]
+}
+
 // colorSpans turns each color span of line that is not in inline code into
 // marks. The color is set again after inline code and after a closing
 // emphasis run, since bat resets the color there. An empty span draws nothing.
@@ -123,8 +145,8 @@ func colorSpans(line string) string {
 		if body == "" {
 			continue
 		}
-		on := colorOn + hex
-		body = outside(inlineCode, body, func(t string) string { return emphasisRun.ReplaceAllString(t, "$0"+on) })
+		on := colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
+		body = outside(inlineCode, body, func(t string) string { return afterClosingRuns(t, on) })
 		body = inlineCode.ReplaceAllStringFunc(body, func(c string) string { return c + on })
 		b.WriteString(on + body + dimOff)
 	}
@@ -193,7 +215,7 @@ func holdSpans(text string) (string, []spanWord) {
 					b.WriteByte(' ')
 				}
 				b.WriteRune(rune(tokenBase + len(held)))
-				b.WriteString(strings.Repeat(string(tokenFiller), max(utf8.RuneCountInString(w)-1, 0)))
+				b.WriteString(strings.Repeat(string(tokenFiller), max(cols(w)-1, 0)))
 				held = append(held, spanWord{w, n, line[m[4]:m[5]]})
 			}
 			n++
@@ -277,4 +299,31 @@ func labelInSpan(line, message string) bool {
 		}
 	}
 	return false
+}
+
+// wide reports whether r takes two terminal columns: East Asian Wide and
+// Fullwidth runes, by their main blocks.
+func wide(r rune) bool {
+	switch {
+	case r >= 0x1100 && r <= 0x115F, r >= 0x2E80 && r <= 0x303E,
+		r >= 0x3041 && r <= 0x33FF, r >= 0x3400 && r <= 0x4DBF,
+		r >= 0x4E00 && r <= 0x9FFF, r >= 0xA000 && r <= 0xA4CF,
+		r >= 0xA960 && r <= 0xA97F, r >= 0xAC00 && r <= 0xD7A3,
+		r >= 0xF900 && r <= 0xFAFF, r >= 0xFE30 && r <= 0xFE4F,
+		r >= 0xFF00 && r <= 0xFF60, r >= 0xFFE0 && r <= 0xFFE6,
+		r >= 0x20000 && r <= 0x3FFFD:
+		return true
+	}
+	return false
+}
+
+// unmarked is text with prose's marks taken out: what a heading shows.
+func unmarked(text string) string {
+	text = colorMark.ReplaceAllString(text, "")
+	return strings.Map(func(r rune) rune {
+		if r >= 0xE000 && r <= 0xE00C {
+			return -1
+		}
+		return r
+	}, text)
 }

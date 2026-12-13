@@ -60,7 +60,7 @@ func TestColorSpanInCodeStaysLiteral(t *testing.T) {
 }
 
 func TestColorSpanClassAnywhere(t *testing.T) {
-	red := colorOn + colorNames["red"]
+	red := colorOn + colorNames["red"] + colorOn
 	for _, in := range []string{"[two]{.red .bold}", "[two]{#id .red}", "[two]{.bold .red}"} {
 		if got := prose(in); got != red+"two"+dimOff {
 			t.Errorf("prose(%q) = %q", in, got)
@@ -72,14 +72,14 @@ func TestColorSpanEmptyAndNested(t *testing.T) {
 	if got := prose("a[]{.red}b"); got != "ab" {
 		t.Errorf("empty span: %q", got)
 	}
-	if got := prose("[a [b] c]{.red}"); got != colorOn+colorNames["red"]+"a [b] c"+dimOff {
+	if got := prose("[a [b] c]{.red}"); got != colorOn+colorNames["red"]+colorOn+"a [b] c"+dimOff {
 		t.Errorf("nested brackets: %q", got)
 	}
 }
 
 func TestColorSpanAfterBold(t *testing.T) {
-	green := colorOn + colorNames["green"]
-	if got := prose("[**b2** x]{.green}"); got != green+"**"+green+"b2**"+green+" x"+dimOff {
+	green := colorOn + colorNames["green"] + colorOn
+	if got := prose("[**b2** x]{.green}"); got != green+"**b2**"+green+" x"+dimOff {
 		t.Errorf("color not set again after bold: %q", got)
 	}
 }
@@ -102,5 +102,43 @@ func TestHelpListsEveryColor(t *testing.T) {
 		if !strings.Contains(short, c.name) {
 			t.Errorf("help misses %s", c.name)
 		}
+	}
+}
+
+func TestColorSpanOnlyAfterClosingEmphasis(t *testing.T) {
+	pink := colorOn + colorNames["pink"] + colorOn
+	cases := map[string]string{
+		"[*it* and b]{.pink}":                      pink + "*it*" + pink + " and b" + dimOff,
+		"[**all bold**]{.cyan}":                    colorOn + colorNames["cyan"] + colorOn + "**all bold**" + colorOn + colorNames["cyan"] + colorOn + dimOff,
+		"[*it* and `c` and **b**]{.pink} after":    pink + "*it*" + pink + " and `c`" + pink + " and **b**" + pink + dimOff + " after",
+		"[snake_case_name]{.red}":                  colorOn + colorNames["red"] + colorOn + "snake_case_name" + dimOff,
+	}
+	for in, want := range cases {
+		if got := prose(in); got != want {
+			t.Errorf("prose(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+func TestHeadingDrawsSpanColor(t *testing.T) {
+	for _, in := range []string{"Heading [hot]{.red}", "Sub [n]{.note} x"} {
+		box := headingBox(1, prose(in))
+		mid := box[1]
+		if strings.ContainsAny(mid, "\ue00c\ue007\ue003") || strings.Contains(mid, "ff5f5f") {
+			t.Errorf("heading %q leaks marks: %q", in, mid)
+		}
+		if cols(ansi.ReplaceAllString(mid, "")) != cols(ansi.ReplaceAllString(box[0], "")) {
+			t.Errorf("heading %q: middle line width differs from border", in)
+		}
+	}
+	if mid := headingBox(1, prose("H [hot]{.red} tail"))[1]; !strings.Contains(mid, "\x1b[38;2;255;95;95mhot\x1b[0m\x1b[1;38;2;255;135;255m tail") {
+		t.Errorf("heading style not set again after the span: %q", mid)
+	}
+}
+
+func TestWideSpanPlaceholderWidth(t *testing.T) {
+	text, _ := holdSpans("[日本語]{.red} x")
+	if got := cols(strings.TrimSuffix(text, " x")); got != 6 {
+		t.Errorf("placeholder for 日本語 is %d columns, want 6", got)
 	}
 }

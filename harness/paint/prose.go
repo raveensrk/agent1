@@ -168,10 +168,10 @@ const (
 	errorOn = "\ue009"
 	okOn    = "\ue00a"
 	termOn  = "\ue00b"
-	colorOn = "\ue00c" // then six hex digits: a true color span
+	colorOn = "\ue00c" // then six hex digits and colorOn again: a true color span
 )
 
-var colorMark = regexp.MustCompile("\ue00c([0-9a-f]{6})")
+var colorMark = regexp.MustCompile("\ue00c([0-9a-f]{6})\ue00c?")
 
 var marks = strings.NewReplacer(
 	linkOn, "\x1b[4;38;2;95;175;255m", linkOff, "\x1b[0m",

@@ -296,3 +296,13 @@ func TestLintUnknownSpanColor(t *testing.T) {
 		t.Errorf("want 2 unknown-span-color findings, got %d", found)
 	}
 }
+
+func TestWideSpanWrapsWithin80(t *testing.T) {
+	in := "[日本語のテキスト日本語のテキスト日本語のテキスト]{.red} followed by some more plain words that should wrap around at eighty columns ok"
+	out, _ := process(in)
+	for _, line := range strings.Split(prose(out), "\n") {
+		if w := cols(unmarked(line)); w > 80 {
+			t.Errorf("line is %d columns: %q", w, line)
+		}
+	}
+}

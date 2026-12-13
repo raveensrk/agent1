@@ -519,7 +519,7 @@ func cols(text string) int {
 	for _, r := range text {
 		switch {
 		case r == 0xFE0F:
-		case r >= 0x1F000, r == 0x2B50, r >= 0x2600 && r <= 0x27BF:
+		case r >= 0x1F000 && r < tokenBase, r == 0x2B50, r >= 0x2600 && r <= 0x27BF, wide(r):
 			n += 2
 		default:
 			n++
@@ -534,6 +534,8 @@ var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 // headingBox is the three lines that draw a heading of level in its box.
 func headingBox(level int, text string) []string {
 	st := boxStyles[min(level, len(boxStyles))-1]
+	marked := text
+	text = unmarked(text) // a span's marks take no columns
 	w := max(st.width, cols(text)+2) // each box fits its text
 	lead := " "
 	if st.fill != "" {
@@ -552,10 +554,12 @@ func headingBox(level int, text string) []string {
 	end := "\x1b[0m"
 	// the padding is no-break spaces: the mod trims a run's trailing spaces,
 	// and the fill would stop short of the right border
-	title, attrs := text, ""
-	if m := attrsAtEnd.FindStringSubmatchIndex(text); m != nil {
-		title, attrs = text[:m[0]], text[m[0]:]
+	title, attrs := marked, ""
+	if m := attrsAtEnd.FindStringSubmatchIndex(marked); m != nil {
+		title, attrs = marked[:m[0]], marked[m[0]:]
 	}
+	// a span's reset gives the heading its own style back
+	title = styled(strings.ReplaceAll(strings.ReplaceAll(title, dimOff, end+body), linkOff, end+body))
 	dim := "\x1b[38;2;108;108;108m"
 	if st.fill != "" {
 		dim = "\x1b[38;2;108;108;108;48;2;" + st.fill + "m"
