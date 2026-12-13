@@ -44,9 +44,9 @@ lettered marker (`A.  Vim`).
 
 The reply painter colors four states, so write them in a form it can see:
 warning yellow, error or danger red, success green, note blue. The forms are
-a div (`::: {.warning}`, `.error`, `.danger`, `.success`, `.note`), a label
-that starts a line (`Warning:`, `Error:`, `Success:`, `Note:`), or a line
-holding the symbol (⚠️ 🟡, ❌ 🔴, ✅ 🟢, ℹ️ 🔵).
+a div (`::: {.warning}`, `.error`, `.danger`, `.success`, `.note`) or a label
+that starts a line (`Warning:`, `Error:`, `Success:`, `Note:`). An emoji
+colors nothing; to color a whole line, wrap it in a color span.
 
 Color spans and color divs color any text: `[word]{.red}` or
 `[word]{color=#ff8800}` for inline text, down to single characters

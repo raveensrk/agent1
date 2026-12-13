@@ -181,22 +181,14 @@ Warning: the disk is nearly full.
 A warning in a div.
 :::
 
-⚠️ A line with the warning sign.
-
 @@ Status | Error | markup.status.error.pandoc
 Error: the build failed.
-
-❌ A line with the error sign.
 
 @@ Status | Success | markup.status.success.pandoc
 Success: 87 tests pass.
 
-✅ A line with the success sign.
-
 @@ Status | Note | markup.status.note.pandoc
 Note: nothing changed.
-
-ℹ️ A line with the note sign.
 
 @@ Questions | A question | markup.question.pandoc markup.recommended.pandoc markup.recommended.mark.pandoc
 ## ❓ Which editor do you use?
