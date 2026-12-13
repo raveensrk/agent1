@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -37,10 +38,6 @@ func colorWords() string {
 	}
 	return strings.Join(names, " ")
 }
-
-// anySpan is a bracketed span with an attribute list. Its text may be empty
-// and may hold one level of brackets: [a [b] c]{.red}.
-var anySpan = regexp.MustCompile(`\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\{([^}\n]*)\}`)
 
 var hexColor = regexp.MustCompile(`(?i)^#?([0-9a-f]{6}|[0-9a-f]{3})$`)
 
@@ -86,21 +83,64 @@ func spanColor(attrs string) (hex, bad string) {
 	return hex, bad
 }
 
-// spansOutsideCode returns the anySpan submatch indexes of line whose span
-// does not start inside inline code: "`[x]{.red}`" is code, not a span.
-func spansOutsideCode(line string) [][]int {
+// allSpans returns every span of line, nested ones too, sorted by start,
+// whose span does not start inside inline code: "`[x]{.red}`" is code, not a
+// span. Each is start, end, text start, text end, attrs start, attrs end. A
+// bracket stack matches them, so spans nest to any depth and plain brackets
+// may sit inside: [a [b] c]{.red}.
+func allSpans(line string) [][]int {
 	codes := inlineCode.FindAllStringIndex(line, -1)
-	var keep [][]int
-next:
-	for _, m := range anySpan.FindAllStringSubmatchIndex(line, -1) {
-		for _, c := range codes {
-			if m[0] > c[0] && m[0] < c[1] {
-				continue next
+	var spans [][]int
+	var stack []int
+	for i := 0; i < len(line); i++ {
+		for len(codes) > 0 && codes[0][1] <= i {
+			codes = codes[1:]
+		}
+		if len(codes) > 0 && i == codes[0][0] {
+			i = codes[0][1] - 1
+			continue
+		}
+		switch line[i] {
+		case '[':
+			stack = append(stack, i)
+		case ']':
+			if len(stack) == 0 {
+				continue
+			}
+			open := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if i+1 < len(line) && line[i+1] == '{' {
+				if k := strings.IndexAny(line[i+2:], "}\n"); k >= 0 && line[i+2+k] == '}' {
+					spans = append(spans, []int{open, i + 3 + k, open + 1, i, i + 2, i + 2 + k})
+					i += 2 + k
+				}
 			}
 		}
-		keep = append(keep, m)
 	}
-	return keep
+	sort.Slice(spans, func(a, b int) bool { return spans[a][0] < spans[b][0] })
+	return spans
+}
+
+// spansOutsideCode returns the outermost spans of line, as allSpans does.
+func spansOutsideCode(line string) [][]int {
+	var top [][]int
+	for _, m := range allSpans(line) {
+		if len(top) == 0 || m[0] >= top[len(top)-1][1] {
+			top = append(top, m)
+		}
+	}
+	return top
+}
+
+// spanText is line with every span's markup taken out: what it shows.
+func spanText(line string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range spansOutsideCode(line) {
+		b.WriteString(line[last:m[0]] + spanText(line[m[2]:m[3]]))
+		last = m[1]
+	}
+	return b.String() + line[last:]
 }
 
 // emphasisRun is a * or _ run: bat sets its own color inside emphasis and
@@ -131,26 +171,36 @@ func afterClosingRuns(t, on string) string {
 // colorSpans turns each color span of line that is not in inline code into
 // marks. The color is set again after inline code and after a closing
 // emphasis run, since bat resets the color there. An empty span draws nothing.
-func colorSpans(line string) string {
+func colorSpans(line string) string { return spanMarks(line, "") }
+
+// spanMarks colors the spans of line, whose own color mark is on ("" for
+// none). A nested span draws in its own color, or as it would alone, and on
+// is set again after it ends, so the innermost color wins.
+func spanMarks(line, on string) string {
+	plain := func(t string) string { // text of line outside any span
+		if on == "" {
+			return t
+		}
+		t = outside(inlineCode, t, func(t string) string { return afterClosingRuns(t, on) })
+		return inlineCode.ReplaceAllStringFunc(t, func(c string) string { return c + on })
+	}
 	var b strings.Builder
 	last := 0
 	for _, m := range spansOutsideCode(line) {
-		hex, _ := spanColor(line[m[4]:m[5]])
-		if hex == "" {
-			continue
-		}
-		b.WriteString(line[last:m[0]])
+		b.WriteString(plain(line[last:m[0]]))
 		last = m[1]
 		body := line[m[2]:m[3]]
-		if body == "" {
+		if hex, _ := spanColor(line[m[4]:m[5]]); hex == "" {
+			b.WriteString("[" + spanMarks(body, on) + line[m[3]:m[1]]) // drawn later, by prose
+		} else if body != "" {
+			own := colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
+			b.WriteString(own + spanMarks(body, own) + dimOff)
+		} else {
 			continue
 		}
-		on := colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
-		body = outside(inlineCode, body, func(t string) string { return afterClosingRuns(t, on) })
-		body = inlineCode.ReplaceAllStringFunc(body, func(c string) string { return c + on })
-		b.WriteString(on + body + dimOff)
+		b.WriteString(on)
 	}
-	return b.String() + line[last:]
+	return b.String() + plain(line[last:])
 }
 
 // Placeholders for format: each word of a span becomes a token of the same
@@ -162,49 +212,101 @@ const (
 	tokenFiller = '\U00100000'
 )
 
-type spanWord struct {
-	word  string
-	span  int // which span it came from
-	attrs string
+// piece is text that sits in one chain of spans: path holds an index into
+// the held attrs for each span, outermost first.
+type piece struct {
+	text string
+	path []int
 }
 
-// spanWords splits a span's text at spaces; inline code stays one word.
-func spanWords(body string) []string {
-	var words []string
-	cur := ""
-	for i := 0; i < len(body); {
-		if body[i] == '`' {
-			if m := inlineCode.FindStringIndex(body[i:]); m != nil && m[0] == 0 {
-				cur += body[i : i+m[1]]
-				i += m[1]
-				continue
+type spanWord []piece
+
+// spanWords splits the text of a span, nested spans and all, into words at
+// spaces; inline code stays one word. path is the chain of the span itself.
+func spanWords(body string, path []int, attrs *[]string) []spanWord {
+	type unit struct {
+		text string
+		path []int
+	}
+	var units []unit
+	var walk func(t string, path []int)
+	walk = func(t string, path []int) {
+		text := func(t string) {
+			for i := 0; i < len(t); {
+				n := 1
+				if m := inlineCode.FindStringIndex(t[i:]); m != nil && m[0] == 0 {
+					n = m[1]
+				}
+				units = append(units, unit{t[i : i+n], path})
+				i += n
 			}
 		}
-		if body[i] == ' ' {
-			if cur != "" {
+		last := 0
+		for _, m := range spansOutsideCode(t) {
+			text(t[last:m[0]])
+			last = m[1]
+			*attrs = append(*attrs, t[m[4]:m[5]])
+			walk(t[m[2]:m[3]], append(path[:len(path):len(path)], len(*attrs)-1))
+		}
+		text(t[last:])
+	}
+	walk(body, path)
+	var words []spanWord
+	var cur spanWord
+	for _, u := range units {
+		switch {
+		case u.text == " ":
+			if cur != nil {
 				words = append(words, cur)
 			}
-			cur = ""
-		} else {
-			cur += body[i : i+1]
+			cur = nil
+		case cur != nil && samePath(cur[len(cur)-1].path, u.path):
+			cur[len(cur)-1].text += u.text
+		default:
+			cur = append(cur, piece{u.text, u.path})
 		}
-		i++
 	}
-	if cur != "" {
+	if cur != nil {
 		words = append(words, cur)
 	}
 	return words
 }
 
-// holdSpans replaces each span's words with tokens, outside code.
-func holdSpans(text string) (string, []spanWord) {
-	var held []spanWord
+func samePath(a, b []int) bool { return common(a, b) == len(a) && len(a) == len(b) }
+
+// common is how many spans the two chains share from the outside in.
+func common(a, b []int) int {
 	n := 0
+	for n < len(a) && n < len(b) && a[n] == b[n] {
+		n++
+	}
+	return n
+}
+
+func (w spanWord) text() string {
+	s := ""
+	for _, p := range w {
+		s += p.text
+	}
+	return s
+}
+
+// held is what holdSpans took out: the words in token order, and each
+// span's attrs.
+type held struct {
+	words []spanWord
+	attrs []string
+}
+
+// holdSpans replaces each span's words with tokens, outside code.
+func holdSpans(text string) (string, held) {
+	var h held
 	text = outsideCode(text, func(line string) string {
 		var b strings.Builder
 		last := 0
 		for _, m := range spansOutsideCode(line) {
-			words := spanWords(line[m[2]:m[3]])
+			h.attrs = append(h.attrs, line[m[4]:m[5]])
+			words := spanWords(line[m[2]:m[3]], []int{len(h.attrs) - 1}, &h.attrs)
 			if len(words) == 0 {
 				continue
 			}
@@ -214,26 +316,26 @@ func holdSpans(text string) (string, []spanWord) {
 				if k > 0 {
 					b.WriteByte(' ')
 				}
-				b.WriteRune(rune(tokenBase + len(held)))
-				b.WriteString(strings.Repeat(string(tokenFiller), max(cols(w)-1, 0)))
-				held = append(held, spanWord{w, n, line[m[4]:m[5]]})
+				b.WriteRune(rune(tokenBase + len(h.words)))
+				b.WriteString(strings.Repeat(string(tokenFiller), max(cols(w.text())-1, 0)))
+				h.words = append(h.words, w)
 			}
-			n++
 		}
 		return b.String() + line[last:]
 	})
-	return text, held
+	return text, h
 }
 
 // restoreSpans puts the words back. The words of one span on one line become
-// one span again, so a span that wrapped keeps its attributes on each line.
-func restoreSpans(text string, held []spanWord) string {
-	if len(held) == 0 {
+// one span again, nested spans inside it too, so a span that wrapped keeps
+// its attributes on each line.
+func restoreSpans(text string, h held) string {
+	if len(h.words) == 0 {
 		return text
 	}
 	rs := []rune(text)
 	at := func(i int) int { // the token number at rune i, or -1
-		if i < len(rs) && rs[i] >= tokenBase && int(rs[i]-tokenBase) < len(held) {
+		if i < len(rs) && rs[i] >= tokenBase && int(rs[i]-tokenBase) < len(h.words) {
 			return int(rs[i] - tokenBase)
 		}
 		return -1
@@ -244,6 +346,21 @@ func restoreSpans(text string, held []spanWord) string {
 		return i
 	}
 	var b strings.Builder
+	var cur []int
+	move := func(to []int) { // close and open spans to stand in chain to
+		n := common(cur, to)
+		for k := len(cur) - 1; k >= n; k-- {
+			b.WriteString("]{" + h.attrs[cur[k]] + "}")
+		}
+		b.WriteString(strings.Repeat("[", len(to)-n))
+		cur = to
+	}
+	write := func(w spanWord) {
+		for _, p := range w {
+			move(p.path)
+			b.WriteString(p.text)
+		}
+	}
 	for i := 0; i < len(rs); {
 		t := at(i)
 		if t < 0 {
@@ -251,17 +368,19 @@ func restoreSpans(text string, held []spanWord) string {
 			i++
 			continue
 		}
-		words := []string{held[t].word}
+		write(h.words[t])
 		i = skip(i)
 		for i+1 < len(rs) && rs[i] == ' ' {
 			u := at(i + 1)
-			if u < 0 || held[u].span != held[t].span {
+			if u < 0 || h.words[u][0].path[0] != h.words[t][0].path[0] {
 				break
 			}
-			words = append(words, held[u].word)
+			move(cur[:common(cur, h.words[u][0].path)])
+			b.WriteByte(' ')
+			write(h.words[u])
 			i = skip(i + 1)
 		}
-		fmt.Fprintf(&b, "[%s]{%s}", strings.Join(words, " "), held[t].attrs)
+		move(nil)
 	}
 	return b.String()
 }
@@ -279,7 +398,7 @@ func badSpanColors(text string, add func(tool, rule string, line int, message st
 			}
 		}
 		if len(open) == 0 && len(after) == 0 {
-			for _, m := range spansOutsideCode(line) {
+			for _, m := range allSpans(line) {
 				if _, bad := spanColor(line[m[4]:m[5]]); bad != "" {
 					add("agent1-paint", "unknown-span-color", i+1, fmt.Sprintf(
 						"unknown span color %s: use a class of %s, or color=#rrggbb or color=#rgb", bad, colorWords()))

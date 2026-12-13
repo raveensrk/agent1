@@ -176,3 +176,41 @@ func TestColorDiv(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedColorSpans(t *testing.T) {
+	c := func(n string) string { return colorOn + colorNames[n] + colorOn }
+	g, r, bl := c("green"), c("red"), c("blue")
+	cases := map[string]string{
+		"[outer [inner]{.red} outer again]{.green} done": g + "outer " + r + "inner" + dimOff + g + " outer again" + dimOff + " done",
+		"[a [b [c]{.blue} b]{.red} a]{.green}":           g + "a " + r + "b " + bl + "c" + dimOff + r + " b" + dimOff + g + " a" + dimOff,
+		"[a [b] c]{.red}":                                r + "a [b] c" + dimOff,
+		"[a [**b** `k` x]{.red} y]{.green}":              g + "a " + r + "**b**" + r + " `k`" + r + " x" + dimOff + g + " y" + dimOff,
+		"`[a [b]{.red}]{.green}` [x `[y]{.red}`]{.blue}": "`[a [b]{.red}]{.green}` " + bl + "x `[y]{.red}`" + bl + dimOff,
+	}
+	for in, want := range cases {
+		if got := colorSpans(in); got != want {
+			t.Errorf("colorSpans(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+func TestNonColorSpanInColorSpan(t *testing.T) {
+	g := colorOn + colorNames["green"] + colorOn
+	if got := prose("[a [n]{.note} b]{.green}"); got != g+"a "+noteOn+"n"+dimOff+g+" b"+dimOff {
+		t.Errorf("status in color span: %q", got)
+	}
+	if got := prose("[a [x]{.smallcaps} b]{.green}"); got != g+"a "+prose("[x]{.smallcaps}")+g+" b"+dimOff {
+		t.Errorf("smallcaps in color span: %q", got)
+	}
+}
+
+func TestNestedSpanInColorDiv(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	raw := colored("::: {.blue}\nd [g [r]{.red} g]{.green} d\n:::\n")
+	red, green, blue := "\x1b[38;2;255;95;95m", "\x1b[38;2;95;215;95m", "\x1b[38;2;95;175;255m"
+	for _, want := range []string{red + "r", green + " g", blue + " d"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("missing %q in %q", want, raw)
+		}
+	}
+}

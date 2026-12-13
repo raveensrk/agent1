@@ -274,7 +274,7 @@ func TestFormatSplitsLongSpanKeepingColor(t *testing.T) {
 	}
 	var text []string
 	for _, l := range lines {
-		visible := anySpan.ReplaceAllString(l, "$1")
+		visible := spanText(l)
 		if len([]rune(visible)) > limit || !strings.Contains(l, "]{.cyan}") {
 			t.Errorf("line over the limit or uncolored: %q", l)
 		}
@@ -335,5 +335,41 @@ func TestColorDivWrapsWithin80(t *testing.T) {
 	}
 	if n < 2 {
 		t.Errorf("did not wrap")
+	}
+}
+
+func TestFormatWrapsNestedSpan(t *testing.T) {
+	need(t, "panache")
+	long := strings.TrimSpace(strings.Repeat("alpha beta ", 6))
+	in := "aa [" + long + " [" + long + " [deep]{.blue}]{.red} " + long + "]{.green} end"
+	got, _ := format(in + "\n")
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	if len(lines) < 3 {
+		t.Fatalf("did not wrap: %q", got)
+	}
+	var text []string
+	for _, l := range lines {
+		if len([]rune(spanText(l))) > limit || !strings.Contains(l, "]{.green}") || strings.Count(l, "[") != strings.Count(l, "]{") {
+			t.Errorf("bad line: %q", l)
+		}
+		text = append(text, spanText(l))
+	}
+	if strings.Join(text, " ") != spanText(in) {
+		t.Errorf("text changed: %q", got)
+	}
+	if !strings.Contains(got, "[[deep]{.blue}]{.red}") && !strings.Contains(got, " [deep]{.blue}]{.red}") {
+		t.Errorf("inner spans lost: %q", got)
+	}
+}
+
+func TestLintNestedSpanColor(t *testing.T) {
+	found := 0
+	for _, f := range lint("x [a [m]{.magenta} b]{.red}\n") {
+		if f.Rule == "unknown-span-color" {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Errorf("want 1 finding, got %d", found)
 	}
 }
