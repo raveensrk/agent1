@@ -76,9 +76,22 @@ pane.
 3. Each pane runs on its own sandbox under `~/tmp`: its own data folder and
    env vars, never real data.
 4. Read what a pane shows with `rex capture`, as text proof.
-5. Screenshot: `screencapture -o -l <windowid> ~/tmp/judge2/<run>/<step>.png`
-   of the Rex app window. If it is on another Space, bring it to the front
-   once before the first picture, and say so in the report.
+5. Screenshot. `rex window focus` moves only the server's active window, not
+   the tab the app shows, so switch the app itself:
+    1. Note the session and your own window: `rex whoami --json`
+       (`session_id`, `window_id`).
+    2. Show the test window:
+       `rex -C <app> do session.select session_id=<S> window_id=<W>`. `<app>`
+       is the `app` row of `rex client ls`. It needs Remote Control on in
+       Rex's Settings under General; if refused, ask the user to turn it on,
+       and use `rex capture` text meanwhile.
+    3. Wait a second, then
+       `screencapture -o -x -l <windowid> ~/tmp/judge2/<run>/<step>.png`.
+       The window id is the Rex window's `kCGWindowNumber`, from
+       `CGWindowListCopyWindowInfo` (a short Swift script).
+    4. Switch back to your own window with the same `session.select`.
+   If the Rex window is on another Space, bring it to the front once before
+   the first picture, and say so in the report.
 6. Close only the ids in `ids.txt`, newest first, also after a failure or an
    error: panes, then windows (`rex window close`), then sessions
    (`rex session kill`). Never close anything it did not open. A close that
