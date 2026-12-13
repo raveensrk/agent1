@@ -124,6 +124,9 @@ func lint(text string) []finding {
 				if m[2] == "undefined-reference-label" && statusLabel.MatchString(m[3]) {
 					continue
 				}
+				if line, _ := strconv.Atoi(m[1]); m[2] == "undefined-reference-label" && line >= 1 && line <= len(lines) && labelInSpan(lines[line-1], m[3]) {
+					continue // [a [b] c]{.red}: the inner brackets are the span's text
+				}
 				if m[2] == "heading-hierarchy" {
 					continue // a reply may skip a level, as rumdl's MD001 is off
 				}
@@ -132,6 +135,7 @@ func lint(text string) []finding {
 			}
 		}
 	}
+	badSpanColors(text, add)
 	return found
 }
 
@@ -296,19 +300,14 @@ func fitTables(text string) (string, []finding) {
 	return strings.Join(out, "\n"), found
 }
 
-var spanText = regexp.MustCompile(`\[[^\]\n]*\]\{[^}\n]*\}`)
-
-const spanSpace = "\ue0ff"
-
 // format lays the reply out within the limit: Panache when it is installed,
 // this program's own wrap when it is not.
 func format(text string) (string, []finding) {
 	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
-	// panache drops the space after inline code inside a span: hold a span's
-	// spaces as a mark while it runs, so the span also never wraps
-	held := spanText.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, " ", spanSpace) })
+	// spans go to panache as tokens of their visible width: see holdSpans
+	held, words := holdSpans(text)
 	if out, ok := tool(held, "panache", args...); ok && strings.TrimSpace(out) != "" {
-		text = strings.ReplaceAll(out, spanSpace, " ")
+		text = restoreSpans(out, words)
 	} else {
 		text = strings.Join(wrap(strings.Split(text, "\n"), nil), "\n")
 	}

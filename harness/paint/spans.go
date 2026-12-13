@@ -1,0 +1,280 @@
+package main
+
+// Color spans: [text]{.red} by name, [text]{color=#ff8800} by hex. prose
+// turns one into a colorOn mark, styled turns the mark into true color, and
+// format wraps spans by their visible width.
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+// colorList is the one list of span color names: the map, the help text and
+// the lint message are built from it.
+var colorList = []struct{ name, hex string }{
+	{"red", "ff5f5f"}, {"green", "5fd75f"}, {"blue", "5fafff"}, {"yellow", "ffd75f"},
+	{"orange", "ffaf5f"}, {"purple", "d787ff"}, {"cyan", "5fd7d7"}, {"pink", "ff87d7"},
+	{"white", "eeeeee"}, {"grey", "a8a8a8"}, {"gray", "a8a8a8"},
+}
+
+// colorNames are the class names a color span may give in place of a hex.
+var colorNames = func() map[string]string {
+	m := map[string]string{}
+	for _, c := range colorList {
+		m[c.name] = c.hex
+	}
+	return m
+}()
+
+// colorWords lists the names, space separated, for help and lint.
+func colorWords() string {
+	var names []string
+	for _, c := range colorList {
+		names = append(names, c.name)
+	}
+	return strings.Join(names, " ")
+}
+
+// anySpan is a bracketed span with an attribute list. Its text may be empty
+// and may hold one level of brackets: [a [b] c]{.red}.
+var anySpan = regexp.MustCompile(`\[((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]\{([^}\n]*)\}`)
+
+var hexColor = regexp.MustCompile(`(?i)^#?([0-9a-f]{6}|[0-9a-f]{3})$`)
+
+// guessedColors are class names that read as a color but are not in
+// colorList: a span with one of them is a color attempt, and lint reports it.
+// Other unknown classes (.sidebar, .smallcaps) are plain spans, not reported.
+var guessedColors = map[string]bool{
+	"magenta": true, "violet": true, "brown": true, "black": true, "lime": true,
+	"teal": true, "navy": true, "maroon": true, "olive": true, "silver": true,
+	"gold": true, "indigo": true, "crimson": true, "aqua": true, "fuchsia": true,
+	"amber": true, "lavender": true, "turquoise": true, "beige": true,
+}
+
+// spanColor reads an attribute list. hex is the six digit color, "" for none;
+// bad names a color attempt that is not a known color, for lint.
+func spanColor(attrs string) (hex, bad string) {
+	for _, a := range strings.Fields(attrs) {
+		switch {
+		case strings.HasPrefix(strings.ToLower(a), "color="):
+			m := hexColor.FindStringSubmatch(strings.Trim(a[len("color="):], `"'`))
+			if m == nil {
+				bad = a
+				continue
+			}
+			h := strings.ToLower(m[1])
+			if len(h) == 3 {
+				h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+			}
+			if hex == "" {
+				hex = h
+			}
+		case strings.HasPrefix(a, "."):
+			name := strings.ToLower(a[1:])
+			if h, ok := colorNames[name]; ok {
+				if hex == "" {
+					hex = h
+				}
+			} else if guessedColors[name] {
+				bad = a
+			}
+		}
+	}
+	return hex, bad
+}
+
+// spansOutsideCode returns the anySpan submatch indexes of line whose span
+// does not start inside inline code: "`[x]{.red}`" is code, not a span.
+func spansOutsideCode(line string) [][]int {
+	codes := inlineCode.FindAllStringIndex(line, -1)
+	var keep [][]int
+next:
+	for _, m := range anySpan.FindAllStringSubmatchIndex(line, -1) {
+		for _, c := range codes {
+			if m[0] > c[0] && m[0] < c[1] {
+				continue next
+			}
+		}
+		keep = append(keep, m)
+	}
+	return keep
+}
+
+// emphasisRun is a * or _ run: bat sets its own color inside emphasis and
+// resets it after, so the span color is set again after each run.
+var emphasisRun = regexp.MustCompile(`\*{1,3}|_{1,3}`)
+
+// colorSpans turns each color span of line that is not in inline code into
+// marks. The color is set again after inline code and after a closing
+// emphasis run, since bat resets the color there. An empty span draws nothing.
+func colorSpans(line string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range spansOutsideCode(line) {
+		hex, _ := spanColor(line[m[4]:m[5]])
+		if hex == "" {
+			continue
+		}
+		b.WriteString(line[last:m[0]])
+		last = m[1]
+		body := line[m[2]:m[3]]
+		if body == "" {
+			continue
+		}
+		on := colorOn + hex
+		body = outside(inlineCode, body, func(t string) string { return emphasisRun.ReplaceAllString(t, "$0"+on) })
+		body = inlineCode.ReplaceAllStringFunc(body, func(c string) string { return c + on })
+		b.WriteString(on + body + dimOff)
+	}
+	return b.String() + line[last:]
+}
+
+// Placeholders for format: each word of a span becomes a token of the same
+// width, a start rune that numbers it, then filler runes. panache then wraps
+// by what shows, never splits a word, and never sees the span's code (it
+// drops the space after inline code inside a span).
+const (
+	tokenBase   = 0xF0000
+	tokenFiller = '\U00100000'
+)
+
+type spanWord struct {
+	word  string
+	span  int // which span it came from
+	attrs string
+}
+
+// spanWords splits a span's text at spaces; inline code stays one word.
+func spanWords(body string) []string {
+	var words []string
+	cur := ""
+	for i := 0; i < len(body); {
+		if body[i] == '`' {
+			if m := inlineCode.FindStringIndex(body[i:]); m != nil && m[0] == 0 {
+				cur += body[i : i+m[1]]
+				i += m[1]
+				continue
+			}
+		}
+		if body[i] == ' ' {
+			if cur != "" {
+				words = append(words, cur)
+			}
+			cur = ""
+		} else {
+			cur += body[i : i+1]
+		}
+		i++
+	}
+	if cur != "" {
+		words = append(words, cur)
+	}
+	return words
+}
+
+// holdSpans replaces each span's words with tokens, outside code.
+func holdSpans(text string) (string, []spanWord) {
+	var held []spanWord
+	n := 0
+	text = outsideCode(text, func(line string) string {
+		var b strings.Builder
+		last := 0
+		for _, m := range spansOutsideCode(line) {
+			words := spanWords(line[m[2]:m[3]])
+			if len(words) == 0 {
+				continue
+			}
+			b.WriteString(line[last:m[0]])
+			last = m[1]
+			for k, w := range words {
+				if k > 0 {
+					b.WriteByte(' ')
+				}
+				b.WriteRune(rune(tokenBase + len(held)))
+				b.WriteString(strings.Repeat(string(tokenFiller), max(utf8.RuneCountInString(w)-1, 0)))
+				held = append(held, spanWord{w, n, line[m[4]:m[5]]})
+			}
+			n++
+		}
+		return b.String() + line[last:]
+	})
+	return text, held
+}
+
+// restoreSpans puts the words back. The words of one span on one line become
+// one span again, so a span that wrapped keeps its attributes on each line.
+func restoreSpans(text string, held []spanWord) string {
+	if len(held) == 0 {
+		return text
+	}
+	rs := []rune(text)
+	at := func(i int) int { // the token number at rune i, or -1
+		if i < len(rs) && rs[i] >= tokenBase && int(rs[i]-tokenBase) < len(held) {
+			return int(rs[i] - tokenBase)
+		}
+		return -1
+	}
+	skip := func(i int) int { // past a token's fillers
+		for i++; i < len(rs) && rs[i] == tokenFiller; i++ {
+		}
+		return i
+	}
+	var b strings.Builder
+	for i := 0; i < len(rs); {
+		t := at(i)
+		if t < 0 {
+			b.WriteRune(rs[i])
+			i++
+			continue
+		}
+		words := []string{held[t].word}
+		i = skip(i)
+		for i+1 < len(rs) && rs[i] == ' ' {
+			u := at(i + 1)
+			if u < 0 || held[u].span != held[t].span {
+				break
+			}
+			words = append(words, held[u].word)
+			i = skip(i + 1)
+		}
+		fmt.Fprintf(&b, "[%s]{%s}", strings.Join(words, " "), held[t].attrs)
+	}
+	return b.String()
+}
+
+// badSpanColors reports each span, outside code, that tries a color no list
+// holds: a color= that is not a hex, or a class in guessedColors.
+func badSpanColors(text string, add func(tool, rule string, line int, message string)) {
+	var open []string
+	for i, line := range strings.Split(text, "\n") {
+		after := stillOpen([]string{line}, open)
+		if len(open) == 0 && len(after) == 0 {
+			for _, m := range spansOutsideCode(line) {
+				if _, bad := spanColor(line[m[4]:m[5]]); bad != "" {
+					add("agent1-paint", "unknown-span-color", i+1, fmt.Sprintf(
+						"unknown span color %s: use a class of %s, or color=#rrggbb or color=#rgb", bad, colorWords()))
+				}
+			}
+		}
+		open = after
+	}
+}
+
+var quotedLabel = regexp.MustCompile(`'(\[[^']*\])'`)
+
+// labelInSpan reports whether the bracketed label a panache message quotes
+// lies inside the text of a span on line.
+func labelInSpan(line, message string) bool {
+	q := quotedLabel.FindStringSubmatch(message)
+	if q == nil {
+		return false
+	}
+	for _, m := range spansOutsideCode(line) {
+		if strings.Contains(line[m[2]:m[3]], q[1]) {
+			return true
+		}
+	}
+	return false
+}

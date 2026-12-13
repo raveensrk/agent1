@@ -80,18 +80,7 @@ func prose(text string) string {
 				}
 				return s
 			})
-			line = colorSpan.ReplaceAllStringFunc(line, func(s string) string { // before inline code is cut out: a span may hold code
-				m := colorSpan.FindStringSubmatch(s)
-				hex := strings.ToLower(m[2])
-				if hex == "" {
-					hex = colorNames[strings.ToLower(m[3])]
-				}
-				if len(hex) == 3 {
-					hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
-				}
-				body := inlineCode.ReplaceAllStringFunc(m[1], func(c string) string { return c + colorOn + hex }) // bat resets after code: color again
-				return colorOn + hex + body + dimOff
-			})
+			line = colorSpans(line) // before inline code is cut out: a span may hold code
 			line = outside(inlineCode, line, func(t string) string {
 				t = footRef.ReplaceAllStringFunc(t, func(s string) string {
 					return sup(fmt.Sprint(note(footRef.FindStringSubmatch(s)[1])))
@@ -182,13 +171,6 @@ const (
 	colorOn = "\ue00c" // then six hex digits: a true color span
 )
 
-// colorNames are the class names a color span may give in place of a hex.
-var colorNames = map[string]string{
-	"red": "ff5f5f", "green": "5fd75f", "blue": "5fafff", "yellow": "ffd75f",
-	"orange": "ffaf5f", "purple": "d787ff", "cyan": "5fd7d7", "pink": "ff87d7",
-	"white": "eeeeee", "grey": "a8a8a8", "gray": "a8a8a8",
-}
-
 var colorMark = regexp.MustCompile("\ue00c([0-9a-f]{6})")
 
 var marks = strings.NewReplacer(
@@ -232,7 +214,6 @@ var (
 	supRun      = regexp.MustCompile(`\^[^\s^\[]+\^`)
 	subRun      = regexp.MustCompile(`(^|[^~])~([^\s~]+)~`)
 	smallCaps   = regexp.MustCompile(`\[([^\]]+)\]\{\.smallcaps\}`)
-	colorSpan   = regexp.MustCompile(`(?i)\[([^\]]+)\]\{(?:color=#?([0-9a-f]{6}|[0-9a-f]{3})|\.(red|green|blue|yellow|orange|purple|cyan|pink|white|grey|gray))\}`)
 	classSpan   = regexp.MustCompile(`\[([^\]]+)\]\{[^}]*\}`)
 	statusSpan  = regexp.MustCompile(`(?i)\[([^\]]+)\]\{\.(note|warning|error|danger|success)\}`)
 	citation    = regexp.MustCompile(`\[@[^\]]+\]`)

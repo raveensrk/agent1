@@ -253,3 +253,46 @@ func TestFormatKeepsSpanSpace(t *testing.T) {
 		t.Errorf("space lost: %q", got)
 	}
 }
+
+func TestFormatWrapsSpanByVisibleWidth(t *testing.T) {
+	need(t, "panache")
+	words := strings.Repeat("word ", 10) // 50 columns
+	got, _ := format(words + "[a long span of colored words]{.red} tail\n")
+	first := strings.Split(got, "\n")[0]
+	if !strings.Contains(first, "[a long span of colored words]{.red}") {
+		t.Errorf("span wrapped by its markup, not its text: %q", got)
+	}
+}
+
+func TestFormatSplitsLongSpanKeepingColor(t *testing.T) {
+	need(t, "panache")
+	long := strings.TrimSpace(strings.Repeat("alpha beta ", 12))
+	got, _ := format("aa [" + long + "]{.cyan} end\n")
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("long span did not wrap: %q", got)
+	}
+	var text []string
+	for _, l := range lines {
+		visible := anySpan.ReplaceAllString(l, "$1")
+		if len([]rune(visible)) > limit || !strings.Contains(l, "]{.cyan}") {
+			t.Errorf("line over the limit or uncolored: %q", l)
+		}
+		text = append(text, visible)
+	}
+	if strings.Join(text, " ") != "aa "+long+" end" {
+		t.Errorf("text changed: %q", got)
+	}
+}
+
+func TestLintUnknownSpanColor(t *testing.T) {
+	found := 0
+	for _, f := range lint("x [m]{.magenta} [h]{color=#ggg} [s]{.sidebar} [r]{.red}\n") {
+		if f.Rule == "unknown-span-color" {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Errorf("want 2 unknown-span-color findings, got %d", found)
+	}
+}

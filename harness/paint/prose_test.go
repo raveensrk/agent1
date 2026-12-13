@@ -52,3 +52,55 @@ func TestColorSpanWithCode(t *testing.T) {
 		t.Errorf("span with code not colored: %q", got)
 	}
 }
+
+func TestColorSpanInCodeStaysLiteral(t *testing.T) {
+	if got := prose("see `[code]{.red}` ok"); got != "see `[code]{.red}` ok" {
+		t.Errorf("span in code changed: %q", got)
+	}
+}
+
+func TestColorSpanClassAnywhere(t *testing.T) {
+	red := colorOn + colorNames["red"]
+	for _, in := range []string{"[two]{.red .bold}", "[two]{#id .red}", "[two]{.bold .red}"} {
+		if got := prose(in); got != red+"two"+dimOff {
+			t.Errorf("prose(%q) = %q", in, got)
+		}
+	}
+}
+
+func TestColorSpanEmptyAndNested(t *testing.T) {
+	if got := prose("a[]{.red}b"); got != "ab" {
+		t.Errorf("empty span: %q", got)
+	}
+	if got := prose("[a [b] c]{.red}"); got != colorOn+colorNames["red"]+"a [b] c"+dimOff {
+		t.Errorf("nested brackets: %q", got)
+	}
+}
+
+func TestColorSpanAfterBold(t *testing.T) {
+	green := colorOn + colorNames["green"]
+	if got := prose("[**b2** x]{.green}"); got != green+"**"+green+"b2**"+green+" x"+dimOff {
+		t.Errorf("color not set again after bold: %q", got)
+	}
+}
+
+func TestSpanColor(t *testing.T) {
+	cases := []struct{ attrs, hex, bad string }{
+		{".red", "ff5f5f", ""}, {"color=#F00", "ff0000", ""}, {".magenta", "", ".magenta"},
+		{"color=#ggg", "", "color=#ggg"}, {"color=#12345", "", "color=#12345"},
+		{".sidebar", "", ""}, {".smallcaps", "", ""}, {".note", "", ""},
+	}
+	for _, c := range cases {
+		if hex, bad := spanColor(c.attrs); hex != c.hex || bad != c.bad {
+			t.Errorf("spanColor(%q) = %q, %q", c.attrs, hex, bad)
+		}
+	}
+}
+
+func TestHelpListsEveryColor(t *testing.T) {
+	for _, c := range colorList {
+		if !strings.Contains(short, c.name) {
+			t.Errorf("help misses %s", c.name)
+		}
+	}
+}
