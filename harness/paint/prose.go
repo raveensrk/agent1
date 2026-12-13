@@ -80,6 +80,17 @@ func prose(text string) string {
 				}
 				return s
 			})
+			line = colorSpan.ReplaceAllStringFunc(line, func(s string) string { // before inline code is cut out: a span may hold code
+				m := colorSpan.FindStringSubmatch(s)
+				hex := strings.ToLower(m[2])
+				if hex == "" {
+					hex = colorNames[strings.ToLower(m[3])]
+				}
+				if len(hex) == 3 {
+					hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+				}
+				return colorOn + hex + m[1] + dimOff
+			})
 			line = outside(inlineCode, line, func(t string) string {
 				t = footRef.ReplaceAllStringFunc(t, func(s string) string {
 					return sup(fmt.Sprint(note(footRef.FindStringSubmatch(s)[1])))
@@ -99,17 +110,6 @@ func prose(text string) string {
 				t = statusSpan.ReplaceAllStringFunc(t, func(s string) string {
 					m := statusSpan.FindStringSubmatch(s)
 					return statusOn[strings.ToLower(m[2])] + m[1] + dimOff
-				})
-				t = colorSpan.ReplaceAllStringFunc(t, func(s string) string {
-					m := colorSpan.FindStringSubmatch(s)
-					hex := strings.ToLower(m[2])
-					if hex == "" {
-						hex = colorNames[strings.ToLower(m[3])]
-					}
-					if len(hex) == 3 {
-						hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
-					}
-					return colorOn + hex + m[1] + dimOff
 				})
 				t = classSpan.ReplaceAllString(t, "$1")
 				t = citation.ReplaceAllStringFunc(t, func(s string) string {
