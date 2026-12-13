@@ -238,3 +238,17 @@ func TestStatusColorAfterSpan(t *testing.T) {
 		t.Errorf("text after the span not blue: %q", raw)
 	}
 }
+
+// TestEmojiLineStaysPlain: a status emoji colors nothing; a line takes color
+// only from a label, a div or a color span.
+func TestEmojiLineStaysPlain(t *testing.T) {
+	plain := "\x1b[38;2;208;208;208m"
+	for _, e := range []string{"⚠️", "🟡", "❌", "🔴", "✅", "🟢", "ℹ️", "🔵"} {
+		if got := colored(e + " some line"); !strings.HasPrefix(got, plain+e) {
+			t.Errorf("%s line not plain: %q", e, got)
+		}
+	}
+	if got := colored("[❌ x]{.red}"); !strings.Contains(got, "\x1b[38;2;255;95;95m❌ x") {
+		t.Errorf("span did not color the line: %q", got)
+	}
+}
