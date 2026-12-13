@@ -7,6 +7,10 @@ last_reviewed: 2026-12-13
 How to color text in a reply. The reply painter (`agent1-paint`) draws true
 color (24-bit) in the terminal.
 
+Use color spans and divs only where the painter runs: Claude Code with the
+painter on. In pi, Codex, or with `agent1-paint off`, a span shows as raw
+`[word]{.red}`, so write plain text and use the status labels instead.
+
 ## Status
 
 The painter colors four states, so write them in a form it can see: warning
