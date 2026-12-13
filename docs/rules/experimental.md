@@ -51,7 +51,10 @@ holding the symbol (⚠️ 🟡, ❌ 🔴, ✅ 🟢, ℹ️ 🔵).
 Color spans and color divs color any text: `[word]{.red}` or
 `[word]{color=#ff8800}` for inline text, down to single characters
 (`wo[r]{.red}d`), and `::: {.red}` ... `:::` for a block. Names:
-`agent1-paint -h`. Use them when color makes a reply faster to read: the key
+`agent1-paint -h`. The painter draws true color (24-bit), so use any hex
+with `color=#rrggbb` when a named color does not fit: a shade that reads
+well on the dark background, or one color per item when there are more
+items than names. Use them when color makes a reply faster to read: the key
 word in a paragraph, a value that changed, a pass or fail, which item is
 which. Color at most a few words per paragraph, keep one meaning per color
 in a reply, and never color for decoration. Status still uses the four forms
