@@ -134,6 +134,8 @@ friction, `low` is polish), then by focus area. One table in the chat:
 - Focus: performance, ease of use, simplicity.
 - Kind: violation, bug, gap, naming, refactor, improvement.
 - Each finding cites its source: a clig.dev section or a rule file.
+- Every "no" in the write/delete table and every clash in the names list
+  is named in a finding; one row may cover several.
 - Under the table: the probe counts (`N pass, N warn, N FAIL`) and the
   `Guidelines: N/N lines read` line.
 - End with what is already good, in one line.
@@ -158,7 +160,7 @@ Ask which findings to fix, by number. Change nothing without a pick.
    the chat; put the after outputs in the saved report's last section.
    Save the probe output before and after to files and run `diff` on
    them. Name each new FAIL or warn line as a regression, even when the
-   counts improve.
+   counts improve; leave out the last summary line (`N pass, ...`).
    Then hand-test each changed confirm, `--yes` and `--dry-run` path in
    a sandbox HOME. With no TTY a confirm must refuse. List what was not
    tested, e.g. the TTY prompt.

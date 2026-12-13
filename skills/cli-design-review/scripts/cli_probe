@@ -22,12 +22,15 @@ Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
   bogus-stderr   ... and says `prog: ...` on stderr, stdout empty
   crash          no call prints a traceback or a panic; a call that
                  crashes reports crash once and skips its other checks
+  sub-call       each SUB is also run once with no arguments
+                 (`prog SUB`), after its help and unknown-subcommand
+                 calls, in its own sandbox: crash and color only
   color          no call prints ANSI escapes with NO_COLOR and no TTY
   net-import     a script CMD imports nothing that talks to the network,
                  in any `import a, b` list or `from X import`
   side-effect    each help call and each unknown subcommand leaves every
                  file under the sandbox as it was (path, size, mtime_ns);
-                 seed calls and the bare call are not checked
+                 seed calls and bare calls are not checked
   startup        median -h time over 5 runs, warn above 100 ms
 
 Usage:
@@ -230,17 +233,22 @@ def main() -> int:
                    f"unknown subcommand changed {n_changed} files")
         if p is None:
             report("FAIL", "bogus-exit", call, f"hung past {TIMEOUT}s")
-            continue
-        if common(call, p):
-            continue
-        ok = p.returncode == 1
-        report("pass" if ok else "FAIL", "bogus-exit", call,
-               "" if ok else f"exit {p.returncode}")
-        ok = (p.stderr.lstrip().startswith((f"{prog}:", f"{where}:"))
-              and not p.stdout.strip())
-        report("pass" if ok else "FAIL", "bogus-stderr", call,
-               "" if ok else f"stderr starts {p.stderr.strip()[:40]!r}, "
-                             f"stdout {len(p.stdout)} bytes")
+        elif not common(call, p):
+            ok = p.returncode == 1
+            report("pass" if ok else "FAIL", "bogus-exit", call,
+                   "" if ok else f"exit {p.returncode}")
+            ok = (p.stderr.lstrip().startswith((f"{prog}:", f"{where}:"))
+                  and not p.stdout.strip())
+            report("pass" if ok else "FAIL", "bogus-stderr", call,
+                   "" if ok else f"stderr starts {p.stderr.strip()[:40]!r}, "
+                                 f"stdout {len(p.stdout)} bytes")
+
+        if prefix:  # `prog SUB` alone, last: its writes stay in this sandbox
+            p, _ = run([cmd] + prefix, env)
+            if p is None:
+                report("FAIL", "crash", where, f"hung past {TIMEOUT}s")
+            elif not common(where, p):
+                report("pass", "crash", where)
 
     path = cmd if os.sep in cmd else shutil.which(cmd)
     try:
