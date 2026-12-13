@@ -359,9 +359,25 @@ func divHex(fence string) string {
 	return h
 }
 
-// colorDiv is the color of the innermost color div open, "" when none or
-// when a code or math block is innermost.
-func colorDiv(open []string) string {
+// statusText is the text color of a status div fence, "" for any other.
+func statusText(fence string) string {
+	switch class := strings.ToLower(divAttrs(fence)); {
+	case strings.Contains(class, "warning"):
+		return "ffd700"
+	case strings.Contains(class, "error"), strings.Contains(class, "danger"):
+		return "ff5f5f"
+	case strings.Contains(class, "success"):
+		return "5fd75f"
+	case strings.Contains(class, "note"):
+		return "5fafff"
+	}
+	return ""
+}
+
+// textColor is the color the innermost color or status div gives its text,
+// "" when none or when a code or math block is innermost. A status div's
+// color is the theme's, put back after a span or other reset ends.
+func textColor(open []string) string {
 	for i := len(open) - 1; i >= 0; i-- {
 		top := strings.TrimSpace(open[i])
 		if !strings.HasPrefix(top, ":::") {
@@ -370,12 +386,30 @@ func colorDiv(open []string) string {
 		if h := divHex(top); h != "" {
 			return h
 		}
+		if h := statusText(top); h != "" {
+			return h
+		}
+	}
+	return ""
+}
+
+// barDiv is the innermost open div that draws a bar: color divs draw none
+// and are passed over. "" when none, or a code or math block is innermost.
+func barDiv(open []string) string {
+	for i := len(open) - 1; i >= 0; i-- {
+		top := strings.TrimSpace(open[i])
+		if !strings.HasPrefix(top, ":::") {
+			return ""
+		}
+		if divHex(top) == "" {
+			return top
+		}
 	}
 	return ""
 }
 
 var (
-	leadIndent = regexp.MustCompile(`^\s*`)
+	leadIndent = regexp.MustCompile(`^\s*(>\s*)*`) // a quote's > stays first, so it is still drawn as a quote
 	ownDrawing = regexp.MustCompile(`^\s*(#{1,6}\s|\||[-+]{3,}|=+\s*$)`) // headings and tables draw themselves
 )
 

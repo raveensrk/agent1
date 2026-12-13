@@ -450,12 +450,12 @@ func colored(text string) string {
 		}
 		if hide {
 			line = styled(line)
-			if inDiv(open) && divHex(open[len(open)-1]) == "" && strings.TrimSpace(lines[i]) != "" { // a color div colors its text, with no bar
+			if div := barDiv(open); div != "" && strings.TrimSpace(lines[i]) != "" { // a color div colors its text, with no bar of its own
 				bar := "│" // thin, as a quote's, in the status color
-				if divColor(open[len(open)-1]) == divGrey {
+				if divColor(div) == divGrey {
 					bar = "┆" // a div of any other class: dashed, unlike a quote's solid │
 				}
-				line = "\x1b[38;2;" + divColor(open[len(open)-1]) + "m" + bar + "\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
+				line = "\x1b[38;2;" + divColor(div) + "m" + bar + "\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
 			}
 			if len(open) > 0 && strings.TrimSpace(open[len(open)-1]) == "$$" {
 				line = "\x1b[38;2;215;135;255m┋\x1b[0m " + line // display math: a dotted magenta bar, unlike code's
@@ -824,11 +824,6 @@ func divColor(fence string) string {
 
 // divGrey is the bar color of a div whose class names no status.
 const divGrey = "108;108;108"
-
-// inDiv says whether the innermost open block is a fenced div.
-func inDiv(open []string) bool {
-	return len(open) > 0 && strings.HasPrefix(strings.TrimSpace(open[len(open)-1]), ":::")
-}
 
 // inCode says whether the innermost open block is a code block.
 func inCode(open []string) bool {

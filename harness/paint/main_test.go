@@ -207,3 +207,34 @@ func TestHelpNamesColorDivs(t *testing.T) {
 		t.Error("help does not mention color divs")
 	}
 }
+
+func TestQuoteInColorDiv(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	raw := colored("::: {.red}\n> a quote inside\n:::\n")
+	if got := ansi.ReplaceAllString(raw, ""); got != "│ a quote inside\n" {
+		t.Errorf("got %q", got)
+	}
+	if !strings.Contains(raw, "38;2;255;95;95ma quote inside") {
+		t.Errorf("quote text not red: %q", raw)
+	}
+}
+
+func TestColorDivKeepsOuterBar(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	raw := colored("::: {.note}\n::: {.green}\ngreen inside\n:::\nnote after\n:::\n")
+	if got := ansi.ReplaceAllString(raw, ""); got != "│ green inside\n│ note after\n" {
+		t.Errorf("got %q", got)
+	}
+	nested := colored("::: {.note}\n::: {.warning}\nw\n:::\nn\n:::\n")
+	if !strings.HasPrefix(nested, "\x1b[38;2;255;215;95m│") { // two status divs: the innermost bar only
+		t.Errorf("got %q", nested)
+	}
+}
+
+func TestStatusColorAfterSpan(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	raw := colored("::: {.note}\nNote div with a [red]{.red} word.\n:::\n")
+	if !strings.Contains(raw, "\x1b[38;2;95;175;255m word.") {
+		t.Errorf("text after the span not blue: %q", raw)
+	}
+}

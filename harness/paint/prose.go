@@ -145,7 +145,7 @@ func prose(text string) string {
 				}
 				line = m[1] + mark + line[len(m[0])-1:]
 			}
-			if hex := colorDiv(open); hex != "" && !divOpen.MatchString(line) && !divEnd.MatchString(line) {
+			if hex := textColor(open); hex != "" && !divOpen.MatchString(line) && !divEnd.MatchString(line) {
 				line = divColorLine(line, hex)
 			}
 		}

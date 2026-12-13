@@ -166,7 +166,9 @@ func TestColorDiv(t *testing.T) {
 		"::: {.red}\n# H\n\n| a |\n:::":              "::: {.red}\n# H\n\n| a |\n:::",
 		"::: {.red}\n```\nx\n```\n:::":               "::: {.red}\n```\nx\n```\n:::",
 		"::: {.red}\n::: {color=#0f0}\ni\n:::\no\n:::": "::: {.red}\n::: {color=#0f0}\n" + green + "i\n:::\n" + red + "o\n:::",
-		"::: warning\nw\n:::":                        "::: warning\nw\n:::",
+		"::: warning\nw\n:::":                        "::: warning\n" + colorOn + "ffd700" + colorOn + "w\n:::", // a status div's text color, put back after a span
+		"::: {.x}\nw\n:::":                          "::: {.x}\nw\n:::",
+		"::: {.red}\n> q\n:::":                      "::: {.red}\n> " + red + "q\n:::",
 	}
 	for in, want := range cases {
 		if got := prose(in); got != want {
