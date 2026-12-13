@@ -306,3 +306,34 @@ func TestWideSpanWrapsWithin80(t *testing.T) {
 		}
 	}
 }
+
+func TestLintUnknownDivColor(t *testing.T) {
+	found := 0
+	for _, f := range lint("::: {color=#ggg}\nx\n:::\n\n::: {.magenta}\ny\n:::\n\n::: {.red}\nz\n:::\n") {
+		if f.Rule == "unknown-span-color" {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Errorf("want 2 findings, got %d", found)
+	}
+}
+
+func TestColorDivWrapsWithin80(t *testing.T) {
+	out, _ := process("::: {.red}\n" + strings.Repeat("word ", 40) + "\n:::\n")
+	n := 0
+	for _, line := range strings.Split(prose(out), "\n") {
+		if w := cols(unmarked(line)); w > 80 {
+			t.Errorf("line is %d columns: %q", w, line)
+		}
+		if strings.Contains(line, "word") {
+			n++
+			if !strings.HasPrefix(line, colorOn+"ff5f5f") {
+				t.Errorf("wrapped line lost its color: %q", line)
+			}
+		}
+	}
+	if n < 2 {
+		t.Errorf("did not wrap")
+	}
+}

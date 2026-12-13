@@ -272,6 +272,12 @@ func badSpanColors(text string, add func(tool, rule string, line int, message st
 	var open []string
 	for i, line := range strings.Split(text, "\n") {
 		after := stillOpen([]string{line}, open)
+		if !inCode(open) && divOpen.MatchString(line) {
+			if _, bad := spanColor(divAttrs(line)); bad != "" {
+				add("agent1-paint", "unknown-span-color", i+1, fmt.Sprintf(
+					"unknown div color %s: use a class of %s, or color=#rrggbb or color=#rgb", bad, colorWords()))
+			}
+		}
 		if len(open) == 0 && len(after) == 0 {
 			for _, m := range spansOutsideCode(line) {
 				if _, bad := spanColor(line[m[4]:m[5]]); bad != "" {
@@ -326,4 +332,64 @@ func unmarked(text string) string {
 		}
 		return r
 	}, text)
+}
+
+// Color divs: ::: {.red} or ::: {color=#ff8800} colors all the text inside
+// it, with no bar. The innermost color div wins.
+
+// divAttrs is the attribute list of a div fence: {.red} or a bare class.
+func divAttrs(fence string) string {
+	a := strings.Trim(strings.TrimSpace(fence), ":")
+	a = strings.TrimSpace(a)
+	if strings.HasPrefix(a, "{") {
+		return strings.Trim(a, "{}")
+	}
+	if f := strings.Fields(a); len(f) > 0 && !strings.ContainsAny(f[0], "=.#") {
+		return "." + f[0] // ::: red is the class red
+	}
+	return ""
+}
+
+// divHex is the color of a div fence, "" when it gives none.
+func divHex(fence string) string {
+	if !divOpen.MatchString(fence) {
+		return ""
+	}
+	h, _ := spanColor(divAttrs(fence))
+	return h
+}
+
+// colorDiv is the color of the innermost color div open, "" when none or
+// when a code or math block is innermost.
+func colorDiv(open []string) string {
+	for i := len(open) - 1; i >= 0; i-- {
+		top := strings.TrimSpace(open[i])
+		if !strings.HasPrefix(top, ":::") {
+			return ""
+		}
+		if h := divHex(top); h != "" {
+			return h
+		}
+	}
+	return ""
+}
+
+var (
+	leadIndent = regexp.MustCompile(`^\s*`)
+	ownDrawing = regexp.MustCompile(`^\s*(#{1,6}\s|\||[-+]{3,}|=+\s*$)`) // headings and tables draw themselves
+)
+
+// divColorLine colors a prose line of a color div: from after its indent,
+// and again after inline code, a closing emphasis and every reset mark, the
+// same rule as a span. A span's own color comes after the div's, so it wins.
+func divColorLine(line, hex string) string {
+	if strings.TrimSpace(line) == "" || ownDrawing.MatchString(line) {
+		return line
+	}
+	on := colorOn + hex + colorOn
+	line = outside(inlineCode, line, func(t string) string { return afterClosingRuns(t, on) })
+	line = inlineCode.ReplaceAllStringFunc(line, func(c string) string { return c + on })
+	line = strings.NewReplacer(dimOff, dimOff+on, linkOff, linkOff+on).Replace(line)
+	n := len(leadIndent.FindString(line))
+	return line[:n] + on + line[n:]
 }

@@ -53,7 +53,8 @@ formatted within 80 characters and painted by bat as Pandoc Markdown,
 with the mark extension on: ==text== is a highlight. Color spans paint
 words in true color: [text]{.red} by name, one of
 %s,
-or [text]{color=#ff8800} by hex.
+or [text]{color=#ff8800} by hex. Color divs, ::: {.red} or
+::: {color=#ff8800}, paint all the text inside them, with no bar.
 
   hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
   lint     print what no program could fix in the reply on stdin, as JSON
@@ -204,7 +205,7 @@ func batEnv() ([]string, error) {
 
 var (
 	fence   = regexp.MustCompile("^\\s*(```+|~~~+)")
-	divOpen = regexp.MustCompile(`^\s*:::+\s*\S`)
+	divOpen = regexp.MustCompile(`^\s*:::+\s*[^\s:]`) // not a longer bare closer: ::::: closes
 	divEnd  = regexp.MustCompile(`^\s*:::+\s*$`)
 )
 
@@ -449,7 +450,7 @@ func colored(text string) string {
 		}
 		if hide {
 			line = styled(line)
-			if inDiv(open) && strings.TrimSpace(lines[i]) != "" {
+			if inDiv(open) && divHex(open[len(open)-1]) == "" && strings.TrimSpace(lines[i]) != "" { // a color div colors its text, with no bar
 				bar := "│" // thin, as a quote's, in the status color
 				if divColor(open[len(open)-1]) == divGrey {
 					bar = "┆" // a div of any other class: dashed, unlike a quote's solid │

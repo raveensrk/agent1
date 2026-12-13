@@ -184,3 +184,26 @@ func TestInlineCodeHasBackground(t *testing.T) {
 		t.Errorf("no background on inline code: %q", got)
 	}
 }
+
+func TestColorDivNoBar(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	raw := colored("::: {.red}\nInside.\n:::\n\n::: warning\nWarn.\n:::\n")
+	if got := ansi.ReplaceAllString(raw, ""); got != "Inside.\n\n│ Warn.\n" {
+		t.Errorf("got %q", got)
+	}
+	if !strings.Contains(raw, "38;2;255;95;95mInside.") {
+		t.Errorf("text not red: %q", raw)
+	}
+}
+
+func TestLongDivCloserCloses(t *testing.T) {
+	if got := stillOpen([]string{"::: {.red}", "::::: {.blue}", "x", ":::::"}, nil); len(got) != 1 {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestHelpNamesColorDivs(t *testing.T) {
+	if !strings.Contains(short, "Color divs, ::: {.red}") || !strings.Contains(short, colorWords()) {
+		t.Error("help does not mention color divs")
+	}
+}

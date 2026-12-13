@@ -152,3 +152,25 @@ func TestProseFootnoteInline(t *testing.T) {
 		t.Fatalf("footnote spans missing: %q", got)
 	}
 }
+
+func TestColorDiv(t *testing.T) {
+	red := colorOn + "ff5f5f" + colorOn
+	green := colorOn + "00ff00" + colorOn
+	blue := colorOn + "5fafff" + colorOn
+	cases := map[string]string{
+		"::: {.red}\nPlain.\n:::":                    "::: {.red}\n" + red + "Plain.\n:::",
+		"::: {.x .red}\n- one\n:::":                  "::: {.x .red}\n" + red + "• one\n:::",
+		"::: {color=#0f0}\nA **b** c\n:::":           "::: {color=#0f0}\n" + green + "A **b**" + green + " c\n:::",
+		"::: {.red}\nA `c` d\n:::":                   "::: {.red}\n" + red + "A `c`" + red + " d\n:::",
+		"::: {.red}\nA [b]{.blue} c\n:::":            "::: {.red}\n" + red + "A " + blue + "b" + dimOff + red + " c\n:::",
+		"::: {.red}\n# H\n\n| a |\n:::":              "::: {.red}\n# H\n\n| a |\n:::",
+		"::: {.red}\n```\nx\n```\n:::":               "::: {.red}\n```\nx\n```\n:::",
+		"::: {.red}\n::: {color=#0f0}\ni\n:::\no\n:::": "::: {.red}\n::: {color=#0f0}\n" + green + "i\n:::\n" + red + "o\n:::",
+		"::: warning\nw\n:::":                        "::: warning\nw\n:::",
+	}
+	for in, want := range cases {
+		if got := prose(in); got != want {
+			t.Errorf("prose(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

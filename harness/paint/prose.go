@@ -145,6 +145,9 @@ func prose(text string) string {
 				}
 				line = m[1] + mark + line[len(m[0])-1:]
 			}
+			if hex := colorDiv(open); hex != "" && !divOpen.MatchString(line) && !divEnd.MatchString(line) {
+				line = divColorLine(line, hex)
+			}
 		}
 		if dropBlank && strings.TrimSpace(line) == "" && len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 			dropBlank = false
