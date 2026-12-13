@@ -62,28 +62,43 @@ measured time, a picture of the screen.
 - A factor with no proof is marked `not measured`. It gets no number, and
   the report says what would measure it. Never guess a number.
 
-### A TUI
+### Rex
+
+When a picture is the proof - a TUI, a painter's output, a CLI's colors -
+the judge drives Rex itself. Code-only and doc-only input never opens Rex.
+In the `rex` CLI a window is what the app shows as a tab, and a block is a
+pane.
+
+1. Open what the test needs: a session (`rex session new`), a window
+   (`rex window new --focus=false --json`), or panes (`rex split`). Always
+   `--focus=false` where the command has it, and `--json` to read the id.
+2. Write down every id it creates, at once, in `~/tmp/judge2/<run>/ids.txt`.
+3. Each pane runs on its own sandbox under `~/tmp`: its own data folder and
+   env vars, never real data.
+4. Read what a pane shows with `rex capture`, as text proof.
+5. Screenshot: `screencapture -o -l <windowid> ~/tmp/judge2/<run>/<step>.png`
+   of the Rex app window. If it is on another Space, bring it to the front
+   once before the first picture, and say so in the report.
+6. Close only the ids in `ids.txt`, newest first, also after a failure or an
+   error: panes, then windows (`rex window close`), then sessions
+   (`rex session kill`). Never close anything it did not open. A close that
+   fails goes in Notes with the command to run.
+7. The pictures stay in `~/tmp/judge2/<run>/` and the report names them.
+8. No Rex: tmux panes read back as text, and Appearance is marked
+   `no screenshot`.
+
+#### A TUI
 
 A TUI is tested at the 4 sizes in
 [tui.md](../../docs/rules/tui.md#testing), which also says when a size
-passes. The judge adds:
+passes. With the steps above:
 
-1. Rex: one tab, opened with `--focus=false`, split into 4 panes: full,
-   1/2 width, 1/2 height, 1/4. Never tmux while Rex is there.
-   Read each pane's size with `rex capture` first. A pane under the app's
-   minimum size gets a full-size pane via `rex zoom` instead.
-2. Each pane runs on its own sandbox under `~/tmp`: its own data folder
-   and env vars, so no two panes share state.
-3. The same steps run in all 4 panes in parallel.
-4. Proof for Appearance: `screencapture` of the Rex window at each key
-   step, such as the main screen, the help page, a search match and after a
-   resize. Each picture shows all 4 panes. If the window is on another
-   Space, bring it to the front once before the first picture, and say so
-   in the report.
-5. When done, close the tab. The pictures stay in `~/tmp` and the report
-   names them.
-6. No Rex: 4 tmux panes at the same sizes, read back as text. Appearance
-   is then marked `no screenshot` in the report.
+1. One window split into 4 panes: full, 1/2 width, 1/2 height, 1/4. Read
+   each pane's size with `rex capture` first. A pane under the app's minimum
+   size gets a full-size pane via `rex zoom` instead.
+2. The same steps run in all 4 panes in parallel.
+3. A picture at each key step, such as the main screen, the help page, a
+   search match and after a resize. Each picture shows all 4 panes.
 
 ## Score
 
