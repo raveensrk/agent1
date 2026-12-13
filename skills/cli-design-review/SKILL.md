@@ -106,6 +106,8 @@ Then look for:
    work done that the command does not need, no progress on slow paths.
    A `net-import` warn means: find out whether that code runs on every
    call.
+   Time a performance finding on invented data before it is reported;
+   a guess from the code alone is not a finding.
 2. Ease of use: from the write/delete table, every missing `--dry-run`,
    and every delete without "Are you sure?" and `--yes`. Then: help that
    gives no example, errors that do not say what to do next, stdout and
