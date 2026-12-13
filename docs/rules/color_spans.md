@@ -1,3 +1,7 @@
+---
+last_reviewed: 2026-12-13
+---
+
 # Color spans
 
 How to color text in a reply. The reply painter (`agent1-paint`) draws true
