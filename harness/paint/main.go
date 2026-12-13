@@ -50,7 +50,9 @@ const short = `usage: agent1-paint hook|lint|on|off|markers|status|show|help
 
 Shows each Claude Code reply once, when it is complete: fixed, linted,
 formatted within 80 characters and painted by bat as Pandoc Markdown,
-with the mark extension on: ==text== is a highlight.
+with the mark extension on: ==text== is a highlight. Color spans paint
+words in true color: [text]{.red} by name (red green blue yellow orange
+purple cyan pink white grey) or [text]{color=#ff8800} by hex.
 
   hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
   lint     print what no program could fix in the reply on stdin, as JSON
