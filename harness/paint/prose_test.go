@@ -48,7 +48,7 @@ func TestColorSpan(t *testing.T) {
 
 func TestColorSpanWithCode(t *testing.T) {
 	got := styled(prose("the [`rex` CLI]{.yellow} here"))
-	if strings.Contains(got, "{.yellow}") || !strings.Contains(got, "\x1b[38;2;255;215;95m`rex` CLI") {
+	if strings.Contains(got, "{.yellow}") || !strings.Contains(got, "`rex`\x1b[38;2;255;215;95m CLI") {
 		t.Errorf("span with code not colored: %q", got)
 	}
 }

@@ -296,12 +296,19 @@ func fitTables(text string) (string, []finding) {
 	return strings.Join(out, "\n"), found
 }
 
+var spanText = regexp.MustCompile(`\[[^\]\n]*\]\{[^}\n]*\}`)
+
+const spanSpace = "\ue0ff"
+
 // format lays the reply out within the limit: Panache when it is installed,
 // this program's own wrap when it is not.
 func format(text string) (string, []finding) {
 	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
-	if out, ok := tool(text, "panache", args...); ok && strings.TrimSpace(out) != "" {
-		text = out
+	// panache drops the space after inline code inside a span: hold a span's
+	// spaces as a mark while it runs, so the span also never wraps
+	held := spanText.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, " ", spanSpace) })
+	if out, ok := tool(held, "panache", args...); ok && strings.TrimSpace(out) != "" {
+		text = strings.ReplaceAll(out, spanSpace, " ")
 	} else {
 		text = strings.Join(wrap(strings.Split(text, "\n"), nil), "\n")
 	}

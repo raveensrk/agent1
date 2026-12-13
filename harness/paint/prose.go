@@ -89,7 +89,8 @@ func prose(text string) string {
 				if len(hex) == 3 {
 					hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
 				}
-				return colorOn + hex + m[1] + dimOff
+				body := inlineCode.ReplaceAllStringFunc(m[1], func(c string) string { return c + colorOn + hex }) // bat resets after code: color again
+				return colorOn + hex + body + dimOff
 			})
 			line = outside(inlineCode, line, func(t string) string {
 				t = footRef.ReplaceAllStringFunc(t, func(s string) string {

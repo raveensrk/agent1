@@ -246,3 +246,10 @@ func TestSecondTopHeadingKept(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestFormatKeepsSpanSpace(t *testing.T) {
+	got, _ := format("the [`rex` CLI]{.yellow} here\n")
+	if !strings.Contains(got, "[`rex` CLI]{.yellow}") {
+		t.Errorf("space lost: %q", got)
+	}
+}
