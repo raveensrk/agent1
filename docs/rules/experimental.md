@@ -55,7 +55,10 @@ Color spans and color divs color any text: `[word]{.red}` or
 with `color=#rrggbb` when a named color does not fit: a shade that reads
 well on the dark background, or one color per item when there are more
 items than names. Pick hex colors that stand apart from plain text: bright
-and saturated, never near grey or white. Use them when color makes a reply
+and saturated, never near grey or white, and spread around the color wheel
+so no two look alike. Color does not show on inline code, which keeps its
+own look: color a plain word next to it, as in ``[added]{.green} `x` ``.
+Use them when color makes a reply
 faster to read: the key
 word in a paragraph, a value that changed, a pass or fail, which item is
 which. Color at most a few words per paragraph, keep one meaning per color
