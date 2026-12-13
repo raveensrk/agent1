@@ -48,6 +48,26 @@ a div (`::: {.warning}`, `.error`, `.danger`, `.success`, `.note`), a label
 that starts a line (`Warning:`, `Error:`, `Success:`, `Note:`), or a line
 holding the symbol (⚠️ 🟡, ❌ 🔴, ✅ 🟢, ℹ️ 🔵).
 
+Color spans and color divs color any text: `[word]{.red}` or
+`[word]{color=#ff8800}` for inline text, down to single characters
+(`wo[r]{.red}d`), and `::: {.red}` ... `:::` for a block. Names:
+`agent1-paint -h`. Use them when color makes a reply faster to read: the key
+word in a paragraph, a value that changed, a pass or fail, which item is
+which. Color at most a few words per paragraph, keep one meaning per color
+in a reply, and never color for decoration. Status still uses the four forms
+above.
+
+They nest to any depth, spans in spans and spans in divs: the innermost
+color wins, and the outer color comes back after it closes. Nest only when
+the inner part means something more than the outer, such as one failed step
+inside a green summary; two levels is usually enough.
+
+```markdown
+::: {.green}
+All checks passed except [step 3, which [timed out]{.red}]{.yellow}.
+:::
+```
+
 Talk like me. Read each prompt I send and answer in the writing style it
 shows: its length and layout, its words and tone, its sentence shape. Read
 again on every prompt and adjust; the style is learned in this session only,
