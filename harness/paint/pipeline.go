@@ -303,6 +303,7 @@ func fitTables(text string) (string, []finding) {
 // format lays the reply out within the limit: Panache when it is installed,
 // this program's own wrap when it is not.
 func format(text string) (string, []finding) {
+	text = joinSpanLines(text)
 	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
 	// spans go to panache as tokens of their visible width: see holdSpans
 	held, words := holdSpans(text)

@@ -300,10 +300,10 @@ type held struct {
 	attrs []string
 }
 
-// holdSpans replaces each span's words with tokens, outside code.
+// holdSpans replaces each span's words with tokens, outside code fences.
 func holdSpans(text string) (string, held) {
 	var h held
-	text = outsideCode(text, func(line string) string {
+	text = outsideFences(text, func(line string) string {
 		var b strings.Builder
 		last := 0
 		for _, m := range spansOutsideCode(line) {
@@ -547,4 +547,93 @@ func divColorLine(line, hex string) string {
 	line = strings.NewReplacer(dimOff, dimOff+on, linkOff, linkOff+on).Replace(line)
 	n := len(leadIndent.FindString(line))
 	return line[:n] + on + line[n:]
+}
+
+// paraEnd is a line that ends a paragraph, or starts a new block, so a span
+// never joins across it: a blank line, a heading, a table row, a list marker,
+// a fence or a div fence.
+var paraEnd = regexp.MustCompile("^\\s*($|#{1,6}\\s|\\||[-*+]\\s|\\d+[.)]\\s|[A-Z]\\.\\s|```|~~~|:::|\\$\\$)")
+
+// codeOpen is whether the open blocks stillOpen keeps hold a code fence or math.
+func codeOpen(open []string) bool {
+	for _, o := range open {
+		if t := strings.TrimSpace(o); strings.HasPrefix(t, "`") || strings.HasPrefix(t, "~") || t == "$$" {
+			return true
+		}
+	}
+	return false
+}
+
+// joinSpanLines joins the lines of a paragraph that a span crosses into one
+// line, a line break becoming a space as Pandoc reads a soft break, so the
+// per-line span code sees the whole span. A [ that never closes into a span
+// joins nothing.
+func joinSpanLines(text string) string {
+	lines := strings.Split(text, "\n")
+	var out []string
+	var open []string
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		after := stillOpen([]string{line}, open)
+		if codeOpen(open) || codeOpen(after) || strings.TrimSpace(line) == "" || strings.Count(line, "[") == 0 {
+			out, open = append(out, line), after
+			continue
+		}
+		// the paragraph's last line
+		p := i
+		for p+1 < len(lines) && !paraEnd.MatchString(lines[p+1]) {
+			p++
+		}
+		if p == i {
+			out, open = append(out, line), after
+			continue
+		}
+		// joined text and where each line ends in it
+		joined, ends := line, []int{len(line)}
+		for _, l := range lines[i+1 : p+1] {
+			joined += " " + strings.TrimSpace(l)
+			ends = append(ends, len(joined))
+		}
+		lineOf := func(pos int) int {
+			for k, e := range ends {
+				if pos < e {
+					return k
+				}
+			}
+			return len(ends) - 1
+		}
+		spans := allSpans(joined)
+		j := 0
+		for grew := true; grew; {
+			grew = false
+			for _, m := range spans {
+				if lineOf(m[0]) <= j && lineOf(m[1]-1) > j {
+					j, grew = lineOf(m[1]-1), true
+				}
+			}
+		}
+		if j == 0 {
+			out, open = append(out, line), after
+			continue
+		}
+		out = append(out, joined[:ends[j]])
+		open = stillOpen(lines[i:i+j+1], open)
+		i += j
+	}
+	return strings.Join(out, "\n")
+}
+
+// outsideFences runs change on each line outside code fences and math, div
+// content included, unlike outsideCode.
+func outsideFences(text string, change func(string) string) string {
+	lines := strings.Split(text, "\n")
+	var open []string
+	for i, line := range lines {
+		after := stillOpen([]string{line}, open)
+		if !codeOpen(open) && !codeOpen(after) {
+			lines[i] = change(line)
+		}
+		open = after
+	}
+	return strings.Join(lines, "\n")
 }

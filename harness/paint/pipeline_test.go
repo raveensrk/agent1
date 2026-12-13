@@ -373,3 +373,31 @@ func TestLintNestedSpanColor(t *testing.T) {
 		t.Errorf("want 1 finding, got %d", found)
 	}
 }
+
+func TestJoinSpanLines(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"two lines", "a [b\nc]{.red} d\ne", "a [b c]{.red} d\ne"},
+		{"nested over three in a div",
+			"::: {.success}\nSuccess: x\n[the `db` step\nbecause [y]{.red}]{.yellow}.\n:::",
+			"::: {.success}\nSuccess: x\n[the `db` step because [y]{.red}]{.yellow}.\n:::"},
+		{"list item", "1.  one\n    [a\n    b]{.green} c", "1.  one\n    [a b]{.green} c"},
+		{"open bracket never closes", "a [ b\nc\nd [e]{.red}", "a [ b\nc\nd [e]{.red}"},
+		{"no join across blank line", "a [b\n\nc]{.red}", "a [b\n\nc]{.red}"},
+		{"no join in a code fence", "```\na [b\nc]{.red}\n```", "```\na [b\nc]{.red}\n```"},
+		{"no join into a heading", "a [b\n# c]{.red}", "a [b\n# c]{.red}"},
+	}
+	for _, c := range cases {
+		if got := joinSpanLines(c.in); got != c.want {
+			t.Errorf("%s:\ngot  %q\nwant %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestSpanAcrossLinesRenders(t *testing.T) {
+	in := "::: {.success}\nSuccess: the deploy finished. All steps completed except\n[the `db` step, where migration `0042_orders` was skipped\nbecause [index `idx_orders_customer` failed to build]{.red}]{.yellow}.\n:::\n"
+	out, _ := process(in)
+	shown := colored(out)
+	if strings.Contains(shown, "{.red}") || strings.Contains(shown, "{.yellow}") || strings.Contains(shown, `\[`) {
+		t.Errorf("span markup shown raw:\n%s", out)
+	}
+}
