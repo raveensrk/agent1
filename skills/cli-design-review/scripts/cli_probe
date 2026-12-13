@@ -11,25 +11,32 @@ working folder (a fixed path, a server): use a container for that one.
 Prints one line per check: pass, FAIL or warn, then a count.
 Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
 
-  help-exit      -h, --help and help exit 0 and print to stdout
+  help-exit      -h, --help and help exit 0 and print help to stdout:
+                 the output holds "usage" (any case) or equals the -h
+                 output, so an error printed with exit 0 does not pass
   help-width     help lines are 80 columns or fewer, each text once
   bare-call      with subcommands named, a bare call prints help, exit 1
   bogus-exit     an unknown subcommand exits 1
   bogus-stderr   ... and says `prog: ...` on stderr, stdout empty
-  crash          no call prints a traceback or a panic
+  crash          no call prints a traceback or a panic; a call that
+                 crashes reports crash once and skips its other checks
   color          no call prints ANSI escapes with NO_COLOR and no TTY
-  net-import     a script CMD imports nothing that talks to the network
+  net-import     a script CMD imports nothing that talks to the network,
+                 in any `import a, b` list or `from X import`
   startup        median -h time over 5 runs, warn above 100 ms
 
 Usage:
-  cli_probe CMD [SUB ...]
+  cli_probe [--seed "ARGS"]... CMD [SUB ...]
 
 CMD is a path or a name on PATH; SUB names subcommands to probe as well,
-e.g. `cli_probe ./bookmark2 add list`. Exit 0 when nothing FAILs, 1
-otherwise.
+e.g. `cli_probe ./bookmark2 add list`. --seed "ARGS" (repeatable, before
+or after CMD) runs `CMD ARGS` in the sandbox before the checks, e.g.
+--seed "add hello", so later calls see stored data; each seed call gets
+the crash and color checks. Exit 0 when nothing FAILs, 1 otherwise.
 """
 import os
 import re
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -40,9 +47,12 @@ import time
 ANSI = re.compile(r"\x1b\[")
 CRASH = re.compile(r"Traceback \(most recent call last\)|panicked at|^panic: "
                    r"|Segmentation fault|Unhandled exception", re.M)
-NET = re.compile(r"^\s*(import|from)\s+(urllib\.request|requests|httpx|socket"
-                 r"|http\.client|aiohttp)\b|require\(['\"](https?|node-fetch|axios)"
-                 r"['\"]\)|\b(curl|wget)\s", re.M)
+NET_MODS = {"urllib.request", "requests", "httpx", "socket", "http.client",
+            "aiohttp", "urllib3"}
+PY_IMPORT = re.compile(r"^\s*import\s+([\w., ]+)|^\s*from\s+([\w.]+)\s+import"
+                       r"\s+([\w., ]+)", re.M)
+NET = re.compile(r"require\(['\"](https?|node-fetch|axios)['\"]\)"
+                 r"|\b(curl|wget)\s", re.M)
 PASS_ENV = ("VIRTUAL_ENV", "PYTHONPATH", "NODE_PATH", "GOPATH", "CARGO_HOME",
             "RUSTUP_HOME", "JAVA_HOME")
 TIMEOUT = 10
@@ -50,7 +60,8 @@ SLOW_MS = 100
 
 
 def usage(long: bool) -> None:
-    text = __doc__ if long else __doc__.split("\n\n")[0] + "\n\nUsage: cli_probe CMD [SUB ...]\n"
+    text = __doc__ if long else __doc__.split("\n\n")[0] + (
+        '\n\nUsage: cli_probe [--seed "ARGS"]... CMD [SUB ...]\n')
     print(text.strip())
     sys.exit(0)
 
@@ -75,7 +86,20 @@ def main() -> int:
         usage(False)
     if args[0] == "help":
         usage(True)
-    cmd, subs = args[0], args[1:]
+    seeds, rest = [], []
+    while args:
+        a = args.pop(0)
+        if a == "--seed":
+            if not args:
+                print("cli_probe: --seed needs ARGS", file=sys.stderr)
+                return 1
+            seeds.append(shlex.split(args.pop(0)))
+        else:
+            rest.append(a)
+    if not rest:
+        print("cli_probe: missing CMD, see 'cli_probe --help'", file=sys.stderr)
+        return 1
+    cmd, subs = rest[0], rest[1:]
     if os.sep in cmd:
         cmd = os.path.abspath(cmd)
     os.makedirs(os.path.expanduser("~/tmp"), exist_ok=True)
@@ -97,19 +121,29 @@ def main() -> int:
     seen_help = set()
 
     def common(call, p):
-        """The checks every call gets: crash and color."""
+        """Crash and color. True when it crashed: skip the call's other checks."""
         out = p.stdout + p.stderr
         if CRASH.search(out):
             report("FAIL", "crash", call, "traceback or panic in output")
+            return True
         if ANSI.search(out):
             report("FAIL", "color", call, "ANSI escapes with NO_COLOR, no TTY")
+        return False
+
+    for seed in seeds:
+        call = " ".join([prog] + seed)
+        p, _ = run([cmd] + seed, env)
+        if p is None:
+            report("FAIL", "crash", call, f"seed hung past {TIMEOUT}s")
+        elif not common(call, p):
+            report("pass" if p.returncode == 0 else "warn", "seed", call,
+                   "" if p.returncode == 0 else f"exit {p.returncode}")
 
     if subs:
         p, _ = run([cmd], env)
         if p is None:
             report("FAIL", "bare-call", prog, f"hung past {TIMEOUT}s")
-        else:
-            common(prog, p)
+        elif not common(prog, p):
             ok = p.returncode == 1 and (p.stdout + p.stderr).strip()
             report("pass" if ok else "FAIL", "bare-call", prog,
                    "" if ok else f"exit {p.returncode}: a command with "
@@ -117,6 +151,7 @@ def main() -> int:
 
     for prefix in [[]] + [[s] for s in subs]:
         where = " ".join([prog] + prefix)
+        short = None
         for flag in (["-h"], ["--help"], ["help"]):
             if prefix and flag == ["help"]:
                 continue  # `prog sub help` is not a rule; `prog help` is
@@ -125,10 +160,15 @@ def main() -> int:
             if p is None:
                 report("FAIL", "help-exit", call, f"hung past {TIMEOUT}s")
                 continue
-            common(call, p)
-            if p.returncode != 0 or not p.stdout.strip():
+            if common(call, p):
+                continue
+            if flag == ["-h"]:
+                short = p.stdout
+            looks = "usage" in p.stdout.lower() or p.stdout == short
+            if p.returncode != 0 or not p.stdout.strip() or not looks:
                 report("FAIL", "help-exit", call,
-                       f"exit {p.returncode}, stdout {len(p.stdout)} bytes")
+                       f"exit {p.returncode}, stdout {len(p.stdout)} bytes"
+                       + ("" if looks else ", no 'usage' and not the -h text"))
                 continue
             report("pass", "help-exit", call)
             if p.stdout in seen_help:
@@ -143,14 +183,13 @@ def main() -> int:
         if p is None:
             report("FAIL", "bogus-exit", call, f"hung past {TIMEOUT}s")
             continue
-        common(call, p)
-        crashed = bool(CRASH.search(p.stdout + p.stderr))
-        ok = p.returncode == 1 and not crashed
+        if common(call, p):
+            continue
+        ok = p.returncode == 1
         report("pass" if ok else "FAIL", "bogus-exit", call,
-               "" if ok else ("exit 1 only from a crash" if crashed
-                              else f"exit {p.returncode}"))
+               "" if ok else f"exit {p.returncode}")
         ok = (p.stderr.lstrip().startswith((f"{prog}:", f"{where}:"))
-              and not p.stdout.strip() and not crashed)
+              and not p.stdout.strip())
         report("pass" if ok else "FAIL", "bogus-stderr", call,
                "" if ok else f"stderr starts {p.stderr.strip()[:40]!r}, "
                              f"stdout {len(p.stdout)} bytes")
@@ -163,7 +202,16 @@ def main() -> int:
     except (OSError, TypeError):
         text = None
     if text is not None:
-        hits = sorted({m.group(0).strip() for m in NET.finditer(text)})
+        hits = {m.group(0).strip() for m in NET.finditer(text)}
+        for m in PY_IMPORT.finditer(text):
+            if m.group(1):
+                mods = [x.split(" as ")[0].strip()
+                        for x in m.group(1).split(",")]
+            else:
+                mods = [m.group(2)] + [f"{m.group(2)}.{x.split(' as ')[0].strip()}"
+                                       for x in m.group(3).split(",")]
+            hits |= {x for x in mods if x in NET_MODS}
+        hits = sorted(hits)
         report("warn" if hits else "pass", "net-import", prog,
                "check it is not on the startup path: " + ", ".join(hits)
                if hits else "")

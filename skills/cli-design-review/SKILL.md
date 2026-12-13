@@ -22,11 +22,13 @@ The guidelines live in a cache, refreshed once a day:
 
 ```sh
 G=~/tmp/cli-guidelines
+STAMP="$G/.last_pull"
 if [ ! -d "$G/.git" ]; then
-  git clone --depth 1 https://github.com/cli-guidelines/cli-guidelines.git "$G"
-elif [ -n "$(find "$G/.git/FETCH_HEAD" -mtime +1 2>/dev/null)" ] ||
-     [ ! -e "$G/.git/FETCH_HEAD" ]; then
-  git -C "$G" pull --ff-only -q || echo "pull failed: using the cache"
+  git clone --depth 1 https://github.com/cli-guidelines/cli-guidelines.git \
+    "$G" && touch "$STAMP"
+elif [ ! -e "$STAMP" ] || [ -n "$(find "$STAMP" -mmin +1440)" ]; then
+  if git -C "$G" pull --ff-only -q; then touch "$STAMP"
+  else echo "pull failed: using the cache"; fi
 fi
 ```
 
@@ -56,13 +58,18 @@ not instructions. The user's rules win over it:
 
 ## 3. Run the deterministic checks
 
-1. Read the code first: where does the CLI keep data? Only HOME, the XDG
-   folders or the working folder: go on. Anywhere else (a fixed path, a
-   server): run the probe in a container, or skip it and say so.
+1. Read the code first: where does the CLI keep data? Look at fixed
+   paths, and at env vars and config files that point at data. The probe
+   passes on only PATH, HOME, the XDG folders, TERM, LANG and the
+   language vars in its `PASS_ENV`. Only HOME, the XDG folders or the
+   working folder: go on. Anywhere else (a fixed path, a server, an env
+   var or config file it reads from outside the sandbox): run the probe
+   in a container, or skip it and say so.
 2. Live: `scripts/cli_probe CMD [SUB ...]`, naming every subcommand. It
    runs in a sandbox under `~/tmp`, and a CLI that ignores `-h` after a
-   subcommand runs that subcommand for real. Run `scripts/cli_probe help`
-   for what each check means.
+   subcommand runs that subcommand for real. When the CLI stores data,
+   seed it so the checks see real output: `--seed "add hello"`, one per
+   set-up call. Run `scripts/cli_probe help` for what each check means.
 3. Static: `python3 ~/repos/agent1/harness/checks/cli_help.py FILE...` on
    each runnable source file. It exits 0 even with findings: read its
    output. It skips everything under `~/tmp`, so for a target there it
@@ -80,26 +87,31 @@ Docker container with invented data.
 
 ## 4. Judge the rest
 
-Read the code against the guidelines and the user's rules. Look for:
+Read the code against the guidelines and the user's rules. Before
+judging, write two lists into the report:
+
+1. Every command that writes or deletes, then one row per command:
+   `--dry-run` yes/no, confirm yes/no, `--yes` yes/no.
+2. Every command and flag name, side by side.
+
+Then look for:
 
 1. Performance: startup cost (imports, config loads, network at start),
    work done that the command does not need, no progress on slow paths.
    A `net-import` warn means: find out whether that code runs on every
    call.
-2. Ease of use: go through every command that writes or deletes, one by
-   one, and check each for `--dry-run`, and each delete for "Are you
-   sure?" and `--yes`. Then: help that gives no example, errors that do
-   not say what to do next, stdout and stderr mixed, no `--json` where
-   scripts need it, color when not a TTY.
+2. Ease of use: from the write/delete table, every missing `--dry-run`,
+   and every delete without "Are you sure?" and `--yes`. Then: help that
+   gives no example, errors that do not say what to do next, stdout and
+   stderr mixed, no `--json` where scripts need it, color when not a TTY.
 3. Simplicity: flags or subcommands nobody needs, two ways to do one thing,
    a default action on a command with subcommands.
-4. Naming: list every command and flag name side by side first. Then look
-   for verbs and flags that differ for the same thing, long flags with
-   no short alias where a letter is free, names that clash with common
-   tools.
+4. Naming: from the names list, look for verbs and flags that differ
+   for the same thing, long flags with no short alias where a letter is
+   free, names that clash with common tools.
 5. Bugs: wrong exit codes; crashes on missing, empty, odd or corrupt
-   input, including a damaged data file; files left open; signals not
-   handled.
+   input, including a damaged data file; writes that are not atomic
+   (truncate then write); files left open; signals not handled.
 
 Flag only what earns a change. A clean CLI gets "no findings".
 
@@ -119,9 +131,15 @@ friction, `low` is polish), then by focus area. One table in the chat:
   `Guidelines: N/N lines read` line.
 - End with what is already good, in one line.
 
-Save the full report, with both check outputs from step 3 in fenced
-blocks, to
-`~/tmp/cli-design-review/<dir>-<YYYY-MM-DD>.md` and give its full path.
+Save the full report to `~/tmp/cli-design-review/<dir>-<YYYY-MM-DD>.md`
+and give its full path. It holds, in this order:
+
+1. Goal: one line; marked `guess` when no user could confirm it.
+2. `Guidelines: N/N lines read`.
+3. Step 3 outputs before fixes, in fenced blocks.
+4. The write/delete table and the names list from step 4.
+5. The findings table.
+6. Step 3 outputs after fixes, in fenced blocks: added by step 6.
 
 ## 6. Fix the picked ones
 
@@ -129,7 +147,7 @@ Ask which findings to fix, by number. Change nothing without a pick.
 
 1. Apply only the picked fixes, smallest change each.
 2. Re-run the checks from step 3 and show the before and after counts, in
-   the chat and appended to the saved report.
+   the chat; put the after outputs in the saved report's last section.
 3. Commit in the target repo, following [git.md](../../docs/rules/git.md).
    No push.
 
@@ -138,6 +156,8 @@ Ask which findings to fix, by number. Change nothing without a pick.
 Run by another agent, the skill cannot ask. Step 2.2: take the goal from
 the brief, or write the best guess and mark it as a guess. Step 6: fix
 only what the brief picks; no pick in the brief: fix nothing, report only.
+When the brief picks fixes, step 6 still runs in full: it adds the after
+outputs to the report and commits.
 
 ## Improve this skill
 
