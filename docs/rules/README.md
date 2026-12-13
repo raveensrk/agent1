@@ -39,6 +39,8 @@ Loaded at session start as `@` imports:
   card
 - @scripts.md - executable, line-1 shebang, installed interpreter
 - @svg.md - lint every SVG you write, render it when looks matter
+- @color_spans.md - coloring replies: status forms, color spans and divs,
+  true color, nesting
 - @~/repos/agent2/AGENTS.md - only if the file exists
 - @working_style.md
 - @tools.md - repo layout, tool configs, the tool list
