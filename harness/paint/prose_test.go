@@ -36,3 +36,12 @@ func TestProseRenders(t *testing.T) {
 
 // noteRule is the dim line above the notes at the end of a reply.
 const noteRule = "\x1b[38;2;88;88;88m────────────────────\x1b[0m"
+
+func TestColorSpan(t *testing.T) {
+	got := styled(prose("[Red]{.red} [Hex]{color=#00ff80} [Short]{color=#f00}"))
+	for _, want := range []string{"\x1b[38;2;255;95;95mRed", "\x1b[38;2;0;255;128mHex", "\x1b[38;2;255;0;0mShort"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+}

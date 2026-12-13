@@ -100,6 +100,17 @@ func prose(text string) string {
 					m := statusSpan.FindStringSubmatch(s)
 					return statusOn[strings.ToLower(m[2])] + m[1] + dimOff
 				})
+				t = colorSpan.ReplaceAllStringFunc(t, func(s string) string {
+					m := colorSpan.FindStringSubmatch(s)
+					hex := strings.ToLower(m[2])
+					if hex == "" {
+						hex = colorNames[strings.ToLower(m[3])]
+					}
+					if len(hex) == 3 {
+						hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+					}
+					return colorOn + hex + m[1] + dimOff
+				})
 				t = classSpan.ReplaceAllString(t, "$1")
 				t = citation.ReplaceAllStringFunc(t, func(s string) string {
 					return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
@@ -167,7 +178,17 @@ const (
 	errorOn = "\ue009"
 	okOn    = "\ue00a"
 	termOn  = "\ue00b"
+	colorOn = "\ue00c" // then six hex digits: a true color span
 )
+
+// colorNames are the class names a color span may give in place of a hex.
+var colorNames = map[string]string{
+	"red": "ff5f5f", "green": "5fd75f", "blue": "5fafff", "yellow": "ffd75f",
+	"orange": "ffaf5f", "purple": "d787ff", "cyan": "5fd7d7", "pink": "ff87d7",
+	"white": "eeeeee", "grey": "a8a8a8", "gray": "a8a8a8",
+}
+
+var colorMark = regexp.MustCompile("\ue00c([0-9a-f]{6})")
 
 var marks = strings.NewReplacer(
 	linkOn, "\x1b[4;38;2;95;175;255m", linkOff, "\x1b[0m",
@@ -190,6 +211,12 @@ func styled(line string) string {
 	if ansi.ReplaceAllString(line, "") == strings.Repeat("─", 40) {
 		return "\x1b[38;2;88;88;88m" + strings.Repeat("─", 40) + "\x1b[0m"
 	}
+	line = colorMark.ReplaceAllStringFunc(line, func(s string) string {
+		h := colorMark.FindStringSubmatch(s)[1]
+		var r, g, b int
+		fmt.Sscanf(h, "%02x%02x%02x", &r, &g, &b)
+		return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", r, g, b)
+	})
 	return marks.Replace(line)
 }
 
@@ -204,6 +231,7 @@ var (
 	supRun      = regexp.MustCompile(`\^[^\s^\[]+\^`)
 	subRun      = regexp.MustCompile(`(^|[^~])~([^\s~]+)~`)
 	smallCaps   = regexp.MustCompile(`\[([^\]]+)\]\{\.smallcaps\}`)
+	colorSpan   = regexp.MustCompile(`(?i)\[([^\]]+)\]\{(?:color=#?([0-9a-f]{6}|[0-9a-f]{3})|\.(red|green|blue|yellow|orange|purple|cyan|pink|white|grey|gray))\}`)
 	classSpan   = regexp.MustCompile(`\[([^\]]+)\]\{[^}]*\}`)
 	statusSpan  = regexp.MustCompile(`(?i)\[([^\]]+)\]\{\.(note|warning|error|danger|success)\}`)
 	citation    = regexp.MustCompile(`\[@[^\]]+\]`)
