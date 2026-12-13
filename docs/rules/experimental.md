@@ -58,7 +58,9 @@ items than names. Use them when color makes a reply faster to read: the key
 word in a paragraph, a value that changed, a pass or fail, which item is
 which. Color at most a few words per paragraph, keep one meaning per color
 in a reply, and never color for decoration. Status still uses the four forms
-above.
+above. Keep the meaning in the words too ("failed", "worst"): color adds to
+them, never replaces them. Never color a span the same as the block around
+it, such as a red word in an `.error` div; it changes nothing.
 
 They nest to any depth, spans in spans and spans in divs: the innermost
 color wins, and the outer color comes back after it closes. Nest only when
