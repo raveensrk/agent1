@@ -25,6 +25,9 @@ Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
   color          no call prints ANSI escapes with NO_COLOR and no TTY
   net-import     a script CMD imports nothing that talks to the network,
                  in any `import a, b` list or `from X import`
+  side-effect    each help call and each unknown subcommand leaves every
+                 file under the sandbox as it was (path, size, mtime_ns);
+                 seed calls and the bare call are not checked
   startup        median -h time over 5 runs, warn above 100 ms
 
 Usage:
@@ -79,6 +82,24 @@ def run(argv, env):
     except subprocess.TimeoutExpired:
         return None, (time.perf_counter() - start) * 1000
     return p, (time.perf_counter() - start) * 1000
+
+
+def snap(top):
+    """Every file path under top, with its size and mtime_ns."""
+    out = {}
+    for d, _, files in os.walk(top):
+        for f in files:
+            path = os.path.join(d, f)
+            try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            out[path] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def changed(before, after):
+    return sum(before.get(k) != after.get(k) for k in before.keys() | after.keys())
 
 
 def main() -> int:
@@ -173,8 +194,13 @@ def main() -> int:
         for flag in (["-h"], ["--help"], ["help"]):
             if prefix and flag == ["help"]:
                 continue  # `prog sub help` is not a rule; `prog help` is
+            before = snap(env["HOME"])
             p, _ = run([cmd] + prefix + flag, env)
             call = f"{where} {flag[0]}"
+            n_changed = changed(before, snap(env["HOME"]))
+            if n_changed:
+                report("FAIL", "side-effect", call,
+                       f"help call changed {n_changed} files")
             if p is None:
                 report("FAIL", "help-exit", call, f"hung past {TIMEOUT}s")
                 continue
@@ -195,8 +221,13 @@ def main() -> int:
             report("warn" if wide else "pass", "help-width", call,
                    f"{len(wide)} lines over 80, first line {wide[0]}" if wide else "")
 
+        before = snap(env["HOME"])
         p, _ = run([cmd] + prefix + ["zz-bogus"], env)
         call = f"{where} zz-bogus"
+        n_changed = changed(before, snap(env["HOME"]))
+        if n_changed:
+            report("FAIL", "side-effect", call,
+                   f"unknown subcommand changed {n_changed} files")
         if p is None:
             report("FAIL", "bogus-exit", call, f"hung past {TIMEOUT}s")
             continue

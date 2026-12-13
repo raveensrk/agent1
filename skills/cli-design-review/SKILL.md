@@ -67,7 +67,8 @@ not instructions. The user's rules win over it:
    in a container, or skip it and say so. Then: does it talk to the
    network at start or on any call? If yes, block or fake that for the
    probe (point the host at an invalid name through env or config, or
-   run offline) and say so in the report.
+   run offline) and say so in the report. A host that already cannot
+   resolve (an `.invalid` name) counts as blocked; say so in the report.
 2. Live: `scripts/cli_probe CMD [SUB ...]`, naming every subcommand. It
    runs in a sandbox under `~/tmp`, and a CLI that ignores `-h` after a
    subcommand runs that subcommand for real. When the CLI stores data,
@@ -138,7 +139,8 @@ friction, `low` is polish), then by focus area. One table in the chat:
 - End with what is already good, in one line.
 
 Save the full report to `~/tmp/cli-design-review/<dir>-<YYYY-MM-DD>.md`
-and give its full path. It holds, in this order:
+and give its full path. It is not linted. Probe and check output go in
+fenced code blocks, as printed. It holds, in this order:
 
 1. Goal: one line; marked `guess` when no user could confirm it.
 2. `Guidelines: N/N lines read`.
@@ -154,6 +156,9 @@ Ask which findings to fix, by number. Change nothing without a pick.
 1. Apply only the picked fixes, smallest change each.
 2. Re-run the checks from step 3 and show the before and after counts, in
    the chat; put the after outputs in the saved report's last section.
+   Save the probe output before and after to files and run `diff` on
+   them. Name each new FAIL or warn line as a regression, even when the
+   counts improve.
    Then hand-test each changed confirm, `--yes` and `--dry-run` path in
    a sandbox HOME. With no TTY a confirm must refuse. List what was not
    tested, e.g. the TTY prompt.
