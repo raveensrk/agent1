@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Probe a CLI for the CLI rules a program can decide.
+
+Runs only safe calls, in a sandbox HOME under ~/tmp: the help calls, an
+unknown subcommand, and timed help calls. Never runs a bare call or a command
+that writes. Prints one line per check: pass, FAIL or warn, then a count.
+
+Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
+
+  help-exit      -h, --help and help exit 0 and print to stdout
+  help-width     help lines are 80 columns or fewer
+  help-color     piped help with NO_COLOR=1 has no ANSI escapes
+  bogus-exit     an unknown subcommand exits 1
+  bogus-stderr   ... and says `prog: ...` on stderr, stdout empty
+  startup        median -h time over 5 runs, warn above 100 ms
+
+Usage:
+  cli_probe CMD [SUB ...]
+
+CMD is a path or a name on PATH; SUB names subcommands to probe as well,
+e.g. `cli_probe ./bookmark2 add list`. Exit 0 when nothing FAILs, 1
+otherwise.
+"""
+import os
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+ANSI = re.compile(r"\x1b\[")
+TIMEOUT = 10
+SLOW_MS = 100
+
+
+def usage(long: bool) -> None:
+    text = __doc__ if long else __doc__.split("\n\n")[0] + "\n\nUsage: cli_probe CMD [SUB ...]\n"
+    print(text.strip())
+    sys.exit(0)
+
+
+def run(argv, env):
+    start = time.perf_counter()
+    try:
+        p = subprocess.run(argv, env=env, capture_output=True, text=True,
+                           timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, (time.perf_counter() - start) * 1000
+    return p, (time.perf_counter() - start) * 1000
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args:
+        print("cli_probe: missing CMD, see 'cli_probe --help'", file=sys.stderr)
+        return 1
+    if args[0] in ("-h", "--help"):
+        usage(False)
+    if args[0] == "help":
+        usage(True)
+    cmd, subs = args[0], args[1:]
+    if os.sep in cmd:
+        cmd = os.path.abspath(cmd)
+    os.makedirs(os.path.expanduser("~/tmp"), exist_ok=True)
+    home = tempfile.mkdtemp(prefix="cli_probe_", dir=os.path.expanduser("~/tmp"))
+    env = {"PATH": os.environ["PATH"], "HOME": home, "NO_COLOR": "1",
+           "XDG_CONFIG_HOME": f"{home}/.config", "XDG_DATA_HOME": f"{home}/.local/share",
+           "XDG_CACHE_HOME": f"{home}/.cache", "TERM": "dumb", "LANG": "en_US.UTF-8"}
+    prog = os.path.basename(cmd)
+    fails = warns = passes = 0
+
+    def report(state, check, where, detail=""):
+        nonlocal fails, warns, passes
+        fails += state == "FAIL"
+        warns += state == "warn"
+        passes += state == "pass"
+        print(f"{state:4}  {check:13} {where}" + (f"  {detail}" if detail else ""))
+
+    for prefix in [[]] + [[s] for s in subs]:
+        where = " ".join([prog] + prefix)
+        for flag in (["-h"], ["--help"], ["help"]):
+            if prefix and flag == ["help"]:
+                continue  # `prog sub help` is not a rule; `prog help` is
+            p, _ = run([cmd] + prefix + flag, env)
+            call = f"{where} {flag[0]}"
+            if p is None:
+                report("FAIL", "help-exit", call, f"hung past {TIMEOUT}s")
+                continue
+            if p.returncode != 0 or not p.stdout.strip():
+                report("FAIL", "help-exit", call,
+                       f"exit {p.returncode}, stdout {len(p.stdout)} bytes")
+                continue
+            report("pass", "help-exit", call)
+            wide = [n for n, l in enumerate(p.stdout.splitlines(), 1) if len(l) > 80]
+            report("warn" if wide else "pass", "help-width", call,
+                   f"{len(wide)} lines over 80, first line {wide[0]}" if wide else "")
+            color = ANSI.search(p.stdout + p.stderr)
+            report("FAIL" if color else "pass", "help-color", call,
+                   "ANSI escapes with NO_COLOR and no TTY" if color else "")
+
+        p, _ = run([cmd] + prefix + ["zz-bogus"], env)
+        call = f"{where} zz-bogus"
+        if p is None:
+            report("FAIL", "bogus-exit", call, f"hung past {TIMEOUT}s")
+        else:
+            report("pass" if p.returncode == 1 else "FAIL", "bogus-exit", call,
+                   "" if p.returncode == 1 else f"exit {p.returncode}")
+            ok = p.stderr.lstrip().startswith((f"{prog}:", f"{where}:")) and not p.stdout.strip()
+            report("pass" if ok else "FAIL", "bogus-stderr", call,
+                   "" if ok else f"stderr starts {p.stderr.strip()[:40]!r}, "
+                                 f"stdout {len(p.stdout)} bytes")
+
+    times = [run([cmd, "-h"], env)[1] for _ in range(5)]
+    med = statistics.median(times)
+    report("warn" if med > SLOW_MS else "pass", "startup", f"{prog} -h",
+           f"median {med:.0f} ms over 5 runs")
+    print(f"\n{passes} pass, {warns} warn, {fails} FAIL  (sandbox {home})")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

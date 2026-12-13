@@ -23,9 +23,9 @@ This skill writes no code in either mode.
 - GUI and TUI: Laws of UX, https://lawsofux.com/ - Fitts, Hick, Jakob,
   Miller, Doherty threshold, Aesthetic-usability, Peak-end, Tesler,
   Von Restorff, proximity, similarity, common region, Postel, Zeigarnik.
-- CLI: Command Line Interface Guidelines, https://clig.dev/ - help, output,
-  errors, arguments and flags, interactivity, config, env vars, robustness,
-  naming, future-proofing.
+- CLI: hand a CLI review to the
+  [cli-design-review](../cli-design-review/SKILL.md) skill. Plan mode still
+  uses the Command Line Interface Guidelines, https://clig.dev/.
 - The project's own rules (`docs/rules/agent1.md`, section CLI, for CLIs in agent1) win over
   both.
 
