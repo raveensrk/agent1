@@ -150,6 +150,26 @@ fenced code blocks, as printed. It holds, in this order:
 4. The write/delete table and the names list from step 4.
 5. The findings table.
 6. Step 3 outputs after fixes, in fenced blocks: added by step 6.
+7. Regressions: added by step 6.
+
+Layouts for sections 4 and 7:
+
+```markdown
+| Command    | --dry-run | confirm | --yes |
+| ---------- | --------- | ------- | ----- |
+| delete-all | no        | no      | no    |
+
+| Command | Flags and arguments  |
+| ------- | -------------------- |
+| add     | `--text TEXT`        |
+
+Clashes: `rm` vs `delete-all`; `--txt` vs `--text`.
+
+| Call         | Line                    | Kind           |
+| ------------ | ----------------------- | -------------- |
+| `prog ls -h` | `FAIL help-exit ...`    | newly visible  |
+| `prog help`  | `FAIL help-exit ...`    | regression     |
+```
 
 ## 6. Fix the picked ones
 
@@ -159,8 +179,11 @@ Ask which findings to fix, by number. Change nothing without a pick.
 2. Re-run the checks from step 3 and show the before and after counts, in
    the chat; put the after outputs in the saved report's last section.
    Save the probe output before and after to files and run `diff` on
-   them. Name each new FAIL or warn line as a regression, even when the
-   counts improve; leave out the last summary line (`N pass, ...`).
+   them; leave out the last summary line (`N pass, ...`). Sort each new
+   FAIL or warn line into section 7:
+    - `newly visible`: the same call had a `crash` or `side-effect` FAIL
+      before, so this check could not run until the fix.
+    - `regression`: anything else, even when the counts improve.
    Then hand-test each changed confirm, `--yes` and `--dry-run` path in
    a sandbox HOME. With no TTY a confirm must refuse. List what was not
    tested, e.g. the TTY prompt.
