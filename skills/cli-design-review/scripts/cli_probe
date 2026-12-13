@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
 """Probe a CLI for the CLI rules a program can decide.
 
-Runs only safe calls, in a sandbox HOME under ~/tmp: the help calls, an
-unknown subcommand, and timed help calls. Never runs a bare call or a command
-that writes. Prints one line per check: pass, FAIL or warn, then a count.
+Runs in a sandbox: HOME, the XDG folders and the working folder are a fresh
+folder under ~/tmp. It runs the help calls, an unknown subcommand and, when
+subcommands are named, the bare call. A CLI that ignores -h after a
+subcommand runs that subcommand for real, writes included: only the sandbox
+keeps data safe. Never probe a CLI that keeps data outside HOME, XDG and the
+working folder (a fixed path, a server): use a container for that one.
 
+Prints one line per check: pass, FAIL or warn, then a count.
 Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
 
   help-exit      -h, --help and help exit 0 and print to stdout
-  help-width     help lines are 80 columns or fewer
-  help-color     piped help with NO_COLOR=1 has no ANSI escapes
+  help-width     help lines are 80 columns or fewer, each text once
+  bare-call      with subcommands named, a bare call prints help, exit 1
   bogus-exit     an unknown subcommand exits 1
   bogus-stderr   ... and says `prog: ...` on stderr, stdout empty
+  crash          no call prints a traceback or a panic
+  color          no call prints ANSI escapes with NO_COLOR and no TTY
+  net-import     a script CMD imports nothing that talks to the network
   startup        median -h time over 5 runs, warn above 100 ms
 
 Usage:
@@ -23,6 +30,7 @@ otherwise.
 """
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -30,6 +38,13 @@ import tempfile
 import time
 
 ANSI = re.compile(r"\x1b\[")
+CRASH = re.compile(r"Traceback \(most recent call last\)|panicked at|^panic: "
+                   r"|Segmentation fault|Unhandled exception", re.M)
+NET = re.compile(r"^\s*(import|from)\s+(urllib\.request|requests|httpx|socket"
+                 r"|http\.client|aiohttp)\b|require\(['\"](https?|node-fetch|axios)"
+                 r"['\"]\)|\b(curl|wget)\s", re.M)
+PASS_ENV = ("VIRTUAL_ENV", "PYTHONPATH", "NODE_PATH", "GOPATH", "CARGO_HOME",
+            "RUSTUP_HOME", "JAVA_HOME")
 TIMEOUT = 10
 SLOW_MS = 100
 
@@ -44,7 +59,8 @@ def run(argv, env):
     start = time.perf_counter()
     try:
         p = subprocess.run(argv, env=env, capture_output=True, text=True,
-                           timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+                           timeout=TIMEOUT, stdin=subprocess.DEVNULL,
+                           cwd=env["HOME"])
     except subprocess.TimeoutExpired:
         return None, (time.perf_counter() - start) * 1000
     return p, (time.perf_counter() - start) * 1000
@@ -67,6 +83,7 @@ def main() -> int:
     env = {"PATH": os.environ["PATH"], "HOME": home, "NO_COLOR": "1",
            "XDG_CONFIG_HOME": f"{home}/.config", "XDG_DATA_HOME": f"{home}/.local/share",
            "XDG_CACHE_HOME": f"{home}/.cache", "TERM": "dumb", "LANG": "en_US.UTF-8"}
+    env.update({k: os.environ[k] for k in PASS_ENV if k in os.environ})
     prog = os.path.basename(cmd)
     fails = warns = passes = 0
 
@@ -76,6 +93,27 @@ def main() -> int:
         warns += state == "warn"
         passes += state == "pass"
         print(f"{state:4}  {check:13} {where}" + (f"  {detail}" if detail else ""))
+
+    seen_help = set()
+
+    def common(call, p):
+        """The checks every call gets: crash and color."""
+        out = p.stdout + p.stderr
+        if CRASH.search(out):
+            report("FAIL", "crash", call, "traceback or panic in output")
+        if ANSI.search(out):
+            report("FAIL", "color", call, "ANSI escapes with NO_COLOR, no TTY")
+
+    if subs:
+        p, _ = run([cmd], env)
+        if p is None:
+            report("FAIL", "bare-call", prog, f"hung past {TIMEOUT}s")
+        else:
+            common(prog, p)
+            ok = p.returncode == 1 and (p.stdout + p.stderr).strip()
+            report("pass" if ok else "FAIL", "bare-call", prog,
+                   "" if ok else f"exit {p.returncode}: a command with "
+                                 "subcommands prints help, exit 1")
 
     for prefix in [[]] + [[s] for s in subs]:
         where = " ".join([prog] + prefix)
@@ -87,29 +125,48 @@ def main() -> int:
             if p is None:
                 report("FAIL", "help-exit", call, f"hung past {TIMEOUT}s")
                 continue
+            common(call, p)
             if p.returncode != 0 or not p.stdout.strip():
                 report("FAIL", "help-exit", call,
                        f"exit {p.returncode}, stdout {len(p.stdout)} bytes")
                 continue
             report("pass", "help-exit", call)
+            if p.stdout in seen_help:
+                continue  # same text, already judged for width
+            seen_help.add(p.stdout)
             wide = [n for n, l in enumerate(p.stdout.splitlines(), 1) if len(l) > 80]
             report("warn" if wide else "pass", "help-width", call,
                    f"{len(wide)} lines over 80, first line {wide[0]}" if wide else "")
-            color = ANSI.search(p.stdout + p.stderr)
-            report("FAIL" if color else "pass", "help-color", call,
-                   "ANSI escapes with NO_COLOR and no TTY" if color else "")
 
         p, _ = run([cmd] + prefix + ["zz-bogus"], env)
         call = f"{where} zz-bogus"
         if p is None:
             report("FAIL", "bogus-exit", call, f"hung past {TIMEOUT}s")
-        else:
-            report("pass" if p.returncode == 1 else "FAIL", "bogus-exit", call,
-                   "" if p.returncode == 1 else f"exit {p.returncode}")
-            ok = p.stderr.lstrip().startswith((f"{prog}:", f"{where}:")) and not p.stdout.strip()
-            report("pass" if ok else "FAIL", "bogus-stderr", call,
-                   "" if ok else f"stderr starts {p.stderr.strip()[:40]!r}, "
-                                 f"stdout {len(p.stdout)} bytes")
+            continue
+        common(call, p)
+        crashed = bool(CRASH.search(p.stdout + p.stderr))
+        ok = p.returncode == 1 and not crashed
+        report("pass" if ok else "FAIL", "bogus-exit", call,
+               "" if ok else ("exit 1 only from a crash" if crashed
+                              else f"exit {p.returncode}"))
+        ok = (p.stderr.lstrip().startswith((f"{prog}:", f"{where}:"))
+              and not p.stdout.strip() and not crashed)
+        report("pass" if ok else "FAIL", "bogus-stderr", call,
+               "" if ok else f"stderr starts {p.stderr.strip()[:40]!r}, "
+                             f"stdout {len(p.stdout)} bytes")
+
+    path = cmd if os.sep in cmd else shutil.which(cmd)
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(400_000)
+        text = None if b"\0" in head[:4096] else head.decode("utf-8", "replace")
+    except (OSError, TypeError):
+        text = None
+    if text is not None:
+        hits = sorted({m.group(0).strip() for m in NET.finditer(text)})
+        report("warn" if hits else "pass", "net-import", prog,
+               "check it is not on the startup path: " + ", ".join(hits)
+               if hits else "")
 
     times = [run([cmd, "-h"], env)[1] for _ in range(5)]
     med = statistics.median(times)
