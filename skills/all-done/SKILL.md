@@ -15,16 +15,16 @@ Run only when the user types `/all-done`. Never on your own.
 - Scope is this session only: the repos, files and jobs it touched.
 - A change that was there before, or is another session's, is named in one
   line as `not mine` and left alone. Never fix, commit or delete it.
-- Read-only here: `git status`, `git log @{u}..`, file reads, job lists.
+- Read-only here: `git status`, file reads, job lists.
 - Look, never recall: every row comes from a check run now, not from memory.
 
 ## 2. Check
 
 Run all nine. Each ends as `ok` or as loose ends.
 
-1. Git state - `git fetch` first, then uncommitted files, unpushed and
-   unpulled commits, leftover branches and worktrees, in every repo the
-   session touched.
+1. Git state - `git fetch` first, then uncommitted files, unpulled
+   commits, leftover branches and worktrees, in every repo the session
+   touched. Unpushed commits are not a loose end: the user pushes.
 2. Still running - jobs, sub-agents, servers, loops, wake-ups and tabs the
    session started; a tab is its own only by an ID or label it recorded.
 3. Leftover files - temp files, backups and scratch copies it made.
@@ -53,15 +53,14 @@ Nothing loose: say `All done - safe to exit.` Go to step 6.
 Otherwise ask in plain text: the fixes as a numbered list, and the user
 replies with the numbers to fix. Each line:
 
-- the fix, imperative, naming the exact thing - `Push notes (1 commit)`.
+- the fix, imperative, naming the exact thing - `Commit notes (2 files)`.
 - then what is lost if it is left, and size - `small`, `medium` or `large`.
 
 ## 4. Fix
 
 - Fix the picked items, in the order that avoids rework.
-- A picked number is the yes for that one item as labelled, a push
-  included. Anything wider than the label still follows the usual confirm
-  rules.
+- A picked number is the yes for that one item as labelled. Anything
+  wider than the label still follows the usual confirm rules.
 - Then run step 2 again for the checks a fix touched.
 
 ## 5. Keep the rest

@@ -25,7 +25,11 @@ Never run the full test suite for one.
 
 In every repo, never ask whether to commit. When a change is done, its checks
 pass and you judge it good, commit it yourself, following [git.md](git.md).
-Pushing is still only on request.
+
+Never push, and never ask or suggest to push. I push by hand with sync2.
+Do not say that a commit is unpushed, and do not count unpushed commits,
+in a reply or in a skill's list. The one exception: when I type "push",
+run it.
 
 After each commit, show its diff in the reply: the commit id, then
 `git show <id>` as a fenced `diff` block. A diff over 80 lines shows

@@ -24,7 +24,7 @@ Count these kinds, nothing else:
    these: anything shipped that no check could verify.
 3. Follow-up - natural next work the task turned up. When it is a step
    toward something the user is waiting for, name that thing in the label.
-4. Ship - commit, push, open PR, update docs.
+4. Ship - commit, update docs. Never a push.
 
 No fresh ideas unrelated to this session's work.
 An item that names a machine, account or path checks it first
@@ -56,7 +56,7 @@ replies with the numbers to do. Each line:
 - Do the picked items in this session, in the order that avoids rework.
 - When done, go to step 6. Do not offer another list; the user runs `/next`
   again.
-- A pick that changes something outside the repo (push, post, send) still
+- A pick that changes something outside the repo (post, send) still
   follows the usual confirm rules.
 
 ## 6. Improve this skill
