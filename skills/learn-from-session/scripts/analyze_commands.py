@@ -4,7 +4,9 @@
 Two sources, both already on disk:
 
     analyze_commands.py --session [FILE]   pairs each tool call with its result
-                                           in the pi transcript and times it
+                                           in the transcript and times it; the
+                                           current session by default, from
+                                           Claude Code, pi or Codex
     analyze_commands.py --history [FILE]   mines ~/.bash_history for repeats,
                                            hang-prone shapes and prompt candidates
     analyze_commands.py --selftest         fixtures for the parsing and patterns
@@ -33,10 +35,12 @@ import re
 import sys
 from datetime import datetime
 
+import transcript
+
 SLOW_SECONDS = 5.0
 LONG_COMMAND = 140
 # tools that spend their time on the user, not on the machine
-WAIT_TOOLS = {"ask_user"}
+WAIT_TOOLS = {"ask_user", "AskUserQuestion", "ExitPlanMode", "request_user_input"}
 
 # (id, regex, fix). Hang-prone shapes, not style preferences: each one has cost
 # real minutes on this machine or blocks forever with no output. The guard in
@@ -82,7 +86,7 @@ PATTERNS = [
     (
         "server-in-foreground",
         re.compile(r"(?<![\w-])(http\.server|runserver|flask run|rails (s|server))\b"),
-        "cmd > /tmp/out.log 2>&1 & sleep 2  # a foreground server never returns",
+        "cmd > ~/tmp/out.log 2>&1 & sleep 2  # a foreground server never returns",
     ),
 ]
 
@@ -90,10 +94,13 @@ TRIVIAL = {
     "cd", "ls", "q", "exit", "clear", "pwd", "ll", "la", "l", "history",
     "cdi", "cls", "c", "h",
 }
-# pi's own command line, so `pi update` is never read as a typed prompt
-PI_SUBCOMMANDS = {
+HARNESSES = {"pi", "claude", "codex"}
+# their own command lines, so `pi update` is never read as a typed prompt
+SUBCOMMANDS = {
     "update", "install", "uninstall", "list", "help", "config", "login",
-    "logout", "models", "sessions", "doctor", "extensions",
+    "logout", "models", "sessions", "doctor", "extensions", "mcp", "plugin",
+    "agents", "auth", "exec", "resume", "fork", "apply", "cloud", "review",
+    "sandbox", "completion", "features", "setup-token",
 }
 
 
@@ -117,43 +124,34 @@ def read_transcript(path: str) -> tuple[list[dict], dict[str, dict], list[dateti
     calls: list[dict] = []
     results: dict[str, dict] = {}
     stamps: list[datetime] = []
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            stamp = parse_ts(entry.get("timestamp"))
-            if stamp:
-                stamps.append(stamp)
-            message = entry.get("message") or {}
-            content = message.get("content")
-            if not isinstance(content, list):
-                continue
-            # a result is a message whose role says so; its content blocks are plain text
-            if message.get("role") == "toolResult":
-                text = " ".join(
-                    b.get("text", "") for b in content if isinstance(b, dict)
+    for entry in transcript.entries(path):
+        stamp = parse_ts(entry.get("timestamp"))
+        if stamp:
+            stamps.append(stamp)
+        message = entry["message"]
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        # a result is a message whose role says so; its content blocks are plain text
+        if message.get("role") == "toolResult":
+            text = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+            results[message.get("toolCallId")] = {
+                "ts": stamp,
+                "text": text,
+                "error": bool(message.get("isError")),
+            }
+            continue
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "toolCall":
+                calls.append(
+                    {
+                        "id": block.get("id"),
+                        "name": block.get("name"),
+                        "args": block.get("arguments") or {},
+                        "ts": stamp,
+                        "msg": entry.get("id"),
+                    }
                 )
-                results[message.get("toolCallId")] = {
-                    "ts": stamp,
-                    "text": text,
-                    "error": bool(message.get("isError")),
-                }
-                continue
-            for block in content:
-                if not isinstance(block, dict):
-                    continue
-                if block.get("type") == "toolCall":
-                    calls.append(
-                        {
-                            "id": block.get("id"),
-                            "name": block.get("name"),
-                            "args": block.get("arguments") or {},
-                            "ts": stamp,
-                            "msg": entry.get("id"),
-                        }
-                    )
     return calls, results, stamps
 
 
@@ -171,7 +169,7 @@ def status_of(result: dict | None, name: str = "") -> str:
     if result is None:
         return "unfinished"
     text, error = result.get("text", ""), result.get("error")
-    if error and re.search(r"Command aborted|operation was aborted", text):
+    if error and re.search(r"Command aborted|operation was aborted|doesn't want to proceed|interrupted by user|aborted by user", text):
         return "aborted"
     # an errored wait is a failure, not think time: the question never reached
     # the user, so the error is the finding. The order is what got this wrong.
@@ -370,12 +368,12 @@ def report_history(path: str) -> int:
         words = line.split()
         if words and words[0] not in TRIVIAL:
             prefixes[" ".join(words[:2])] = prefixes.get(" ".join(words[:2]), 0) + 1
-        if words and words[0] == "pi":
-            rest = line[3:].strip()
+        if words and words[0] in HARNESSES:
+            rest = line[len(words[0]):].strip()
             # `pi -r`, `pi update` and the rest of the CLI are subcommands, not prompts
             if rest.lstrip("'\"").startswith("-") or not rest[:1].isalpha():
                 continue
-            if rest.split()[0] in PI_SUBCOMMANDS:
+            if rest.split()[0] in SUBCOMMANDS:
                 continue
             prompt = re.sub(r"\s+", " ", rest).strip().strip("'\"")[:100]
             if prompt:
@@ -396,7 +394,7 @@ def report_history(path: str) -> int:
     for command in long_ones[:8]:
         print(f"{counts[command]:4}x  {command[:110]}")
 
-    print(f"\n=== pi prompts typed more than once ({len(prompts)}), prompt-template candidates")
+    print(f"\n=== agent prompts typed more than once ({len(prompts)}), prompt-template candidates")
     for prompt, count in sorted(prompts.items(), key=lambda kv: -kv[1])[:8]:
         if count > 1:
             print(f"{count:4}x  {prompt[:100]}")
@@ -457,6 +455,7 @@ def selftest() -> int:
 
     # a batched message: two calls, one span, counted once
     batch = {
+        "type": "message",
         "id": "m2",
         "timestamp": "2026-10-05T15:57:11.000Z",
         "message": {"role": "assistant", "content": [
@@ -465,7 +464,7 @@ def selftest() -> int:
         ]},
     }
     endings = [
-        {"timestamp": "2026-10-05T15:57:21.000Z",
+        {"type": "message", "timestamp": "2026-10-05T15:57:21.000Z",
          "message": {"role": "toolResult", "toolCallId": call_id,
                      "content": [{"type": "text", "text": "ok"}]}}
         for call_id in ("c2", "c3")
@@ -522,7 +521,7 @@ def selftest() -> int:
 
 def main() -> int:
     args = sys.argv[1:]
-    if not args or args[0] in ("-h", "--help"):
+    if not args or args[0] in ("-h", "--help", "help"):
         print(__doc__.strip())
         return 0
     mode = args[0]
@@ -530,9 +529,9 @@ def main() -> int:
     if mode == "--selftest":
         return selftest()
     if mode == "--session":
-        path = target or os.environ.get("PI_SESSION_FILE")
-        if not path:
-            print("no transcript: pass a file or set PI_SESSION_FILE")
+        path = target or transcript.current()
+        if not path or not os.path.isfile(path):
+            print(f"no transcript {path or 'for this session'}: pass a file")
             return 2
         return report_session(path)
     if mode == "--history":

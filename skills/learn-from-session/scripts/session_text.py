@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Dump a Pi session transcript as plain text.
+"""Dump a session transcript as plain text, from Claude Code, pi or Codex.
 
-Reads the current session by default ($PI_SESSION_FILE, else the newest
-*.jsonl for the working directory under ~/.pi/agent/sessions/). Prints user
+Reads the current session by default; transcript.py finds it. Prints user
 messages, assistant text and tool calls. Skips thinking, tool results and
-system prompts.
+system prompts. Exits 1 when there is no transcript to read.
 
 Usage:
   session_text.py [--path FILE] [--selftest]
@@ -13,24 +12,12 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import glob
 import io
 import json
 import os
 import sys
 
-SESSIONS = os.path.expanduser("~/.pi/agent/sessions")
-
-
-def session_file() -> str:
-    env = os.environ.get("PI_SESSION_FILE")
-    if env and os.path.exists(env):
-        return env
-    slug = "--" + os.getcwd().strip("/").replace("/", "-") + "--"
-    files = glob.glob(os.path.join(SESSIONS, slug, "*.jsonl"))
-    if not files:
-        sys.exit(f"no transcript for {os.getcwd()} under {SESSIONS}/{slug}")
-    return max(files, key=os.path.getmtime)
+import transcript
 
 
 def one_line(text: str, limit: int = 300) -> str:
@@ -39,13 +26,9 @@ def one_line(text: str, limit: int = 300) -> str:
 
 
 def dump(path: str) -> None:
-    for line in open(path, encoding="utf-8"):
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        msg = entry.get("message")
-        if not isinstance(msg, dict) or msg.get("role") in ("system", "toolResult"):
+    for entry in transcript.entries(path):
+        msg = entry["message"]
+        if msg.get("role") in ("system", "toolResult"):
             continue
         role = msg.get("role")
         content = msg.get("content")
@@ -63,7 +46,7 @@ def dump(path: str) -> None:
                 print(f"[{role}] {block['text'].strip()}")
             elif kind == "toolCall":
                 args = block.get("arguments") or {}
-                detail = args.get("command") or args.get("path") or args.get("query") or ""
+                detail = args.get("command") or args.get("path") or args.get("file_path") or args.get("query") or ""
                 print(f"[tool {block.get('name')}] {one_line(detail)}")
 
 
@@ -82,7 +65,7 @@ def selftest() -> None:
     ]
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as fh:
         for entry in entries:
-            fh.write(json.dumps(entry) + "\n")
+            fh.write(json.dumps({"type": "message", **entry}) + "\n")
         path = fh.name
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -97,11 +80,17 @@ def selftest() -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    if sys.argv[1:2] == ["help"]:
+        print(__doc__.strip())
+        sys.exit(0)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--path", help="transcript jsonl; default current session")
     parser.add_argument("--selftest", action="store_true")
     opts = parser.parse_args()
     if opts.selftest:
         selftest()
     else:
-        dump(opts.path or session_file())
+        path = opts.path or transcript.current()
+        if not path or not os.path.isfile(path):
+            sys.exit(f"session_text.py: no transcript {path or 'for this session'}; pass --path FILE")
+        dump(path)

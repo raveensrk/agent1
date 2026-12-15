@@ -1,0 +1,196 @@
+"""One invented session, written the way each harness writes it, reads the same.
+
+    timeout 60 python3 tests/test_transcript.py
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import analyze_commands  # noqa: E402
+import transcript  # noqa: E402
+
+VARIABLES = ("PI_SESSION_FILE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID",
+             "PI_CODING_AGENT_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "TYPESAFE_API_KEY")
+
+
+def at(second):
+    return f"2026-12-01T10:00:{second:02d}.000Z"
+
+
+# The session: a prompt, two parallel calls (10 s, one fails), a reply.
+PI = [
+    {"type": "session", "id": "s", "timestamp": at(0), "cwd": "/home/demo"},
+    {"type": "message", "id": "a", "timestamp": at(0), "message": {"role": "user", "content": [{"type": "text", "text": "list it"}]}},
+    {"type": "message", "id": "b", "timestamp": at(1), "message": {"role": "assistant", "content": [
+        {"type": "thinking", "thinking": "hidden"},
+        {"type": "toolCall", "id": "c1", "name": "bash", "arguments": {"command": "ls"}},
+        {"type": "toolCall", "id": "c2", "name": "bash", "arguments": {"command": "false"}}]}},
+    {"type": "message", "id": "c", "timestamp": at(5), "message": {"role": "toolResult", "toolCallId": "c1", "isError": False, "content": [{"type": "text", "text": "noise"}]}},
+    {"type": "message", "id": "d", "timestamp": at(11), "message": {"role": "toolResult", "toolCallId": "c2", "isError": True, "content": [{"type": "text", "text": "noise"}]}},
+    {"type": "message", "id": "e", "timestamp": at(12), "message": {"role": "assistant", "content": [{"type": "text", "text": "done"}]}},
+]
+
+
+def claude(kind, second, content, message_id=None, **extra):
+    return {"type": kind, "uuid": f"u{second}", "timestamp": at(second), "message": {"id": message_id, "role": kind, "content": content}, **extra}
+
+
+CLAUDE = [
+    {"type": "mode", "mode": "default"},
+    claude("user", 0, "list it"),
+    claude("user", 0, "hidden", isMeta=True),
+    claude("assistant", 1, [{"type": "thinking", "thinking": "hidden"}], "m1"),
+    claude("assistant", 1, [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}], "m1"),
+    claude("assistant", 2, [{"type": "tool_use", "id": "c2", "name": "Bash", "input": {"command": "false"}}], "m1"),
+    claude("assistant", 2, [{"type": "text", "text": "hidden"}], "m9", isSidechain=True),
+    claude("user", 5, [{"type": "tool_result", "tool_use_id": "c1", "content": "noise"}]),
+    claude("user", 11, [{"type": "tool_result", "tool_use_id": "c2", "is_error": True, "content": [{"type": "text", "text": "noise"}]}]),
+    claude("assistant", 12, [{"type": "text", "text": "done"}], "m2"),
+]
+
+
+def codex(second, **payload):
+    return {"type": "response_item", "timestamp": at(second), "payload": payload}
+
+
+CODEX = [
+    {"type": "session_meta", "timestamp": at(0), "payload": {"id": "t", "cwd": "/home/demo"}},
+    codex(0, type="message", role="developer", content=[{"type": "input_text", "text": "hidden"}]),
+    codex(0, type="message", role="user", content=[{"type": "input_text", "text": "<environment_context>hidden"}]),
+    codex(0, type="message", role="user", content=[{"type": "input_text", "text": "list it"}]),
+    {"type": "event_msg", "timestamp": at(0), "payload": {"type": "user_message", "message": "list it"}},
+    codex(1, type="reasoning", summary=[]),
+    codex(1, type="function_call", call_id="c1", name="exec_command", arguments='{"cmd": "ls"}'),
+    codex(1, type="function_call", call_id="c2", name="shell", arguments='{"command": ["bash", "-lc", "false"]}'),
+    codex(5, type="function_call_output", call_id="c1", output="Process exited with code 0\nOutput:\nnoise"),
+    codex(11, type="function_call_output", call_id="c2", output="Wall time: 1s\nProcess exited with code 1\nOutput:\nnoise"),
+    codex(12, type="message", role="assistant", content=[{"type": "output_text", "text": "done"}]),
+]
+SESSIONS = {"pi": PI, "claude": CLAUDE, "codex": CODEX}
+
+
+def write(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows) + "not json\n[]\n")
+    return path
+
+
+def run(script, *args):
+    return subprocess.run([sys.executable, str(SCRIPTS / script), *args], capture_output=True, text=True, timeout=30)
+
+
+class TranscriptTest(unittest.TestCase):
+    def setUp(self):
+        """An empty home, so no real session is ever read."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name).resolve()
+        work = self.home / "my_work"
+        work.mkdir()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(work)
+        clean = {k: v for k, v in os.environ.items() if k not in VARIABLES}
+        patch = mock.patch.dict(os.environ, {**clean, "HOME": str(self.home)}, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def session(self, rows):
+        return str(write(self.home / "s.jsonl", rows))
+
+    def stores(self):
+        """The same session saved where each harness saves it, by variable."""
+        slug = str(self.home / "my_work")
+        claude_slug = "".join(c if c.isalnum() else "-" for c in slug)
+        codex_rows = [{"type": "session_meta", "payload": {"cwd": slug}}] + CODEX[1:]
+        return {
+            "PI_SESSION_FILE": write(self.home / f".pi/agent/sessions/--{slug.strip('/').replace('/', '-')}--/1_p.jsonl", PI),
+            "CLAUDE_CODE_SESSION_ID": write(self.home / f".claude/projects/{claude_slug}/cid.jsonl", CLAUDE),
+            "CODEX_THREAD_ID": write(self.home / ".codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-tid.jsonl", codex_rows),
+        }
+
+    def test_same_session_reads_the_same(self):
+        for harness, rows in SESSIONS.items():
+            with self.subTest(harness):
+                path = self.session(rows)
+                out = run("session_text.py", "--path", path)
+                self.assertEqual(out.stdout.splitlines(), ["[user] list it", "[tool bash] ls", "[tool bash] false", "[assistant] done"])
+                calls, results, _ = analyze_commands.read_transcript(path)
+                self.assertEqual([(c["name"], c["args"]["command"]) for c in calls], [("bash", "ls"), ("bash", "false")])
+                self.assertEqual(calls[0]["msg"], calls[1]["msg"])
+                self.assertEqual([results[c["id"]]["error"] for c in calls], [False, True])
+                timed = run("analyze_commands.py", "--session", path).stdout
+                self.assertIn("wall clock 12.0s, 2 tool calls, tool time 10.0s", timed)
+                self.assertIn("failed (1)", timed)
+
+    def test_jev_dry_run_needs_no_key(self):
+        for harness, rows in SESSIONS.items():
+            with self.subTest(harness):
+                out = run("jev_signals.py", "--session", self.session(rows), "--dry-run")
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertEqual([t["text"] for t in json.loads(out.stdout)["state"]["user_turns"]], ["list it"])
+
+    def test_codex_call_after_a_result_starts_a_new_batch(self):
+        rows = CODEX + [codex(13, type="function_call", call_id="c3", name="exec_command", arguments='{"cmd": "pwd"}')]
+        calls, _, _ = analyze_commands.read_transcript(self.session(rows))
+        self.assertNotEqual(calls[2]["msg"], calls[1]["msg"])
+
+    def test_codex_exit_codes(self):
+        for output, error in [
+            ('{"output": "x", "metadata": {"exit_code": 2}}', True),
+            ('{"output": "x", "metadata": {"exit_code": 0}}', False),
+            ("aborted by user after 3.0s", True),
+            ("x" * 400 + "\nProcess exited with code 1", False),
+            ("12", False),
+            (None, False),
+        ]:
+            with self.subTest(str(output)[:40]):
+                item = {"type": "function_call_output", "call_id": "c", "output": output}
+                self.assertIs(transcript.from_codex(item)[0]["isError"], error)
+
+    def test_finds_the_session_the_harness_named(self):
+        files = self.stores()
+        names = {"PI_SESSION_FILE": str(files["PI_SESSION_FILE"]), "CLAUDE_CODE_SESSION_ID": "cid", "CODEX_THREAD_ID": "tid"}
+        for variable, value in names.items():
+            for name, path in files.items():  # the oldest, so a guess would miss it
+                os.utime(path, (1, 1) if name == variable else (9, 9))
+            err = io.StringIO()
+            with self.subTest(variable), mock.patch.dict(os.environ, {variable: value}), contextlib.redirect_stderr(err):
+                self.assertEqual(transcript.current(), str(files[variable]))
+                self.assertEqual(err.getvalue(), "")
+
+    def test_nested_harness_picks_the_file_written_last(self):
+        files = self.stores()
+        os.utime(files["CLAUDE_CODE_SESSION_ID"], (1, 1))
+        with mock.patch.dict(os.environ, {"PI_SESSION_FILE": str(files["PI_SESSION_FILE"]), "CLAUDE_CODE_SESSION_ID": "cid"}):
+            self.assertEqual(transcript.current(), str(files["PI_SESSION_FILE"]))
+
+    def test_unnamed_session_is_guessed_and_says_so(self):
+        files = self.stores()
+        for variable in files:
+            for name, path in files.items():
+                os.utime(path, (9, 9) if name == variable else (1, 1))
+            err = io.StringIO()
+            with self.subTest(variable), contextlib.redirect_stderr(err):
+                self.assertEqual(transcript.current(), str(files[variable]))
+                self.assertIn("guessing", err.getvalue())
+
+    def test_no_transcript_fails_plainly(self):
+        for script, args in (("session_text.py", []), ("analyze_commands.py", ["--session"]), ("jev_signals.py", ["--session"])):
+            with self.subTest(script):
+                out = run(script, *args)
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("no transcript", out.stdout + out.stderr)
+                self.assertNotIn("Traceback", out.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

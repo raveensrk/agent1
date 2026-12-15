@@ -41,6 +41,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import transcript
+
 HERE = Path(__file__).resolve().parent
 API_URL = "https://api.typesafe.ai/v1/systemone"
 MODEL = "jev-latest"
@@ -86,35 +88,23 @@ def user_turns(path: str) -> list[dict]:
     """
     turns: list[dict] = []
     last_reply = ""
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            message = entry.get("message") or {}
-            role = message.get("role")
-            content = message.get("content")
-            if not isinstance(content, (str, list)):
-                continue
-            text = content if isinstance(content, str) else " ".join(
-                b.get("text", "")
-                for b in content
-                if isinstance(b, dict) and b.get("type") == "text"
+    for entry in transcript.entries(path):
+        message = entry["message"]
+        role = message.get("role")
+        text = " ".join(b["text"] for b in transcript.texts(message.get("content")))
+        if role == "assistant" and text.strip():
+            last_reply = text[:300]
+        elif role == "user" and text.strip():
+            # a pasted skill or long prompt ends with the actual ask
+            if len(text) > 500:
+                text = text[:200].rstrip() + " [...] " + text[-300:].lstrip()
+            turns.append(
+                {
+                    "id": f"t{len(turns) + 1}",
+                    "text": text[:500],
+                    "after": last_reply,
+                }
             )
-            if role == "assistant" and text.strip():
-                last_reply = text[:300]
-            elif role == "user" and text.strip():
-                # a pasted skill or long prompt ends with the actual ask
-                if len(text) > 500:
-                    text = text[:200].rstrip() + " [...] " + text[-300:].lstrip()
-                turns.append(
-                    {
-                        "id": f"t{len(turns) + 1}",
-                        "text": text[:500],
-                        "after": last_reply,
-                    }
-                )
     return turns
 
 
@@ -303,6 +293,9 @@ def report(answers: dict, turns, calls, findings, rules) -> str:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["help"]:
+        print(__doc__.strip())
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", nargs="?", const="", default=None)
     parser.add_argument("--rules", help="JSON file: [{id, text}, ...]")
@@ -312,11 +305,14 @@ def main() -> int:
     )
     parser.add_argument("--target", default="the AGENTS.md this review merges into")
     parser.add_argument("--json", action="store_true", help="raw answers, not a table")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print what would be sent, send nothing"
+    )
     args = parser.parse_args()
 
-    path = args.session or os.environ.get("PI_SESSION_FILE")
+    path = args.session or transcript.current()
     if not path:
-        print("no transcript: pass --session FILE or set PI_SESSION_FILE")
+        print("no transcript for this session: pass --session FILE")
         return 2
     if not os.path.exists(path):
         print(f"{path}: not found")
@@ -343,6 +339,9 @@ def main() -> int:
         "candidate_rules": rules,
     }
     questions = question_set(turns, calls, findings, rules, args.target)
+    if args.dry_run:
+        print(json.dumps({"to": API_URL, "state": state, "questions": questions}, indent=1))
+        return 0
     try:
         answers = evaluate(state, questions)
     except RuntimeError as error:
