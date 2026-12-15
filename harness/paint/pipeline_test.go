@@ -202,7 +202,7 @@ func TestGridHeaderShowsNoBackslash(t *testing.T) {
 		"| - | ------------------- | ------------------------------------------------------------------------ |",
 		"| 1 | Git state           | agent1 and the site are clean and pushed, and a few more words to wrap |",
 	}
-	drawn, ok := grid(table)
+	drawn, ok := grid(table, limit)
 	if !ok {
 		t.Fatal("grid did not fit the table")
 	}

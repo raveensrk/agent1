@@ -796,7 +796,7 @@ var (
 	divFence  = regexp.MustCompile(`^\x1b\[38;2;135;175;176m[^\x1b]*\x1b\[0m$`)
 	codeRun   = regexp.MustCompile(`\x1b\[38;2;255;175;135m`) // inline code: bat drops a theme's background
 	codeText  = regexp.MustCompile(`\x1b\[38;2;255;175;135m[^\x1b]*\x1b\[0m`)
-	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m>\s*\x1b\[0m`)
+	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m(?:>\s*)+\x1b\[0m`)
 	escaped   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~^=:<>@$])")
 )
 
@@ -815,7 +815,9 @@ func hideMarkers(line string, code bool) string {
 	})
 	line = codeRun.ReplaceAllString(line, "\x1b[38;2;255;175;135;48;2;58;58;58m")
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
-	return quoteMark.ReplaceAllString(line, "\x1b[38;2;135;175;255m│ \x1b[0m")
+	return quoteMark.ReplaceAllStringFunc(line, func(marks string) string { // a bar for each level
+		return "\x1b[38;2;135;175;255m" + strings.Repeat("│ ", strings.Count(marks, ">")) + "\x1b[0m"
+	})
 }
 
 // divColor is the bar color of a div, by its class: the status colors for
@@ -869,6 +871,7 @@ var edges = map[string][4]string{
 // markTables puts the marks in place of the borders of each pipe table, and
 // of each grid table pandoc drew.
 func markTables(text string) string {
+	text = inQuotes(text, func(quoted string, _ int, _ []string) string { return markTables(quoted) })
 	lines := strings.Split(text, "\n")
 	var out, open []string
 	for i := 0; i < len(lines); {

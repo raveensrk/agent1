@@ -226,6 +226,9 @@ func TestTableTextInOwnCell(t *testing.T) {
 		"wrapped color":          {top + "| one | some words [" + red + "]{.red} here |\n", "", "one ¦ some words " + red + " here"},
 		"div":                    {"::: {.warning}\n" + top + "| `x` | 漢字 |\n:::\n", "│ ", "x ¦ 漢字"},
 		"grid in a div":          {"::: {.warning}\n" + top + "| " + filler + " | two |\n:::\n", "│ ", filler + " ¦ two"},
+		"quote":                  {"> " + strings.ReplaceAll(top, "\n", "\n> ") + "| `a*` | 1 |\n", "│ ", "a* ¦ 1"},
+		"grid in a nested quote": {"> > " + strings.ReplaceAll(top, "\n", "\n> > ") + "| " + filler + " | two |\n", "│ │ ", filler + " ¦ two"},
+		"pipe escaped in code":   {top + "| `ls \\| wc` | `a\\.b` `x\\*y` |\n", "", `ls | wc ¦ a\.b x\*y`},
 		"reference link":         {top + "| [m][r] | some more words that make it wide once the link shows |\n\n[r]: http://example.com/a/b/c/d\n", "", "m (http://example.com/a/b/c/d) ¦ some more words that make it wide once the link shows"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -235,6 +238,20 @@ func TestTableTextInOwnCell(t *testing.T) {
 				t.Errorf("cells\n%s\nwant\n%s", got, c.want)
 			}
 		})
+	}
+}
+
+// TestQuoteAroundTable checks the text of a quote keeps its bar before and
+// after a table, and a table in a code block in a quote stays as written.
+func TestQuoteAroundTable(t *testing.T) {
+	lines := paintedTable(t, "> Before.\n>\n> | A | B |\n> | --- | --- |\n> | a | 1 |\n>\n> After.\n\nRun `ls \\| wc`.\n")
+	straight(t, lines[2:7])
+	if lines[0] != "│ Before." || lines[8] != "│ After." || lines[10] != `Run ls \| wc.` {
+		t.Errorf("text around the table: %q", lines)
+	}
+	in := "> ```text\n> | a | $5 |\n> | --- | --- |\n> | b \\| c | 6$ |\n> ```"
+	if got := markTables(holdCells(in)); got != in {
+		t.Errorf("code block changed:\n%s", got)
 	}
 }
 

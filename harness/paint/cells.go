@@ -20,7 +20,7 @@ const (
 
 var (
 	restorer  = strings.NewReplacer(heldPipe, "|", heldTick, "`", heldDollar, "$", heldStar, "*")
-	heldText  = strings.NewReplacer("|", heldPipe, "`", heldTick)
+	heldText  = strings.NewReplacer(`\|`, heldPipe, "|", heldPipe, "`", heldTick) // in code, only a | needs no backslash
 	plainHeld = strings.NewReplacer(`\\`, `\\`, `\|`, heldPipe, "\\`", heldTick, `\$`, heldDollar, "|", heldPipe, "`", heldTick)
 	tickRun   = regexp.MustCompile("\\\\.|`+")
 )
@@ -29,6 +29,7 @@ func restoreCells(text string) string { return restorer.Replace(text) }
 
 // holdCells holds the cells of each pipe table outside code blocks.
 func holdCells(text string) string {
+	text = inQuotes(text, func(quoted string, _ int, _ []string) string { return holdCells(quoted) })
 	lines := strings.Split(text, "\n")
 	var open []string
 	columns := 0 // of the table the line is in, 0 outside one
@@ -50,11 +51,43 @@ func holdCells(text string) string {
 		}
 		cells := splitRow(line, columns)
 		for k, c := range cells {
-			cells[k] = holdCell(strings.TrimSpace(c))
+			cells[k] = holdUnpaired(holdCode(strings.TrimSpace(c)))
 		}
 		lines[i] = line[:strings.Index(line, "|")] + "| " + strings.Join(cells, " | ") + " |"
 	}
 	return strings.Join(lines, "\n")
+}
+
+var quoteLead = regexp.MustCompile(`^(\s*)> ?`)
+
+// inQuotes applies change to the text of each blockquote outside code blocks,
+// with one > taken off its lines and put back after. change is also given the
+// line the quote starts at and the blocks open around it.
+func inQuotes(text string, change func(quoted string, at int, open []string) string) string {
+	lines := strings.Split(text, "\n")
+	var out, open []string
+	for i := 0; i < len(lines); {
+		var quoted []string
+		j := i
+		for ; !codeOpen(open) && j < len(lines) && quoteLead.MatchString(lines[j]); j++ {
+			quoted = append(quoted, lines[j][len(quoteLead.FindString(lines[j])):])
+		}
+		if j == i {
+			open = stillOpen(lines[i:i+1], open)
+			out = append(out, lines[i])
+			i++
+			continue
+		}
+		mark := quoteLead.FindStringSubmatch(lines[i])[1] + ">"
+		for _, line := range strings.Split(change(strings.Join(quoted, "\n"), i, open), "\n") {
+			if line != "" {
+				line = " " + line
+			}
+			out = append(out, mark+line)
+		}
+		i = j
+	}
+	return strings.Join(out, "\n")
 }
 
 // splitRow is the cells of a table row, at most columns of them. A | after a
@@ -113,9 +146,10 @@ func codeSpans(text string) [][]int {
 	return spans
 }
 
-// holdCell holds the text of one cell. Code in double backticks, which bat
-// does not read, becomes code in single ones with its own backticks held.
-func holdCell(cell string) string {
+// holdCode holds each | and backtick of a cell that is text. Code in double
+// backticks, which bat does not read, becomes code in single ones with its own
+// backticks held.
+func holdCode(cell string) string {
 	var b strings.Builder
 	last := 0
 	for _, c := range codeSpans(cell) {
@@ -128,8 +162,12 @@ func holdCell(cell string) string {
 		b.WriteString(plainHeld.Replace(cell[last:c[0]]) + "`" + heldText.Replace(code) + "`")
 		last = c[1]
 	}
-	cell = b.String() + plainHeld.Replace(cell[last:])
+	return b.String() + plainHeld.Replace(cell[last:])
+}
 
+// holdUnpaired holds each $ and * of a cell that pairs with no other in it.
+// holdCode comes first: every backtick left is code's.
+func holdUnpaired(cell string) string {
 	paired := map[int]bool{} // the markers that are markup
 	for _, e := range emphases([]string{cell}) {
 		for i := range e.mark {
@@ -139,10 +177,10 @@ func holdCell(cell string) string {
 	for _, m := range inlineMath.FindAllStringIndex(cell, -1) {
 		paired[m[0]], paired[m[1]-1] = true, true
 	}
-	b.Reset()
+	var b strings.Builder
 	for i := 0; i < len(cell); i++ {
 		switch c := cell[i]; {
-		case c == '`': // code, as a lone one is held by now
+		case c == '`':
 			end := i + 1 + strings.IndexByte(cell[i+1:], '`')
 			b.WriteString(cell[i : end+1])
 			i = end

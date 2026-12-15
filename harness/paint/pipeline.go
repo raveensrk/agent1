@@ -152,9 +152,9 @@ func widest(lines []string) int {
 // grid has pandoc redraw one pipe table as a grid table whose cells wrap, the
 // widest setting that fits the limit. ok is false when none fits. Spans go to
 // pandoc as tokens, so one that wraps is closed and opened again on each line.
-func grid(table []string) ([]string, bool) {
+func grid(table []string, room int) ([]string, bool) {
 	indent := table[0][:len(table[0])-len(strings.TrimLeft(table[0], " "))]
-	room := limit - 4 // Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
+	room -= 4 // Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
 	for i, line := range table {
 		table[i] = strings.TrimPrefix(line, indent)
 	}
@@ -270,10 +270,26 @@ var tableRule = regexp.MustCompile(`^\s*\|[\s:|-]+\|?\s*$`)
 
 // fitTables redraws each pipe table wider than the limit. A table that still
 // does not fit is left as it is and reported.
-func fitTables(text string) (string, []finding) {
+func fitTables(text string) (string, []finding) { return fitWithin(text, limit) }
+
+func fitWithin(text string, limit int) (string, []finding) {
+	var found []finding
+	roomIn := func(open []string) int {
+		if barDiv(open) != "" {
+			return limit - 2 // the div's bar
+		}
+		return limit
+	}
+	text = inQuotes(text, func(quoted string, at int, open []string) string {
+		fitted, hits := fitWithin(quoted, roomIn(open)-2) // the quote's bar
+		for _, hit := range hits {
+			hit.Line += at
+			found = append(found, hit)
+		}
+		return fitted
+	})
 	lines := strings.Split(text, "\n")
 	var out, open []string
-	var found []finding
 	for i := 0; i < len(lines); {
 		after := stillOpen([]string{lines[i]}, open)
 		row := !codeOpen(open) && !codeOpen(after) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|")
@@ -288,16 +304,13 @@ func fitTables(text string) (string, []finding) {
 			end++
 		}
 		table := append([]string{}, lines[i:end]...)
-		room := limit
-		if barDiv(open) != "" {
-			room -= 2 // the div's bar
-		}
+		room := roomIn(open)
 		if widest(table) > room && len(table) >= 2 && tableRule.MatchString(table[1]) {
-			if drawn, ok := grid(append([]string{}, table...)); ok {
+			if drawn, ok := grid(append([]string{}, table...), room); ok {
 				table = drawn
 			} else {
 				found = append(found, finding{"agent1-paint", "wide-table", i + 1,
-					fmt.Sprintf("table is %d characters wide and cannot be drawn within %d: split it, or turn its cells into a nested list", widest(table), limit),
+					fmt.Sprintf("table is %d characters wide and cannot be drawn within %d: split it, or turn its cells into a nested list", widest(table), room),
 					strings.TrimSpace(restoreCells(table[0]))})
 			}
 		}
@@ -312,7 +325,7 @@ func fitTables(text string) (string, []finding) {
 func format(text string) (string, []finding) {
 	urls := refURLs(strings.Split(text, "\n"))
 	text = outsideFences(text, func(line string) string {
-		if strings.HasPrefix(strings.TrimSpace(line), "|") {
+		if strings.HasPrefix(line[len(lead.FindString(line)):], "|") {
 			return inlineRefs(line, urls) // a table is sized by the URL it will show
 		}
 		return line
