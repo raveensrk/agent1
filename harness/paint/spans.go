@@ -564,7 +564,7 @@ func codeOpen(open []string) bool {
 	return false
 }
 
-// joinSpanLines joins the lines of a paragraph that a span crosses into one
+// joinSpanLines joins the lines of a paragraph that a span or link crosses into one
 // line, a line break becoming a space as Pandoc reads a soft break, so the
 // per-line span code sees the whole span. A [ that never closes into a span
 // joins nothing.
@@ -602,7 +602,7 @@ func joinSpanLines(text string) string {
 			}
 			return len(ends) - 1
 		}
-		spans := allSpans(joined)
+		spans := append(allSpans(joined), linksOutsideCode(joined)...)
 		j := 0
 		for grew := true; grew; {
 			grew = false

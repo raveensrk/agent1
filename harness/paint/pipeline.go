@@ -303,7 +303,7 @@ func fitTables(text string) (string, []finding) {
 // format lays the reply out within the limit: Panache when it is installed,
 // this program's own wrap when it is not.
 func format(text string) (string, []finding) {
-	text = joinSpanLines(text)
+	text = holdLinks(joinSpanLines(text))
 	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
 	// spans go to panache as tokens of their visible width: see holdSpans
 	held, words := holdSpans(text)
@@ -312,7 +312,7 @@ func format(text string) (string, []finding) {
 	} else {
 		text = strings.Join(wrap(strings.Split(text, "\n"), nil), "\n")
 	}
-	return fitTables(text)
+	return fitTables(closeWraps(restoreLinks(text)))
 }
 
 // process runs the whole pipeline: the text to show, and what a program could
