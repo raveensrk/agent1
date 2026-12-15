@@ -96,6 +96,17 @@ a wide reply back. Exempt there:
 2. Text shown as it is, such as command output, a diff or a quote of a file.
    Put it in a fenced code block.
 
+End a task with its true state. Say "done", "closed", "all fixed" or "safe to
+exit" only when every item is fixed, or the user said to drop it.
+
+1. Count first: "4 of 8 fixed, 3 dropped, 1 open", then name each one that is
+   not fixed.
+2. An item is dropped only by the user's own yes. Silence, or "unless you say
+   otherwise", is not a yes: it stays open.
+3. Work not tried for real is "not tried", in the same list.
+4. "Committed" means saved, not finished. Never use one for the other.
+5. "Safe to exit" belongs to the all-done skill, after its checks.
+
 Use subagents where the harness has them and the work fits: a long build,
 independent parts that can run in parallel, or a wide search whose
 conclusion is all you need. Keep small edits, quick lookups and anything
