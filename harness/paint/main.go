@@ -788,6 +788,7 @@ var (
 	linkURL   = regexp.MustCompile(`\x1b\[38;2;128;128;130m([^\x1b]*)\x1b\[0m`)
 	divFence  = regexp.MustCompile(`^\x1b\[38;2;135;175;176m[^\x1b]*\x1b\[0m$`)
 	codeRun   = regexp.MustCompile(`\x1b\[38;2;255;175;135m`) // inline code: bat drops a theme's background
+	codeText  = regexp.MustCompile(`\x1b\[38;2;255;175;135m[^\x1b]*\x1b\[0m`)
 	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m>\s*\x1b\[0m`)
 	escaped   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~^=:<>@$])")
 )
@@ -802,7 +803,9 @@ func hideMarkers(line string, code bool) string {
 	line = linkURL.ReplaceAllString(line, "\x1b[38;2;108;108;108m ($1)\x1b[0m")
 	line = markerRun.ReplaceAllString(line, "")
 	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
-	line = outside(ansi, line, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
+	line = outside(codeText, line, func(part string) string { // a backslash in code is text
+		return outside(ansi, part, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
+	})
 	line = codeRun.ReplaceAllString(line, "\x1b[38;2;255;175;135;48;2;58;58;58m")
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 	return quoteMark.ReplaceAllString(line, "\x1b[38;2;135;175;255m│ \x1b[0m")
@@ -836,10 +839,7 @@ func inCode(open []string) bool {
 	return strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~")
 }
 
-var (
-	tableRow    = regexp.MustCompile(`^\s*\|.*\|\s*$`)
-	cellMarkers = regexp.MustCompile("\\*\\*|__|~~|==|`|\\*")
-)
+var tableRow = regexp.MustCompile(`^\s*\|.*\|\s*$`)
 
 // plainTables pads pipe table cells by their width without markers, so the
 // columns line up once the markers are hidden, and the cells keep their
@@ -1011,7 +1011,33 @@ func padHidden(row string) string {
 }
 
 // shown is the columns a cell shows: markers and span markup hidden.
-func shown(cell string) int { return cols(cellMarkers.ReplaceAllString(spanText(cell), "")) }
+func shown(cell string) int { return cols(withoutMarkers(spanText(cell))) }
+
+// pairs are the markers that hide in a cell, each with the text it wraps. A
+// marker with no pair, such as the * of 3 * 4, is text.
+var pairs = []*regexp.Regexp{
+	regexp.MustCompile(`\*\*(\S|\S.*?\S)\*\*`),
+	regexp.MustCompile(`__(\S|\S.*?\S)__`),
+	regexp.MustCompile(`~~(\S|\S.*?\S)~~`),
+	regexp.MustCompile(`==(\S|\S.*?\S)==`),
+	regexp.MustCompile(`\*(\S|\S.*?\S)\*`),
+}
+
+// withoutMarkers is a cell with its markers taken out, for its width only:
+// a marker in a code span or after a backslash is text, so an x stands in.
+func withoutMarkers(cell string) string {
+	parts := strings.Split(cell, "`")
+	for k := 1; k < len(parts)-1; k += 2 {
+		parts[k] = strings.NewReplacer("*", "x", "_", "x", "~", "x", "=", "x", `\`, "x").Replace(parts[k])
+	}
+	cell = escaped.ReplaceAllString(strings.Join(parts, ""), "x")
+	for _, pair := range pairs {
+		for pair.MatchString(cell) { // again for a pair in a pair, as in a bold header
+			cell = pair.ReplaceAllString(cell, "$1")
+		}
+	}
+	return cell
+}
 
 func realign(rows []string) {
 	var cells [][]string

@@ -20,7 +20,7 @@ const codeTable = "| Id   | Task                                               |
 // with the markers bat hides taken out.
 func borders(line string) []int {
 	var at []int
-	for i, r := range []rune(cellMarkers.ReplaceAllString(line, "")) {
+	for i, r := range []rune(withoutMarkers(line)) {
 		if strings.ContainsRune("│┌┬┐├┼┤└┴┘╞╪╡", r) {
 			at = append(at, i)
 		}
@@ -142,7 +142,7 @@ func TestTableSizedBySpanText(t *testing.T) {
 		lines := strings.Split(plainTables(in), "\n")
 		top := cols(lines[0])
 		for _, l := range lines[1:] {
-			if w := cols(unmarked(cellMarkers.ReplaceAllString(spanText(l), ""))); w != top {
+			if w := cols(unmarked(withoutMarkers(spanText(l)))); w != top {
 				t.Errorf("%q: row %q shows %d columns, box is %d", in, l, w, top)
 			}
 		}
@@ -152,5 +152,43 @@ func TestTableSizedBySpanText(t *testing.T) {
 	}
 	if w := widest([]string{"| [cell long text here]{.red} |"}); w != 23 {
 		t.Errorf("widest counts span markup: %d", w)
+	}
+}
+
+// TestTableKeepsMarkersInCode checks a marker that is text, such as the * of a
+// wildcard in code or of 3 * 4, counts as text: it needs no extra space.
+func TestTableKeepsMarkersInCode(t *testing.T) {
+	long := "| `rm -f ~/tmp/*.txt` and a cell long enough to make pandoc redraw the whole table as a grid | `a == b` |\n"
+	for name, in := range map[string]string{
+		"wildcard": "| Command | Result |\n| --- | --- |\n" +
+			"| `trash ~/tmp/sample.*` | Blocked |\n| `rm -f ~/tmp/*.txt` | Blocked |\n" +
+			"| `trash ~/tmp/sample.Ab12` | Allowed |\n| `rm -f ~/tmp/run1/*.png` | Allowed |\n",
+		"other markers": "| A | B |\n| --- | --- |\n| `__init__` | `a == b` |\n| `~~x~~` | **bold** `**` |\n",
+		"plain text":    "| A | B |\n| --- | --- |\n| 3 * 4 | a == b |\n| snake__x | *it* and **bold `*` more** |\n| a \\* b \\_ c | `a\\*b` |\n",
+		"wrapped bold":  "| A | B |\n| --- | --- |\n| one | some words **and a bold part long enough to wrap over two whole lines of the cell, ends** here |\n",
+		"grid":          "| Command | Test |\n| --- | --- |\n" + long + "| `ls *` | plain |\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := paintedTable(t, in)
+			for _, line := range lines {
+				if cols(line) != cols(lines[0]) {
+					t.Errorf("row is %d columns, box is %d: %s", cols(line), cols(lines[0]), line)
+				}
+			}
+		})
+	}
+}
+
+// TestCodeKeepsBackslash checks inline code shows its backslash, in a line and
+// in a table, while an escaped marker in plain text loses its own.
+func TestCodeKeepsBackslash(t *testing.T) {
+	for _, in := range []string{"Run `rg 'a\\.b'` on 3 \\* 4.\n", "| A |\n| --- |\n| `rg 'a\\.b'` on 3 \\* 4. |\n"} {
+		paintedTable(t, in) // skips without bat, sets a sandbox home
+		text, _ := format(in)
+		out := ansi.ReplaceAllString(colored(text), "")
+		// the escape pass doubles a shown backslash for Claude Code's renderer
+		if !strings.Contains(out, `a\\`) || strings.Contains(out, `3 \\`) {
+			t.Errorf("%q painted as %q", in, out)
+		}
 	}
 }
