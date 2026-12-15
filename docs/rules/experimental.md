@@ -141,6 +141,26 @@ Before you add a rule, search every rule file (`rg -i` over agent1's
 `docs/rules/`, agent2 and the repo's own rules) for the same or a similar
 rule. If one exists, update it instead of adding a second one.
 
+## Deadline or scheduled
+
+A task with a date is one of two types. Only the consequence of missing it
+decides which:
+
+1. Deadline: missing it costs something, such as a fine, a lost chance or a
+   service that stops. Interviews, bills, dues, taxes, certificates,
+   renewals. Add it with `--due WHEN --deadline`.
+2. Scheduled: missing it costs nothing. Meeting friends, a TV show, a movie
+   release. Add it with `--schedule WHEN`.
+
+Repeating says nothing about the type. A routine or repeating task is
+scheduled, unless missing it has a consequence: a monthly bill is a
+deadline, a daily chore never is.
+
+When you add or change a task's date, pick the type yourself and say which
+one you picked. Ask only when the consequence cannot be told. Never pass a
+bare `--due`. A deadline warns 5 days before; when it needs a longer run-up,
+such as a tax payment with papers to collect, set `--warn 30d`.
+
 ## Self improvement
 
 When a task ends, look back over the session for one way to improve agent1: a
