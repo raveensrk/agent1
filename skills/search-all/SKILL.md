@@ -33,7 +33,7 @@ No prompt given: ask for one and stop.
 
 ## Notes file
 
-`printenv SEARCH_ALL_NOTES` gives its path. It prints nothing: use
+`printenv SEARCH_ALL_NOTES`, run alone, gives its path. It prints nothing: use
 `~/repos/agent2/search_all.md`. The command is refused: ask which file to
 use. When the variable is set, search only the places that file lists, and
 the web.
@@ -62,8 +62,8 @@ really has.
    | Records        | Tasks, calendar, contacts, ledgers, past AI chats |
    | Web            | Search, official pages, docs, forums              |
 
-4. [First pass](#first-pass). Then check: is the question answered, and do
-   the sources agree? Yes: go to step 6.
+4. [First pass](#first-pass). Then check it against
+   [Enough](#enough). Enough: go to step 6.
 5. [Deep pass](#deep-pass).
 6. [Answer](#answer), then [learn](#learn).
 
@@ -72,6 +72,21 @@ really has.
 The 3 to 5 likeliest places, about 2 minutes. Run the searches in parallel
 from this session. Search names first, then contents; open only the files
 that look right. Bound each command with a time limit and a result limit.
+
+One clear paper is not the end of it: anything that can change, such as a
+date, a price, a plan or a status, may have changed since. So for such a
+prompt the first pass also covers the places where news of a change arrives:
+mail, text messages and chats. The prompt fits those places then.
+
+### Enough
+
+Stop searching only when all three are true:
+
+1. The question is answered from a source that was opened.
+2. A second, separate place was searched for the same thing, and it agrees
+   or has nothing.
+3. For a thing that can change: mail, messages and chats were searched for
+   anything newer than that source.
 
 ### Deep pass
 
@@ -86,8 +101,8 @@ line that you are going deeper, and why.
    file dumps. No subagents in this harness: do the areas one by one.
 2. Follow leads: a name, number or date found in one place becomes a search
    word in the others.
-3. Stop early when the answer is found and a second source agrees. Stop at
-   the time limit, and say what was not searched.
+3. Stop when it is [enough](#enough), or at the time limit, and say what was
+   not searched.
 
 ## Places that fail
 
@@ -138,7 +153,8 @@ asking, and say in one line what was saved. Nothing new: save nothing.
 When: after the answer. Judge this skill, not what was found. Signals, from
 this run only. No signal: say nothing. One suggestion a run.
 
-1. The user found the answer in a place this skill did not look.
+1. The user found the answer, or a newer one, in a place this skill did not
+   look.
 2. A place was called empty when it was not really searched.
 3. A private place was opened and the prompt did not need it.
 4. The deep pass ran and added nothing, or should have run and did not.
