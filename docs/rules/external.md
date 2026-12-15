@@ -13,6 +13,11 @@ Split from [common.md](README.md); routed by [rules_context.ts](../../harness/ex
 
 - A live external account is real data. Before the first write to one - a playlist, a mailbox, a third-party API - ask once and name what changes, then prototype on a scratch resource you create rather than the user's own. The real account is only touched by a command the user asked for by name.
 
+- Before driving a website or sending the user to an office to change an
+  account (cancel a mandate, close a card, ask for a refund), check the mail,
+  SMS and closed tasks this machine has: it may be done already. A saved list
+  can be stale, so it is not proof.
+
 - The user's own repos, config files and machines are real data too. Run or
   drive an app under test - its CLI, TUI or GUI, and any script it calls - only
   on invented data: a sandbox home with fake repos, a temp config, fake remotes,
