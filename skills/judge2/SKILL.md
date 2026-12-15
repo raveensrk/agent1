@@ -29,7 +29,8 @@ on, and list each question with the answer taken under Notes.
 3. Get proof for each factor: [Proof](#proof).
 4. Score: [Score](#score).
 5. Reply in the session with the [Report](#report).
-6. Pass: stop. Fail: go on to [Rounds](#rounds).
+6. Clean: stop. Anything else, a pass with open items too: go on to
+   [Rounds](#rounds).
 
 ## Factors
 
@@ -120,18 +121,23 @@ passes. With the steps above:
 - Pass: the overall is 9 or 10 and no factor is under 7. Anything else
   fails.
 - A `not measured` factor is left out of the pass rule.
+- Open item: a gap, a bug, a miss (something the work should cover and does
+  not) or an update the work needs elsewhere, such as its docs, tests, help
+  text or installed copy. One found earlier and not fixed still counts,
+  however old or rare it is.
+- Clean: a pass with no open item. A score of 9 alone does not end the run.
 
 ## Rounds
 
-A round is one run of steps 2 to 5. A failed round is followed by fixes and
-a new round, 5 rounds at most.
+A round is one run of steps 2 to 5. A round that is not clean is followed by
+fixes and a new round, 5 rounds at most.
 
-1. The judge never fixes. After a failed report, fix and test before the
-   next round:
+1. The judge never fixes. After a report that is not clean, fix and test
+   before the next round:
     1. Fix: the session starts one fix subagent for the round. Its brief
        starts with
        [agent_brief_header.md](../../docs/prompts/agent_brief_header.md),
-       then lists every gap and bug from the report. It edits in place and
+       then lists every open item from the report. It edits in place and
        does not commit.
     2. Test: the session writes its own check before it reads how the
        subagent tested: a check per bug, a fresh read of each gap's place,
@@ -144,7 +150,9 @@ a new round, 5 rounds at most.
     4. Check passed: the session commits the round, such as
        `fix: judge2 round 2 gaps`, then runs steps 2 to 5 again on the
        changed work.
-2. Stop at the first pass, or after round 5.
+2. Stop at the first clean round, or after round 5. After round 5 with
+   items open, ask the user about each, one at a time: fix it or drop it.
+   Only the user drops an item; never end with one open and unasked.
 3. Keep the same factors in every round, so the scores can be compared.
 4. A new round reads the changed work fresh and gets new proof. It never
    reuses an old score.
@@ -152,12 +160,12 @@ a new round, 5 rounds at most.
    it at round 1.
 6. No user to ask: one round only. The caller decides what to fix.
 7. Every round ends with a reply that shows its score: the overall score,
-   pass or fail, and one table with a row for each round so far: the
-   overall score, each factor's score, what was fixed before it, the check
-   result (pass, or the fix that failed) and any regressions it found. Show
-   it the moment the round ends, also when the judge ran as a subagent,
-   before any fix starts. After round 5 with no pass, say so and list the
-   gaps left.
+   pass or fail, the number of open items, and one table with a column for
+   each round so far and a row for the overall score, each factor and the
+   open items. Under it, a numbered list says for each round what was fixed
+   before it, the check result (pass, or the fix that failed) and any
+   regressions found. Show it the moment the round ends, also when the judge
+   ran as a subagent, before any fix starts.
 
 ## Report
 
@@ -172,7 +180,9 @@ a new round, 5 rounds at most.
    the reader fail. Write it like a gap, with the factor it counts against.
    List each bug once, here, and not under Gaps. A missing or weak test is
    a gap, never a bug.
-4. **Notes**: each `not measured` factor and what would measure it, each
+4. **Misses and updates**: the other open items, each written like a gap.
+   None of any kind: say `0 open`.
+5. **Notes**: each `not measured` factor and what would measure it, each
    safe check that was run, and each question answered without the user.
 
 ## Improve this skill
