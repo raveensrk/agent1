@@ -392,21 +392,28 @@ func show(out io.Writer, text string) {
 
 // colored has bat paint the whole reply. Unpainted text comes back as it is.
 func colored(text string) string {
+	raw := restoreCells(text)
 	if _, err := exec.LookPath("bat"); err != nil {
-		return text
+		return raw
 	}
 	env, err := batEnv()
 	if err != nil {
-		return text
+		return raw
 	}
-	hide, raw := markersHidden(), text
+	hide := markersHidden()
 	if hide {
-		text = prose(plainTables(text))
+		text = prose(markTables(text))
 	}
 	lines := strings.Split(text, "\n")
 	painted, ok := paint(lines, nil, env)
 	if !ok {
 		return raw // never the half rendered text, whose added ** would show
+	}
+	for i := range painted {
+		painted[i] = restoreCells(painted[i])
+	}
+	if hide {
+		drawBoxes(painted)
 	}
 	var out []string
 	var open []string
@@ -841,232 +848,144 @@ func inCode(open []string) bool {
 
 var tableRow = regexp.MustCompile(`^\s*\|.*\|\s*$`)
 
-// plainTables pads pipe table cells by their width without markers, so the
-// columns line up once the markers are hidden, and the cells keep their
-// bold, italic and code.
-func plainTables(text string) string {
+// Marks that stand for a table's lines until bat has painted its cells: only
+// then is it known how wide each cell shows. drawBoxes turns them into lines.
+const (
+	cellBar  = "\ue013"
+	edgeTop  = "\ue014"
+	edgeHead = "\ue015" // under the header
+	edgeRow  = "\ue016"
+	edgeEnd  = "\ue017"
+)
+
+// edges are the left, fill, middle and right of each line of a box.
+var edges = map[string][4]string{
+	edgeTop:  {"┌", "─", "┬", "┐"},
+	edgeHead: {"╞", "═", "╪", "╡"},
+	edgeRow:  {"├", "─", "┼", "┤"},
+	edgeEnd:  {"└", "─", "┴", "┘"},
+}
+
+// markTables puts the marks in place of the borders of each pipe table, and
+// of each grid table pandoc drew.
+func markTables(text string) string {
 	lines := strings.Split(text, "\n")
 	var out, open []string
 	for i := 0; i < len(lines); {
-		if len(open) > 0 || !tableRow.MatchString(lines[i]) && !gridEdge.MatchString(lines[i]) {
+		if codeOpen(open) || !tableRow.MatchString(lines[i]) && !gridEdge.MatchString(lines[i]) {
 			open = stillOpen(lines[i:i+1], open) // a code block keeps its table
 			out = append(out, lines[i])
 			i++
 			continue
 		}
-		j := i
-		if gridEdge.MatchString(lines[i]) {
-			for j < len(lines) && (gridEdge.MatchString(lines[j]) || tableRow.MatchString(lines[j])) {
-				j++
-			}
-			out = append(out, boxGrid(lines[i:j])...)
-			i = j
-			continue
-		}
-		for j < len(lines) && tableRow.MatchString(lines[j]) {
+		j, grid := i, gridEdge.MatchString(lines[i])
+		for j < len(lines) && (tableRow.MatchString(lines[j]) || grid && gridEdge.MatchString(lines[j])) {
 			j++
 		}
-		if j-i >= 2 {
-			realign(lines[i:j])
-			out = append(out, boxPipe(lines[i:j])...)
-		} else {
-			out = append(out, lines[i:j]...)
-		}
+		out = append(out, markTable(lines[i:j], grid)...)
 		i = j
 	}
 	return strings.Join(out, "\n")
 }
 
-var (
-	gridEdge = regexp.MustCompile(`^\s*\+[-=:+]+\+\s*$`)
-	gridCell = regexp.MustCompile(`\| ([^|]*[^| ])( *)`)
-)
+var gridEdge = regexp.MustCompile(`^\s*\+[-=:+]+\+\s*$`)
 
-// boxPipe draws a realigned pipe table with box lines, its header bold.
-func boxPipe(rows []string) []string {
-	cells := func(row string) []string {
-		parts := strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
-		for k := range parts {
-			parts[k] = strings.TrimSpace(parts[k])
-		}
-		return parts
-	}
+func markTable(rows []string, grid bool) []string {
 	rule := -1
 	for r, row := range rows {
-		if strings.Trim(row, "|-: ") == "" {
+		if grid && gridEdge.MatchString(row) && strings.Contains(row, "=") ||
+			!grid && tableRule.MatchString(row) && strings.Contains(row, "-") {
 			rule = r
 			break
 		}
 	}
-	if rule < 0 {
-		return rows
+	if rule < 0 && !grid {
+		return rows // no table without its rule
 	}
-	var widths []int
-	for _, c := range cells(rows[rule]) {
-		widths = append(widths, len(c))
-	}
-	edge := func(l, m, r string) string {
-		fill := "─"
-		if l == "╞" {
-			fill = "═"
-		}
-		var parts []string
-		for _, w := range widths {
-			parts = append(parts, strings.Repeat(fill, w+2))
-		}
-		return l + strings.Join(parts, m) + r
-	}
-	out := []string{edge("┌", "┬", "┐")}
-	for r, row := range rows {
-		if r == rule {
-			out = append(out, edge("╞", "╪", "╡")) // the header rule, as the grid has
+	var out []string
+	edge := edgeTop
+	for r := 0; r < len(rows); {
+		if r == rule || grid && gridEdge.MatchString(rows[r]) {
+			if r == rule {
+				edge = edgeHead
+			}
+			r++
 			continue
 		}
-		parts := cells(row)
-		for k, c := range parts {
-			pad := ""
-			if k < len(widths) {
-				pad = strings.Repeat(" ", max(widths[k]-shown(c), 0))
-			}
-			if r < rule && c != "" && !strings.HasPrefix(c, "**") {
-				c = "**" + c + "**"
-			}
-			parts[k] = c + pad
+		end := r + 1
+		for grid && end < len(rows) && !gridEdge.MatchString(rows[end]) {
+			end++ // a grid's row may take several lines
 		}
-		if r > rule+1 {
-			out = append(out, edge("├", "┼", "┤")) // a line between body rows, as the grid has
-		}
-		out = append(out, "│ "+strings.Join(parts, " │ ")+" │")
+		out = append(append(out, edge), markRow(rows[r:end], r < rule)...)
+		edge = edgeRow
+		r = end
 	}
-	return append(out, edge("└", "┴", "┘"))
+	return append(out, edgeEnd)
 }
 
-// boxGrid draws pandoc's +---+ grid table with box lines.
-func boxGrid(rows []string) []string {
-	out := make([]string, len(rows))
-	header := false
-	for _, row := range rows {
-		header = header || strings.Contains(row, "=")
+// markRow marks the lines of one table row. Emphasis that wraps inside a cell
+// is closed and opened again on each line; a header cell is bold.
+func markRow(lines []string, header bool) []string {
+	out := make([]string, len(lines))
+	var cells [][]string // by column, then line
+	for n, line := range lines {
+		out[n] = cellBar
+		row := strings.Split(strings.TrimSpace(line), "|") // a | in a cell is held: see holdCells
+		for k, c := range row[1 : len(row)-1] {
+			if k == len(cells) {
+				cells = append(cells, make([]string, n))
+			}
+			cells[k] = append(cells[k], strings.TrimSpace(c))
+		}
 	}
-	for r, row := range rows {
-		if !gridEdge.MatchString(row) {
-			row = padHidden(row)
-			if header {
-				row = gridCell.ReplaceAllString(row, "| **$1**$2")
+	for _, cell := range cells {
+		closeParagraph(cell)
+		for n, c := range cell {
+			if header && c != "" && !strings.HasPrefix(c, "**") {
+				c = "**" + c + "**"
 			}
-			out[r] = strings.ReplaceAll(row, "|", "│")
-			continue
+			out[n] += " " + c + " " + cellBar
 		}
-		if strings.Contains(row, "=") {
-			header = false // the rows under the header rule stay plain
-		}
-		l, m, rt, fill := "├", "┼", "┤", "─"
-		switch {
-		case r == 0:
-			l, m, rt = "┌", "┬", "┐"
-		case r == len(rows)-1:
-			l, m, rt = "└", "┴", "┘"
-		case strings.Contains(row, "="):
-			l, m, rt, fill = "╞", "╪", "╡", "═"
-		}
-		body := strings.TrimSpace(row)
-		var b strings.Builder
-		b.WriteString(row[:strings.Index(row, "+")])
-		for k, ch := range body {
-			switch {
-			case ch != '+':
-				b.WriteString(fill)
-			case k == 0:
-				b.WriteString(l)
-			case k == len(body)-1:
-				b.WriteString(rt)
-			default:
-				b.WriteString(m)
-			}
-		}
-		out[r] = b.String()
 	}
 	return out
 }
 
-// padHidden adds, at the end of each grid cell, one space per marker bat will
-// hide in it, such as a code span's backticks: pandoc counted them in the
-// cell's width, so without the spaces the borders after them shift left.
-func padHidden(row string) string {
-	var b strings.Builder
-	start, code := 0, false
-	for i := 0; i < len(row); i++ {
-		switch {
-		case row[i] == '`':
-			code = !code
-		case row[i] == '|' && !code && (i == 0 || row[i-1] != '\\'):
-			cell := row[start:i]
-			b.WriteString(cell)
-			b.WriteString(strings.Repeat(" ", max(cols(cell)-shown(cell), 0)))
-			start = i
+// drawBoxes draws the box of each marked table in bat's output, each column as
+// wide as its widest cell shows once the markers are hidden.
+func drawBoxes(painted []string) {
+	for i := 0; i < len(painted); i++ {
+		if !strings.Contains(painted[i], edgeTop) {
+			continue
 		}
-	}
-	b.WriteString(row[start:])
-	return b.String()
-}
-
-// shown is the columns a cell shows: markers and span markup hidden.
-func shown(cell string) int { return cols(withoutMarkers(spanText(cell))) }
-
-// pairs are the markers that hide in a cell, each with the text it wraps. A
-// marker with no pair, such as the * of 3 * 4, is text.
-var pairs = []*regexp.Regexp{
-	regexp.MustCompile(`\*\*(\S|\S.*?\S)\*\*`),
-	regexp.MustCompile(`__(\S|\S.*?\S)__`),
-	regexp.MustCompile(`~~(\S|\S.*?\S)~~`),
-	regexp.MustCompile(`==(\S|\S.*?\S)==`),
-	regexp.MustCompile(`\*(\S|\S.*?\S)\*`),
-}
-
-// withoutMarkers is a cell with its markers taken out, for its width only:
-// a marker in a code span or after a backslash is text, so an x stands in.
-func withoutMarkers(cell string) string {
-	parts := strings.Split(cell, "`")
-	for k := 1; k < len(parts)-1; k += 2 {
-		parts[k] = strings.NewReplacer("*", "x", "_", "x", "~", "x", "=", "x", `\`, "x").Replace(parts[k])
-	}
-	cell = escaped.ReplaceAllString(strings.Join(parts, ""), "x")
-	for _, pair := range pairs {
-		for pair.MatchString(cell) { // again for a pair in a pair, as in a bold header
-			cell = pair.ReplaceAllString(cell, "$1")
-		}
-	}
-	return cell
-}
-
-func realign(rows []string) {
-	var cells [][]string
-	var widths []int
-	for _, row := range rows {
-		parts := strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
-		for k := range parts {
-			parts[k] = strings.TrimSpace(parts[k])
-			if k >= len(widths) {
-				widths = append(widths, 0)
+		first, pads := i, [][]int{}
+		var widths []int
+		for ; i < len(painted) && !strings.Contains(painted[i], edgeEnd); i++ {
+			shown := strings.Split(unmarked(ansi.ReplaceAllString(hideMarkers(painted[i], false), "")), cellBar)
+			var row []int
+			for k := 1; k < len(shown)-1; k++ { // the first and last are outside the box
+				row = append(row, cols(shown[k]))
+				if k > len(widths) {
+					widths = append(widths, 5)
+				}
+				widths[k-1] = max(widths[k-1], row[k-1])
 			}
-			if w := shown(parts[k]); w > widths[k] && strings.Trim(parts[k], "-: ") != "" {
-				widths[k] = w
-			}
+			pads = append(pads, row)
 		}
-		cells = append(cells, parts)
-	}
-	for r, parts := range cells {
-		var b strings.Builder
-		b.WriteString("|")
-		for k, cell := range parts {
-			w := max(widths[k], 3)
-			if strings.Trim(cell, "-: ") == "" && cell != "" {
-				cell = strings.Repeat("-", w)
-			} else {
-				cell += strings.Repeat(" ", w-shown(cell))
+		for n := first; n <= i && n < len(painted); n++ {
+			for mark, e := range edges {
+				if strings.Contains(painted[n], mark) {
+					var fills []string
+					for _, w := range widths {
+						fills = append(fills, strings.Repeat(e[1], w))
+					}
+					painted[n] = strings.Replace(painted[n], mark, e[0]+strings.Join(fills, e[2])+e[3], 1)
+				}
 			}
-			b.WriteString(" " + cell + " |")
+			cells := strings.Split(painted[n], cellBar)
+			for k := 1; k < len(cells)-1; k++ {
+				cells[k] += strings.Repeat(" ", widths[k-1]-pads[n-first][k-1])
+			}
+			painted[n] = strings.Join(cells, "│")
 		}
-		rows[r] = b.String()
 	}
 }

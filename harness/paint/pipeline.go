@@ -82,7 +82,7 @@ func fixLettered(text string) string {
 }
 
 func fix(text string) string {
-	text = fixLettered(text)
+	text = fixLettered(holdCells(text))
 	if fixed, ok := tool(text, "rumdl", append([]string{"fmt", "--quiet"}, rumdlArgs...)...); ok && strings.TrimSpace(fixed) != "" {
 		return fixed
 	}
@@ -102,7 +102,7 @@ func lint(text string) []finding {
 	add := func(tool, rule string, line int, message string) {
 		at := ""
 		if line >= 1 && line <= len(lines) {
-			at = strings.TrimSpace(lines[line-1])
+			at = strings.TrimSpace(restoreCells(lines[line-1]))
 		}
 		found = append(found, finding{tool, rule, line, message, at})
 	}
@@ -150,13 +150,16 @@ func widest(lines []string) int {
 }
 
 // grid has pandoc redraw one pipe table as a grid table whose cells wrap, the
-// widest setting that fits the limit. ok is false when none fits.
+// widest setting that fits the limit. ok is false when none fits. Spans go to
+// pandoc as tokens, so one that wraps is closed and opened again on each line.
 func grid(table []string) ([]string, bool) {
 	indent := table[0][:len(table[0])-len(strings.TrimLeft(table[0], " "))]
 	room := limit - 4 // Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
 	for i, line := range table {
 		table[i] = strings.TrimPrefix(line, indent)
 	}
+	text, words := holdSpans(strings.Join(table, "\n"))
+	table = strings.Split(text, "\n")
 	for columns := room + 8; columns >= 40; columns -= 2 { // pandoc rounds down: start wide, keep the widest that fits
 		table[1] = ruleFor(table, columns)
 		out, ok := tool(strings.Join(table, "\n")+"\n", "pandoc", "-f", "markdown",
@@ -170,7 +173,7 @@ func grid(table []string) ([]string, bool) {
 		}
 		if widest(drawn) <= room && strings.HasPrefix(strings.TrimSpace(drawn[0]), "+") {
 			for i, line := range drawn {
-				drawn[i] = unescapeRow(line) // at the margin, as a pipe table is
+				drawn[i] = restoreSpans(unescapeRow(line), words) // at the margin, as a pipe table is
 			}
 			return drawn, true
 		}
@@ -273,7 +276,7 @@ func fitTables(text string) (string, []finding) {
 	var found []finding
 	for i := 0; i < len(lines); {
 		after := stillOpen([]string{lines[i]}, open)
-		row := len(open) == 0 && len(after) == 0 && strings.HasPrefix(strings.TrimSpace(lines[i]), "|")
+		row := !codeOpen(open) && !codeOpen(after) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|")
 		open = after
 		if !row {
 			out = append(out, lines[i])
@@ -285,13 +288,17 @@ func fitTables(text string) (string, []finding) {
 			end++
 		}
 		table := append([]string{}, lines[i:end]...)
-		if widest(table) > limit && len(table) >= 2 && tableRule.MatchString(table[1]) {
+		room := limit
+		if barDiv(open) != "" {
+			room -= 2 // the div's bar
+		}
+		if widest(table) > room && len(table) >= 2 && tableRule.MatchString(table[1]) {
 			if drawn, ok := grid(append([]string{}, table...)); ok {
 				table = drawn
 			} else {
 				found = append(found, finding{"agent1-paint", "wide-table", i + 1,
 					fmt.Sprintf("table is %d characters wide and cannot be drawn within %d: split it, or turn its cells into a nested list", widest(table), limit),
-					strings.TrimSpace(table[0])})
+					strings.TrimSpace(restoreCells(table[0]))})
 			}
 		}
 		out = append(out, table...)
@@ -303,6 +310,13 @@ func fitTables(text string) (string, []finding) {
 // format lays the reply out within the limit: Panache when it is installed,
 // this program's own wrap when it is not.
 func format(text string) (string, []finding) {
+	urls := refURLs(strings.Split(text, "\n"))
+	text = outsideFences(text, func(line string) string {
+		if strings.HasPrefix(strings.TrimSpace(line), "|") {
+			return inlineRefs(line, urls) // a table is sized by the URL it will show
+		}
+		return line
+	})
 	text = holdLinks(joinSpanLines(text))
 	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
 	// spans go to panache as tokens of their visible width: see holdSpans

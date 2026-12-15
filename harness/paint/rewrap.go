@@ -97,7 +97,7 @@ func emphases(lines []string) []emphasis {
 			prevMark, nextMark := isMark(prev), isMark(next)
 			opens := !nextGap && (!nextMark || prevGap || prevMark)
 			closes := !prevGap && (!prevMark || nextGap || nextMark)
-			if run[0] == '_' { // an underscore inside a word is text
+			if run[0] == '_' || run == "*" { // inside a word it is text, as bat draws it: 2*3
 				opens, closes = opens && (!closes || prevMark), closes && (!opens || nextMark)
 			}
 			for closes && run != "" {

@@ -15,12 +15,7 @@ func prose(text string) string {
 	var out, notes []string
 	var open []string
 	dropBlank := false
-	urls := map[string]string{}
-	for _, l := range lines {
-		if m := refDef.FindStringSubmatch(l); m != nil {
-			urls[strings.ToLower(m[1])] = m[2]
-		}
-	}
+	urls := refURLs(lines)
 	numbered, example := 0, 0
 	lettered := false // inside a lettered item, whose marker is drawn a column shorter
 	refs := map[string]int{}
@@ -44,18 +39,7 @@ func prose(text string) string {
 	}
 	// inline styles a line's text: the body's and a footnote's alike
 	inline := func(line string) string {
-		line = refLink.ReplaceAllStringFunc(line, func(s string) string {
-			m := refLink.FindStringSubmatch(s)
-			id := m[2]
-			if id == "" {
-				id = m[1]
-			}
-			if url, ok := urls[strings.ToLower(id)]; ok {
-				return "[" + m[1] + "](" + url + ")"
-			}
-			return s
-		})
-		line = splitLabel(flatEmphasis(line))
+		line = splitLabel(flatEmphasis(inlineRefs(line, urls)))
 		line = colorSpans(line) // before inline code is cut out: a span may hold code
 		line = outside(inlineCode, line, func(t string) string {
 			t = footRef.ReplaceAllStringFunc(t, func(s string) string {
@@ -163,6 +147,32 @@ func prose(text string) string {
 	return strings.Join(out, "\n")
 }
 
+// refURLs is the URL of each link definition in lines, by its lower case label.
+func refURLs(lines []string) map[string]string {
+	urls := map[string]string{}
+	for _, l := range lines {
+		if m := refDef.FindStringSubmatch(l); m != nil {
+			urls[strings.ToLower(m[1])] = m[2]
+		}
+	}
+	return urls
+}
+
+// inlineRefs writes each reference link of line with its URL: [text](url).
+func inlineRefs(line string, urls map[string]string) string {
+	return refLink.ReplaceAllStringFunc(line, func(s string) string {
+		m := refLink.FindStringSubmatch(s)
+		id := m[2]
+		if id == "" {
+			id = m[1]
+		}
+		if url, ok := urls[strings.ToLower(id)]; ok {
+			return "[" + m[1] + "](" + url + ")"
+		}
+		return s
+	})
+}
+
 // Marks prose leaves for styles bat cannot give; styled draws them.
 const (
 	linkOn  = "\ue000"
@@ -177,7 +187,7 @@ const (
 	errorOn = "\ue009"
 	okOn    = "\ue00a"
 	termOn  = "\ue00b"
-	// in a heading only; \ue00d and \ue00e are linkSpace and joint
+	// in a heading only; \ue00d and \ue00e are linkSpace and joint, \ue013 to \ue01b are tables
 	italicOn = "\ue00f"
 	boldOn   = "\ue010"
 	bothOn   = "\ue011"
