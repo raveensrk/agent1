@@ -212,3 +212,32 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 		rmSync(root, { recursive: true, force: true });
 	}
 }
+
+// a wildcard removal in ~/tmp, which every session shares
+{
+	const blocked = [
+		"trash ~/tmp/sample.*",
+		"/usr/bin/trash ~/tmp/sample.* 2>&1; rm -f ~/tmp/t1.txt",
+		"rm -rf $HOME/tmp/run*",
+		'rm -rf "$HOME"/tmp/run*/',
+		"rm -f ~/tmp/*.txt",
+		"cd ~/repos/x && sudo rm -r /Users/demo/tmp/a?",
+		"if true; then rm -r ~/tmp/[ab]; fi",
+	];
+	const allowed = [
+		"trash ~/tmp/sample.Ab12",
+		"rm -f ~/tmp/run1/*.png",
+		"rm -rf target/*",
+		"ls -ld ~/tmp/sample.*",
+		"rg -n trash ~/tmp/notes*",
+		"echo 'rm -rf ~/tmp/*'",
+		"cp ~/tmp/a* ~/tmp/run1/",
+	];
+	for (const command of blocked) {
+		const hit = guardHit(command);
+		assert.match(hit?.name ?? "", /^a wildcard removal/, command);
+		assert.match(hit?.fix ?? "", /ls -ld .*tmp\//, command);
+	}
+	for (const command of allowed) assert.equal(guardHit(command), null, command);
+	console.log(`tmp wildcard guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}

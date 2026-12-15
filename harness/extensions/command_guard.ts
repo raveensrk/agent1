@@ -85,6 +85,19 @@ function unboundedRunner(command: string): string | null {
 	return null;
 }
 
+// ~/tmp itself is shared by every session, so a wildcard there takes their
+// files too; one inside a session's own folder (~/tmp/run1/*.png) is its own.
+const REMOVERS = new Set(["rm", "trash"]);
+const LEADS = new Set(["sudo", "command", "then", "do", "else", "{", "("]);
+const SHARED_TMP_GLOB = /^(?:~|\$HOME|\$\{HOME\}|""|\/Users\/[^/]+|\/home\/[^/]+)\/tmp\/[^/]*[*?[][^/]*\/?$/;
+
+/** The wildcard in ~/tmp that WORDS, one simple command, would remove, or null. */
+function sharedTmpGlob(words: string[]): string | null {
+	const at = words.findIndex((word) => !LEADS.has(word));
+	if (!REMOVERS.has(words[at]?.split("/").pop() ?? "")) return null;
+	return words.slice(at + 1).find((word) => SHARED_TMP_GLOB.test(word)) ?? null;
+}
+
 type Hit = { name: string; measured: string; fix: string };
 
 function isRecursiveFlag(word: string): boolean {
@@ -309,6 +322,18 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 					"  cp SRC DEST                      # a real file; an installer re-copies it",
 					'  "packages": ["~/repos/x"]        # pi loads a package in place',
 					"  use the real path                # point the caller at SRC itself",
+				].join("\n"),
+			};
+		}
+		const glob = sharedTmpGlob(words);
+		if (glob) {
+			return {
+				name: `a wildcard removal in the shared ~/tmp (${glob})`,
+				measured: "Every session writes to ~/tmp; a wildcard once took 32 folders where 1 was meant.",
+				fix: [
+					"List first, then name only what this session made (docs/rules/removal.md):",
+					`  ls -ld ${glob}`,
+					"  trash ~/tmp/NAME1 ~/tmp/NAME2",
 				].join("\n"),
 			};
 		}
