@@ -6,6 +6,7 @@ package main
 // then ends each emphasis at the end of its line and opens it on the next.
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -70,6 +71,12 @@ type emphasis struct {
 	toCol     int
 }
 
+// isMark reports whether r is punctuation to the flanking rules; prose's own
+// marks count as it too.
+func isMark(r rune) bool {
+	return unicode.IsPunct(r) || unicode.IsSymbol(r) || r >= 0xE000 && r <= 0xE0FF
+}
+
 // emphases pairs the marker runs of a paragraph by CommonMark's flanking
 // rules; a run with no partner is text. Outer ones come first.
 func emphases(lines []string) []emphasis {
@@ -87,7 +94,7 @@ func emphases(lines []string) []emphasis {
 			prev, _ := utf8.DecodeLastRuneInString(line[body:start])
 			next, _ := utf8.DecodeRuneInString(line[end:])
 			prevGap, nextGap := start == body || unicode.IsSpace(prev), end == len(line) || unicode.IsSpace(next)
-			prevMark, nextMark := unicode.IsPunct(prev) || unicode.IsSymbol(prev), unicode.IsPunct(next) || unicode.IsSymbol(next)
+			prevMark, nextMark := isMark(prev), isMark(next)
 			opens := !nextGap && (!nextMark || prevGap || prevMark)
 			closes := !prevGap && (!prevMark || nextGap || nextMark)
 			if run[0] == '_' { // an underscore inside a word is text
@@ -204,8 +211,11 @@ var segmentEdge = regexp.MustCompile(`^(\s*)(.*?)(\s*)$`)
 
 // flatEmphasis rewrites bold and italic that nest as runs side by side, since
 // bat reads no emphasis inside emphasis: **a *b* c** becomes
-// **a** ***b*** **c**. A line with no nesting stays as it is.
+// **a** ***b*** **c**. Inline code and links are left out of the runs too, as
+// each has its own look. A line with none of these stays as it is.
 func flatEmphasis(line string) string {
+	line = plainLinkText(line)
+	holes := append(inlineCode.FindAllStringIndex(line, -1), linksOutsideCode(line)...)
 	var pairs []emphasis
 	for _, e := range emphases([]string{line}) {
 		if e.mark[0] == '*' || e.mark[0] == '_' {
@@ -213,6 +223,11 @@ func flatEmphasis(line string) string {
 		}
 	}
 	nested := false
+	for _, e := range pairs {
+		for _, h := range holes {
+			nested = nested || e.fromCol < h[0] && h[0] < e.toCol
+		}
+	}
 	for i := 1; i < len(pairs); i++ { // sorted by start: a nested one follows one still open
 		for _, outer := range pairs[:i] {
 			nested = nested || pairs[i].fromCol < outer.toCol
@@ -227,6 +242,15 @@ func flatEmphasis(line string) string {
 	for _, e := range pairs {
 		for i := e.fromCol; i < e.toCol; i++ {
 			style[i] |= len(e.mark)
+		}
+	}
+	for _, h := range holes {
+		from := h[0]
+		if from > 0 && line[from] == '[' && line[from-1] == '!' && style[from-1] >= 0 {
+			from-- // an image's !
+		}
+		for i := from; i < h[1]; i++ {
+			style[i] = 0
 		}
 	}
 	for _, m := range allSpans(line) {
@@ -270,6 +294,111 @@ func flatEmphasis(line string) string {
 		mark := strings.Repeat("*", on)
 		b.WriteString(m[1] + mark + m[2] + mark + m[3])
 		touching = m[3] == ""
+	}
+	return b.String()
+}
+
+// plainText is text with its emphasis and inline code markers taken out.
+func plainText(text string) string {
+	drop := map[int]bool{}
+	for _, e := range emphases([]string{text}) {
+		for i := range e.mark {
+			drop[e.fromCol+i], drop[e.toCol+i] = true, true
+		}
+	}
+	for _, c := range inlineCode.FindAllStringIndex(text, -1) {
+		drop[c[0]], drop[c[1]-1] = true, true
+	}
+	var b strings.Builder
+	for i := range len(text) {
+		if !drop[i] {
+			b.WriteByte(text[i])
+		}
+	}
+	return b.String()
+}
+
+// plainLinkText takes the markers out of each link's text: bat draws the
+// whole text as a link and reads nothing inside it.
+func plainLinkText(line string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range linksOutsideCode(line) {
+		end := m[0] + strings.Index(line[m[0]:m[1]], "]")
+		if line[m[0]] != '[' || line[end+1] != '(' { // an inline note or a reference link
+			continue
+		}
+		b.WriteString(line[last:m[0]+1] + plainText(line[m[0]+1:end]))
+		last = end
+	}
+	return b.String() + line[last:]
+}
+
+// boldLabel is a status label that opens a bold run going on after it. bat
+// paints the label alone, so the run is closed after it and opened again.
+var boldLabel = regexp.MustCompile(`^(\s*\*\*(?i:error|danger|bad|warning|caution|success|good|note|info|tip):)(\s+)([^\s*])`)
+
+func splitLabel(line string) string { return boldLabel.ReplaceAllString(line, "$1**$2**$3") }
+
+// headingLink is a link or image, as a heading draws it.
+var headingLink = regexp.MustCompile(`!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)`)
+
+// headingMarks turns the inline markup of a heading, drawn by this program
+// and not by bat, into prose's marks.
+func headingMarks(text string) string {
+	// emphasis first: flatEmphasis left it outside code and links
+	var b strings.Builder
+	last := 0
+	for _, e := range emphases([]string{text}) {
+		if e.mark[0] != '*' && e.mark[0] != '_' || e.fromCol < last {
+			continue
+		}
+		on := []string{italicOn, boldOn, bothOn}[len(e.mark)-1]
+		b.WriteString(text[last:e.fromCol] + on + text[e.fromCol+len(e.mark):e.toCol] + dimOff)
+		last = e.toCol + len(e.mark)
+	}
+	text = b.String() + text[last:]
+	text = outside(inlineCode, text, func(t string) string {
+		return headingLink.ReplaceAllString(t, linkOn+"$1"+linkOff+dimOn+" ($2)"+dimOff)
+	})
+	return inlineCode.ReplaceAllStringFunc(text, func(c string) string {
+		return codeOn + strings.Trim(c, "`") + dimOff
+	})
+}
+
+// headingStyle gives each emphasis mark of a heading its style, in the color
+// around it: a span's, or the heading's own.
+func headingStyle(text, color string, bold bool) string {
+	var b strings.Builder
+	now := color
+	for i := 0; i < len(text); {
+		rest := text[i:]
+		if m := colorMark.FindStringSubmatch(rest); m != nil && strings.HasPrefix(rest, m[0]) {
+			var r, g, bl int
+			fmt.Sscanf(m[1], "%02x%02x%02x", &r, &g, &bl)
+			now = fmt.Sprintf("%d;%d;%d", r, g, bl)
+			b.WriteString(m[0])
+			i += len(m[0])
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(rest)
+		switch c := rest[:size]; c {
+		case italicOn, boldOn, bothOn:
+			style := ""
+			if bold || c != italicOn {
+				style = "1;"
+			}
+			if c != boldOn {
+				style += "3;"
+			}
+			b.WriteString("\x1b[" + style + "38;2;" + now + "m")
+		case dimOff:
+			now = color
+			b.WriteString(c)
+		default:
+			b.WriteString(c)
+		}
+		i += size
 	}
 	return b.String()
 }

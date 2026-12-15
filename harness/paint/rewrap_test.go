@@ -116,3 +116,54 @@ func TestNestedEmphasisShowsNoMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestFlatEmphasisLeavesCodeAndLinksOut(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"code in bold", "**a `x` b**", "**a** `x` **b**"},
+		{"code in italic", "*a `x`*", "*a* `x`"},
+		{"all code", "**`x`** y", "`x` y"},
+		{"stars in code", "**a `*x*` b**", "**a** `*x*` **b**"},
+		{"link in bold", "**a [l](http://x.com) b**", "**a** [l](http://x.com) **b**"},
+		{"image in bold", "**a ![l](http://x.com/i.png)**", "**a** ![l](http://x.com/i.png)"},
+		{"markers in link text", "[**a** `b_c` d](http://x.com)", "[a b_c d](http://x.com)"},
+		{"code outside stays", "**a** `x` b", "**a** `x` b"},
+		{"link in code stays", "`[**a**](b)`", "`[**a**](b)`"},
+	}
+	for _, c := range cases {
+		if got := flatEmphasis(c.in); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestInlineMarkupShowsNoMarkers(t *testing.T) {
+	need(t, "panache", "bat")
+	for in, want := range map[string]string{
+		"**run `go vet` first**":                    "run go vet first",
+		"**see [the page](http://x.com) now**":      "see the page (http://x.com)",
+		"[`a.md`](http://x.com) ok":                 "a.md (http://x.com)",
+		"**Error: the `x` broke** again":            "Error: the x broke again",
+		"**Note:** fine":                            "Note: fine",
+		"| h |\n|---|\n| **a `x`** |":               "a x",
+		"# Head **a *b* c** d":                      " Head a b c d ",
+		"## Fix `go vet` now":                       " Fix go vet now ",
+		"#### See [l](http://x.com) _now_":          " See l (http://x.com) now ",
+		"## A [red *b* `c`]{.red} **d** snake_case": " A red b c d snake_case ",
+		"Top *a*\n=======":                          " Top a ",
+	} {
+		shown, _ := process(in)
+		got := ansi.ReplaceAllString(colored(shown), "")
+		got = strings.NewReplacer("\u200a", "", "\u00a0", " ", `\`, "").Replace(got)
+		if !strings.Contains(got, want) || strings.ContainsAny(got, "*`") {
+			t.Errorf("%q: want %q in:\n%s", in, want, got)
+		}
+		if strings.HasPrefix(in, "#") {
+			if box := strings.Split(got, "\n"); cols(box[0]) != cols(box[1]) {
+				t.Errorf("%q: the box does not line up:\n%s", in, got)
+			}
+		}
+	}
+	if got := headingStyle(colorOn+"ff5f5f"+colorOn+"a "+italicOn+"b"+dimOff, "1;2;3", true); !strings.Contains(got, "\x1b[1;3;38;2;255;95;95mb") {
+		t.Errorf("italic in a red span lost its color: %q", got)
+	}
+}

@@ -416,6 +416,7 @@ func colored(text string) string {
 			if level, text := headingOf(lines, i); level > 0 {
 				if hide {
 					text = attrsAtEnd.ReplaceAllString(text, "") // {#id .class} is a marker
+					text = headingMarks(text)
 				}
 				out = append(out, headingBox(level, text)...)
 				if level <= 2 && !heading.MatchString(lines[i]) {
@@ -559,6 +560,7 @@ func headingBox(level int, text string) []string {
 	if m := attrsAtEnd.FindStringSubmatchIndex(marked); m != nil {
 		title, attrs = marked[:m[0]], marked[m[0]:]
 	}
+	title = headingStyle(title, st.color, st.bold)
 	// a span's reset gives the heading its own style back
 	title = styled(strings.ReplaceAll(strings.ReplaceAll(title, dimOff, end+body), linkOff, end+body))
 	dim := "\x1b[38;2;108;108;108m"
