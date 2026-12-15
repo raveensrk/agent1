@@ -66,6 +66,8 @@ type emphasis struct {
 	mark      string
 	from, to  int
 	at, depth int
+	fromCol   int // where its markers start, each on its own line
+	toCol     int
 }
 
 // emphases pairs the marker runs of a paragraph by CommonMark's flanking
@@ -102,7 +104,8 @@ func emphases(lines []string) []emphasis {
 				e := open[k]
 				size := min(len(e.mark), len(run))
 				rest := e.mark[size:]
-				e.mark, e.to = run[:size], n
+				e.mark, e.to, e.toCol = run[:size], n, end-len(run)
+				e.fromCol += len(rest)
 				e.at += len(rest) // the inner markers of a longer run close first
 				done = append(done, e)
 				run = run[size:]
@@ -119,7 +122,7 @@ func emphases(lines []string) []emphasis {
 					}
 				}
 				order += 4 // room for the parts of one run
-				open = append(open, emphasis{mark: run, from: n, at: order, depth: depth})
+				open = append(open, emphasis{mark: run, from: n, at: order, depth: depth, fromCol: end - len(run)})
 			}
 		}
 	}
@@ -190,4 +193,83 @@ func closeParagraph(lines []string) {
 			lines[n+1] = lead.FindString(next) + marks + next[at:]
 		}
 	}
+}
+
+// joint sits between two emphasis runs that touch, so their markers are not
+// read as one run; styled takes it out.
+const joint = "\ue00e"
+
+// segmentEdge is what stays outside a run's markers at each end: spaces.
+var segmentEdge = regexp.MustCompile(`^(\s*)(.*?)(\s*)$`)
+
+// flatEmphasis rewrites bold and italic that nest as runs side by side, since
+// bat reads no emphasis inside emphasis: **a *b* c** becomes
+// **a** ***b*** **c**. A line with no nesting stays as it is.
+func flatEmphasis(line string) string {
+	var pairs []emphasis
+	for _, e := range emphases([]string{line}) {
+		if e.mark[0] == '*' || e.mark[0] == '_' {
+			pairs = append(pairs, e)
+		}
+	}
+	nested := false
+	for i := 1; i < len(pairs); i++ { // sorted by start: a nested one follows one still open
+		for _, outer := range pairs[:i] {
+			nested = nested || pairs[i].fromCol < outer.toCol
+		}
+	}
+	if !nested {
+		return line
+	}
+	// the style of each byte: 1 italic, 2 bold, 3 both; 0 none, as a span's own
+	// brackets have; -1 is a marker
+	style := make([]int, len(line))
+	for _, e := range pairs {
+		for i := e.fromCol; i < e.toCol; i++ {
+			style[i] |= len(e.mark)
+		}
+	}
+	for _, m := range allSpans(line) {
+		style[m[0]] = 0
+		for i := m[3]; i < m[1]; i++ {
+			style[i] = 0
+		}
+	}
+	for _, e := range pairs {
+		for i := range e.mark {
+			style[e.fromCol+i], style[e.toCol+i] = -1, -1
+		}
+	}
+	var b strings.Builder
+	touching := false // the text so far ends with a run's closing markers
+	for i := 0; i < len(line); {
+		if style[i] < 0 {
+			i++
+			continue
+		}
+		on, text := style[i], ""
+		for ; i < len(line) && (style[i] == on || style[i] < 0); i++ {
+			if style[i] == on {
+				text += line[i : i+1]
+			}
+		}
+		if on == 0 {
+			b.WriteString(text)
+			touching = touching && strings.HasPrefix(text, "]{") && strings.HasSuffix(text, "}") || touching && text == "["
+			continue
+		}
+		m := segmentEdge.FindStringSubmatch(text)
+		if m[2] == "" {
+			b.WriteString(text)
+			touching = false
+			continue
+		}
+		if touching && m[1] == "" {
+			b.WriteString(joint)
+		}
+		mark := strings.Repeat("*", on)
+		b.WriteString(m[1] + mark + m[2] + mark + m[3])
+		touching = m[3] == ""
+	}
+	return b.String()
 }

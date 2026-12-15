@@ -448,7 +448,7 @@ func wide(r rune) bool {
 func unmarked(text string) string {
 	text = colorMark.ReplaceAllString(text, "")
 	return strings.Map(func(r rune) rune {
-		if r >= 0xE000 && r <= 0xE00C {
+		if r >= 0xE000 && r <= 0xE00E {
 			return -1
 		}
 		return r

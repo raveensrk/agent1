@@ -76,3 +76,43 @@ func TestWrappedEmphasisShowsNoMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestFlatEmphasis(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"italic ends bold", "**a *b***", "**a** ***b***"},
+		{"italic starts bold", "***a* b**", "***a*** **b**"},
+		{"bold starts italic", "***a** b*", "***a*** *b*"},
+		{"bold ends italic", "*a **b***", "*a* ***b***"},
+		{"italic inside bold", "x **a *b* c** y", "x **a** ***b*** **c** y"},
+		{"bold inside italic", "*a **b** c*", "*a* ***b*** *c*"},
+		{"underscores", "**a _b_** c", "**a** ***b*** c"},
+		{"touching", "**a(*b*)**", "**a(**" + joint + "***b***" + joint + "**)**"},
+		{"in a span", "**a [*b*]{.red} c**", "**a** [***b***]{.red} **c**"},
+		{"list item", "- **a *b***", "- **a** ***b***"},
+		{"side by side stays", "**a** and *b*", "**a** and *b*"},
+		{"both at once stays", "***a b***", "***a b***"},
+		{"stray star stays", "**a * b** c", "**a * b** c"},
+		{"code stays", "`**a *b***`", "`**a *b***`"},
+		{"accents", "**é *ü***", "**é** ***ü***"},
+		{"empty", "", ""},
+	}
+	for _, c := range cases {
+		if got := flatEmphasis(c.in); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestNestedEmphasisShowsNoMarkers(t *testing.T) {
+	need(t, "panache", "bat")
+	for _, in := range []string{
+		"**a *b***", "***a* b**", "*a **b***", "*a **b** c*", "**a(*b*)**", "> **a *b***",
+		"1. **a *b* c** d", "| h | i |\n|---|---|\n| **a *b*** | z |",
+		"**" + words(20) + " *" + words(20) + "*** end", "*" + words(20) + " **" + words(20) + "** " + words(9) + "*",
+	} {
+		shown, _ := process(in)
+		if got := ansi.ReplaceAllString(colored(shown), ""); strings.ContainsAny(got, "*"+joint) {
+			t.Errorf("%q: markers show:\n%s", in, got)
+		}
+	}
+}

@@ -55,6 +55,7 @@ func prose(text string) string {
 			}
 			return s
 		})
+		line = flatEmphasis(line)
 		line = colorSpans(line) // before inline code is cut out: a span may hold code
 		line = outside(inlineCode, line, func(t string) string {
 			t = footRef.ReplaceAllStringFunc(t, func(s string) string {
@@ -192,6 +193,7 @@ var marks = strings.NewReplacer(
 	errorOn, "\x1b[38;2;255;95;95m",
 	okOn, "\x1b[38;2;95;215;95m",
 	termOn, "\x1b[1;38;2;238;238;238m",
+	joint, "",
 )
 
 // statusOn is the mark that colors a span of a status class like its div.
