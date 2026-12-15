@@ -139,7 +139,8 @@ asking, and say in one line what was saved. Nothing new: save nothing.
 1. Save where, never what: the kind of question, the place that had it, the
    words that worked, a place that was no use, a command that failed and the
    one that worked. Never a found fact, a name of a private person, a
-   number, or a line of a message.
+   number, or a line of a message. A machine that was offline once is not
+   news either.
 2. The user names a place that was missed: add it under Places.
 3. Fix or remove an old line before adding one. Keep Learned to 40 lines;
    merge lines that say the same.
