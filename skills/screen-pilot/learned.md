@@ -88,3 +88,13 @@ Read before every run. Rules for writing here are in
 - 2026-12-05: the launcher's app drawer opens with a swipe up from the
   lower third of the screen, about 300 ms.
 - 2026-12-05: pinch has no adb command; not tried yet.
+
+## Firefox
+
+- 2026-12-15: `pilot tree` shows only the window's three buttons, nothing
+  of the page; find things with `pilot shot`. The shot starts at the
+  window's corner, so add the window's y from `pilot place` to a click.
+- 2026-12-15: `firefox -new-tab URL` opens a page in the running window
+  with no clicks.
+- 2026-12-15: a site menu that opens on hover can close on the first
+  click; a second click on it opens it.
