@@ -96,6 +96,11 @@ a wide reply back. Exempt there:
 2. Text shown as it is, such as command output, a diff or a quote of a file.
    Put it in a fenced code block.
 
+Before changing when or what a command shows, show a small before and after
+example, then build. Use the user's own case, one row per day or input, and
+name what the change hides or shows that they did not mention. Build after
+their yes, even when the request sounds exact.
+
 End a task with its true state. Say "done", "closed", "all fixed" or "safe to
 exit" only when every item is fixed, or the user said to drop it.
 
