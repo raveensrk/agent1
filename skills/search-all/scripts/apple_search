@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Search Apple's Notes, Messages, Contacts, Calendar and Safari history.
+
+These apps keep their data in SQLite files that plain text search cannot
+read: a note is compressed, and most messages are in a binary field. Every
+file is opened read only. An iPhone on the same iCloud account has a copy of
+its data here, as far as the Mac has synced.
+
+Usage:
+  apple_search [--in STORES] [--since DATE] [--limit N] WORDS...
+
+  WORDS      each argument is one word or phrase; a row matches when it has
+             any of them, and rows with more of them come first
+  --in       comma list of notes, messages, contacts, calendar, safari
+             (default: all)
+  --since    only rows from this date on, YYYY-MM-DD (contacts ignore it)
+  --limit    most rows per store (default: 15)
+
+Text that looks like a password or a one-time code is hidden. Notes locked
+with a password are skipped.
+
+Example: apple_search --in notes,messages --since 2026-01-01 "car insurance"
+
+Environment: APPLE_SEARCH_HOME, a folder to use as the home folder (tests).
+Exit codes: 0 searched, also when nothing matched; 1 a store could not be
+searched, or a bad argument.
+"""
+import argparse
+import datetime
+import glob
+import gzip
+import os
+import re
+import sqlite3
+import sys
+import zlib
+
+HOME = os.environ.get("APPLE_SEARCH_HOME") or os.path.expanduser("~")
+LIB = os.path.join(HOME, "Library")
+EPOCH = 978307200  # 2001-01-01, where Apple's dates start
+SECRET = re.compile(
+    r"\b(otp|one[- ]time|verification code|passcode|password|cvv|upi pin|pin)\b", re.I)
+
+
+def rows(path, sql):
+    if not os.path.exists(path):
+        raise OSError("no file at " + path)
+    db = sqlite3.connect("file:%s?mode=ro" % path.replace("?", "%3f").replace("#", "%23"), uri=True)
+    try:
+        yield from db.execute(sql)
+    finally:
+        db.close()
+
+
+def field(buf, want):
+    """The first length-delimited protobuf field numbered WANT in BUF."""
+    def varint(i):
+        value = shift = 0
+        while True:
+            byte = buf[i]
+            value |= (byte & 127) << shift
+            i, shift = i + 1, shift + 7
+            if byte < 128:
+                return value, i
+    i = 0
+    while i < len(buf):
+        key, i = varint(i)
+        kind = key & 7
+        if kind == 2:
+            size, i = varint(i)
+            if key >> 3 == want:
+                return buf[i:i + size]
+            i += size
+        elif kind == 0:
+            _, i = varint(i)
+        else:
+            i += {1: 8, 5: 4}[kind]
+    return b""
+
+
+def note_text(data):
+    try:
+        return field(field(field(gzip.decompress(data), 2), 3), 2).decode("utf-8", "replace")
+    except (OSError, EOFError, zlib.error, IndexError, KeyError):
+        return None
+
+
+def message_text(text, body):
+    """TEXT, or the string inside BODY, an archived NSAttributedString."""
+    if text or not body:
+        return text or ""
+    at = body.find(b"NSString")
+    at = body.find(b"+", at) + 1 if at >= 0 else 0
+    if not at:
+        return ""
+    size, at = body[at], at + 1
+    if size in (0x81, 0x82):
+        width = 2 if size == 0x81 else 4
+        size, at = int.from_bytes(body[at:at + width], "little"), at + width
+    return body[at:at + size].decode("utf-8", "replace")
+
+
+def notes():
+    path = os.path.join(LIB, "Group Containers/group.com.apple.notes/NoteStore.sqlite")
+    unread = absent = 0
+    for title, when, data in rows(path, """
+            select o.ZTITLE1, o.ZMODIFICATIONDATE1, d.ZDATA
+            from ZICCLOUDSYNCINGOBJECT o join ZICNOTEDATA d on d.Z_PK = o.ZNOTEDATA
+            where ifnull(o.ZMARKEDFORDELETION, 0) = 0
+              and ifnull(o.ZISPASSWORDPROTECTED, 0) = 0"""):
+        if not data:
+            absent += 1
+            continue
+        text = note_text(data)
+        unread += text is None
+        yield when, title or "untitled", text or ""
+    if absent:
+        print("notes: %d more have no text on this Mac, so they were not searched" % absent)
+    if unread:
+        raise OSError("%d notes could not be read; only their titles were searched" % unread)
+
+
+def messages():
+    for who, when, text, body, mine in rows(os.path.join(LIB, "Messages/chat.db"), """
+            select h.id, m.date, m.text, m.attributedBody, m.is_from_me
+            from message m left join handle h on h.ROWID = m.handle_id"""):
+        yield when / 1e9, ("to " if mine else "from ") + (who or "unknown"), message_text(text, body)
+
+
+def contacts():
+    base = os.path.join(LIB, "Application Support/AddressBook")
+    paths = glob.glob(base + "/AddressBook-v22.abcddb") + glob.glob(
+        base + "/Sources/*/AddressBook-v22.abcddb")
+    if not paths:
+        raise OSError("no address book in " + base)
+    for path in paths:
+        for name, org, phones, mails, note in rows(path, """
+                select trim(ifnull(r.ZFIRSTNAME, '') || ' ' || ifnull(r.ZLASTNAME, '')),
+                  r.ZORGANIZATION,
+                  (select group_concat(ZFULLNUMBER, ', ') from ZABCDPHONENUMBER where ZOWNER = r.Z_PK),
+                  (select group_concat(ZADDRESS, ', ') from ZABCDEMAILADDRESS where ZOWNER = r.Z_PK),
+                  (select group_concat(ZTEXT, ' ') from ZABCDNOTE where ZCONTACT = r.Z_PK)
+                from ZABCDRECORD r"""):
+            yield None, name or org or "unnamed", " | ".join(filter(None, (org, phones, mails, note)))
+
+
+def calendar():
+    path = os.path.join(LIB, "Group Containers/group.com.apple.calendar/Calendar.sqlitedb")
+    for title, when, text in rows(
+            path, "select summary, start_date, description from CalendarItem"):
+        yield when, title or "untitled", text or ""
+
+
+def safari():
+    for url, when, title in rows(os.path.join(LIB, "Safari/History.db"), """
+            select i.url, max(v.visit_time), v.title from history_items i
+            join history_visits v on v.history_item = i.id group by i.id"""):
+        yield when, title or "untitled", url
+
+
+STORES = {f.__name__: f for f in (notes, messages, contacts, calendar, safari)}
+
+
+def snippet(text, words):
+    text = " ".join(text.split())
+    low = text.lower()
+    at = min((low.find(w) for w in words if w in low), default=0)
+    start = max(0, at - 80)
+    cut = text[start:at + 160]
+    if SECRET.search(cut):
+        return "[hidden: looks like a password or code]"
+    return ("..." if start else "") + cut + ("..." if len(text) > at + 160 else "")
+
+
+def search(store, words, since, limit):
+    found, seen = [], 0
+    newest = 0
+    try:
+        for when, title, text in STORES[store]():
+            seen += 1
+            newest = max(newest, when or 0)
+            low = " ".join((title + " " + text).lower().split())
+            hits = sum(w in low for w in words)
+            if hits and (when is None or when >= since):
+                found.append((hits, when or 0, title, text))
+        error = None
+    except (OSError, sqlite3.Error) as problem:
+        error = problem
+    found.sort(key=lambda row: row[:2], reverse=True)
+    print("== %s: %d of %d rows match%s%s" % (
+        store, len(found), seen, ", newest row " + day(newest) if newest else "",
+        ", showing %d" % limit if len(found) > limit else ""))
+    for _, when, title, text in found[:limit]:
+        title = " ".join(title.split())[:80]
+        if SECRET.search(title):
+            title = "[hidden title]"
+        print("%s  %s  %s" % (day(when) if when else "-", title, snippet(text, words)))
+    if error:
+        print("apple_search: could not fully search %s: %s" % (store, error), file=sys.stderr)
+    return error is None
+
+
+def day(when):
+    try:
+        return datetime.datetime.fromtimestamp(when + EPOCH).strftime("%Y-%m-%d")
+    except (OverflowError, ValueError, OSError):
+        return "bad date"
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        print("apple_search: %s, see 'apple_search --help'" % message, file=sys.stderr)
+        sys.exit(1)
+
+
+def main():
+    if sys.argv[1:] == ["help"]:
+        print(__doc__.strip())
+        return 0
+    parser = Parser(prog="apple_search", description=__doc__.split("\n")[0],
+                    epilog='example: apple_search --in notes "car insurance"')
+    parser.add_argument("words", nargs="+", metavar="WORDS", help="a word or phrase to find")
+    parser.add_argument("--in", "-i", dest="stores", default=",".join(STORES), metavar="STORES",
+                        help="comma list of " + ", ".join(STORES))
+    parser.add_argument("--since", "-s", type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="only rows from this date on")
+    parser.add_argument("--limit", "-l", type=int, default=15, metavar="N",
+                        help="most rows per store (default 15)")
+    args = parser.parse_args()
+    stores = [s.strip() for s in args.stores.split(",") if s.strip()]
+    words = [" ".join(w.lower().split()) for w in args.words if w.strip()]
+    bad = [s for s in stores if s not in STORES]
+    if bad or not stores:
+        parser.error("no such store: %s; pick from %s" % (", ".join(bad) or "none", ", ".join(STORES)))
+    if not words or args.limit < 1:
+        parser.error("give at least one word, and a limit of 1 or more")
+    since = -1e18
+    if args.since:
+        since = datetime.datetime.combine(args.since, datetime.time()).timestamp() - EPOCH
+    return 0 if all([search(s, words, since, args.limit) for s in stores]) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
