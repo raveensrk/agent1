@@ -32,14 +32,11 @@ In pi:
 | `/telegraph on`, `off`            | Turn the short telegraph voice on or off                         |
 | `/<prompt name>`                  | Paste a prompt template from [the prompts](../prompts/README.md) |
 
-In Claude Code the telegraph switch is a shell command, shared with pi:
+`/telegraph on`, `off` and `status` work in Claude Code too, on the same
+switch as pi. It is off by default and stays as set for every new session.
 
-```bash
-node --experimental-strip-types ~/repos/agent1/harness/hook.ts telegraph on
-```
-
-While the trial rule "Talk like me" is on, the telegraph voice is off and
-replies copy your own writing style. Claude Code reminds the agent on every
+While it is off, replies copy your own writing style, the trial rule "Talk
+like me". Claude Code reminds the agent of the voice in force on every
 prompt; the reason is in
 [How rules load](../design/02_how_rules_load.md#the-talk-like-me-voice).
 

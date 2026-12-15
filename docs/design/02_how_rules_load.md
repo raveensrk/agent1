@@ -48,17 +48,19 @@ The voice rule (short, telegraph-style replies) lives in its own text file next
 to its switch, not in the trial rules, so turning it off never means editing a
 rules file. The switch is one small state file under
 `~/.local/state/agent1/`, shared by every harness. `/telegraph on`, `off` and
-`status` flip or show it; pi applies it on the next request, Claude Code on the
-next session.
+`status` flip or show it, from the next reply on. It is off by default, also
+when the file is missing or broken. The voice changes words, never the colors,
+tables or question format.
 
 ## The "Talk like me" voice
 
 A trial rule in [experimental.md](../rules/experimental.md) has the agent
 answer in the user's own writing style, learned again in each session. The
-telegraph switch is off while it is tried.
+telegraph voice replaces it while its switch is on.
 
 A written rule is read once, at session start, so Claude Code also repeats
-it: a hook on each prompt the user sends adds a one-paragraph reminder. The
+it: a hook on each prompt the user sends adds a one-paragraph reminder, of the
+telegraph voice instead while that is on. The
 hook stays silent for a command and for a prompt under 4 words, which show
 no style. pi and Codex have the written rule only.
 

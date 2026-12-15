@@ -73,9 +73,7 @@ a usage error. `HOME` locates every path. The only other variable it reads is
 `CLAUDE_CODE_SESSION_ID`, which names the session for `error-list` when it is
 given no id. For the Stop hook it finds the edited files by reading the
 transcript for Edit, Write and NotebookEdit tool calls. Each hook costs about
-0.1 s of startup (measured 2026-10-08). Claude's own `/telegraph` command is
-archived.
-
+0.1 s of startup (measured 2026-10-08).
 ## Codex
 
 Codex has no import syntax and no wiring yet; it reads its instruction file

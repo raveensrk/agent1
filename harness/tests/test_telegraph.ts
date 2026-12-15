@@ -8,9 +8,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { CONFIG_PATH, readEnabled, readRule, RULE_PATH, ruleSection, writeEnabled } from "../extensions/telegraph.ts";
 
-// the switch: on unless the file says otherwise
+// the switch: off unless the file says otherwise
 const dir = mkdtempSync(join(homedir(), "tmp/telegraph-test-"));
-assert.equal(readEnabled(join(dir, "absent.json")), true, "a missing switch must not drop the rule");
+assert.equal(readEnabled(join(dir, "absent.json")), false, "off by default");
 writeFileSync(join(dir, "off.json"), '{"enabled": false}');
 assert.equal(readEnabled(join(dir, "off.json")), false);
 writeEnabled(true, join(dir, "on.json"));
@@ -18,7 +18,7 @@ assert.equal(readEnabled(join(dir, "on.json")), true);
 writeEnabled(false, join(dir, "round.json"));
 assert.equal(readEnabled(join(dir, "round.json")), false, "write then read must round-trip");
 writeFileSync(join(dir, "broken.json"), "{not json");
-assert.equal(readEnabled(join(dir, "broken.json")), true);
+assert.equal(readEnabled(join(dir, "broken.json")), false);
 
 // the rule file itself: present, and the one the switch names
 assert.equal(readRule(join(dir, "no-rule.md")), "");

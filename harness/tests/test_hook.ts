@@ -89,12 +89,21 @@ const rules = JSON.parse(run(["rules"], {}).stdout);
 assert.match(rules.hookSpecificOutput.additionalContext, /docs\/rules\/README\.md/);
 
 // voice: a prompt with the user's own sentences gets the reminder; a letter or a command gets nothing
-const voiced = JSON.parse(run(["voice"], { prompt: "I want to add an experimental rule." }).stdout);
+// The switch is read from HOME, so the user's own setting never decides this test.
+const voiceHome = mkdtempSync(join(tmpdir(), "hook-voice-"));
+const style = { prompt: "I want to add an experimental rule." };
+const voiced = JSON.parse(run(["voice"], style, voiceHome).stdout);
 assert.equal(voiced.hookSpecificOutput.hookEventName, "UserPromptSubmit");
 assert.match(voiced.hookSpecificOutput.additionalContext, /^Talk like me:/);
 for (const prompt of ["D", "yes do it", "/telegraph off please now", "! git status --short now", ""]) {
 	assert.equal(run(["voice"], { prompt }).stdout, "", `no reminder for: ${prompt}`);
 }
+// telegraph on replaces that reminder; off brings it back
+for (const [word, want] of [["on", /^Telegraph voice is on/], ["off", /^Talk like me:/]] as const) {
+	assert.match(run(["telegraph", word], {}, voiceHome).stdout, new RegExp(`^telegraph rule: ${word} `));
+	assert.match(JSON.parse(run(["voice"], style, voiceHome).stdout).hookSpecificOutput.additionalContext, want);
+}
+rmSync(voiceHome, { recursive: true });
 
 // question-judge: opt-in, off by default; while off every judge command lets the question through
 {

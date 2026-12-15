@@ -12,9 +12,8 @@
  * in either load order.
  *
  * Config: ~/.local/state/agent1/telegraph.json {"enabled": bool}, one switch
- * for every harness - Claude Code reads it through harness/hook.ts. Absent or
- * malformed means on, because a missing switch must not silently drop a voice
- * rule.
+ * for every harness - Claude Code reads it through harness/hook.ts. Off by
+ * default: absent or malformed means off.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -27,9 +26,9 @@ export const CONFIG_PATH = join(homedir(), ".local/state/agent1/telegraph.json")
 export function readEnabled(path = CONFIG_PATH): boolean {
 	try {
 		const config = JSON.parse(readFileSync(path, "utf8")) as { enabled?: unknown };
-		return config.enabled !== false;
+		return config.enabled === true;
 	} catch {
-		return true;
+		return false;
 	}
 }
 

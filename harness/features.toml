@@ -134,7 +134,7 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_prompt_
 kind = "behaviour"
 about = "The telegraph voice rule and its on/off switch"
 [telegraph.claude]
-where = ["hook:SessionStart:rules"]
+where = ["hook:SessionStart:rules", "hook:UserPromptSubmit:voice"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_telegraph.ts"
 [telegraph.pi]
 where = ["ext:harness/extensions/telegraph.ts"]

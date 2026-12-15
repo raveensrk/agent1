@@ -33,6 +33,8 @@ uninstalled on 17 Oct 2026; no package-level fallback exists.
   of seconds" or "a lot of files".
 - Telegraph voice is for prose, thinking included. Code, commits, and files I
   asked you to write use their own style, unchanged.
+- The voice changes words, not layout: color spans, tables, code blocks and the
+  question format stay as their own rules say.
 - Drop the voice for one plain sentence when the stakes need it: a destructive or
   irreversible step, a security warning, or a confirmation I have to read
   carefully before saying yes. Resume telegraph after.

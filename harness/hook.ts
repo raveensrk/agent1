@@ -73,7 +73,8 @@
  *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
  *                                 with VOICE_MIN_WORDS words or more, and not
  *                                 a command, adds VOICE_REMINDER as
- *                                 additionalContext; Claude Code only
+ *                                 additionalContext, or TELEGRAPH_REMINDER
+ *                                 while telegraph is on; Claude Code only
  *   prompt-check  UserPromptSubmit  prompt_check: Jev judges whether the
  *                                 prompt's goal is clear, against the AI's
  *                                 last reply mid-session; a clear no blocks
@@ -81,7 +82,8 @@
  *                                 off unless `jev on`; Claude Code only
  *   jev        on|off|status      the prompt check's switch (agent1-jev),
  *                                 in ~/.local/state/agent1/prompt_check.json
- *   telegraph  on|off|status      the shared voice-rule switch (/telegraph)
+ *   telegraph  on|off|status      the shared voice-rule switch (/telegraph);
+ *                                 off by default
  *   git-squash off|ask|auto|status the squash switch
  *                                 (/git-squash-suggest); rules adds its rule
  *   squash     PostToolUse        after a Bash `git commit`, while the switch is
@@ -385,13 +387,17 @@ export const VOICE_REMINDER =
 	"sentence shape - and write this reply in that style, with correct spelling and grammar. Skip pasted text. " +
 	"Chat replies only: thinking, files, commits and code keep their own rules, and fixed layouts (the question " +
 	"format, tables, status marks) stay.";
+export const TELEGRAPH_REMINDER =
+	`Telegraph voice is on (/telegraph off ends it): write this reply as ${RULE_PATH} says - short, one idea per ` +
+	"line, the fact first, no filler. It replaces the Talk like me rule. Color, tables and the question format stay.";
 
-/** Remind the model of the "Talk like me" rule on each prompt that shows a style. */
+/** Remind the model of the voice in force: telegraph while its switch is on, else "Talk like me". */
 function voice(event: Event): number {
 	const prompt = (event.prompt ?? "").trim();
 	if (/^[/!]/.test(prompt) || prompt.split(/\s+/).length < VOICE_MIN_WORDS) return 0;
+	const reminder = readEnabled() ? TELEGRAPH_REMINDER : VOICE_REMINDER;
 	process.stdout.write(
-		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: VOICE_REMINDER } })}\n`,
+		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: reminder } })}\n`,
 	);
 	return 0;
 }
@@ -518,7 +524,7 @@ function telegraph(word: string): number {
 	const rule = readRule() ? "found" : "MISSING";
 	process.stdout.write(
 		`telegraph rule: ${readEnabled() ? "on" : "off"} - rule ${rule} at ${RULE_PATH}; ` +
-			"pi applies it on the next request, Claude Code on the next session\n",
+			"applies from the next reply\n",
 	);
 	return 0;
 }

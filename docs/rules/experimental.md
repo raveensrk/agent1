@@ -59,8 +59,10 @@ and a new session starts fresh.
 4. Fixed layouts stay: the question format, tables in reports, status marks.
    The words inside them sound like me.
 5. Exact things stay exact: paths, commands, numbers with units.
-6. The telegraph voice is off while this rule lives (`/telegraph off`).
-7. In Claude Code a hook repeats this on every prompt: `hook.ts voice`.
+6. `/telegraph on` replaces this rule with the telegraph voice until
+   `/telegraph off`. Off is the default.
+7. In Claude Code a hook repeats the voice in force on every prompt:
+   `hook.ts voice`.
 
 Keep every line of a reply to 80 characters or fewer, tables included.
 
