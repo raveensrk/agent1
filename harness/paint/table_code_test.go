@@ -514,31 +514,30 @@ func TestWideGridWraps(t *testing.T) {
 	}
 }
 
-// TestAskewGridDrawnStraight checks what panache gets of a grid with rows askew is
-// straight, for it takes seconds over a long one otherwise; a straight grid, one
-// with a cell over two columns and one in code stay as they are.
-func TestAskewGridDrawnStraight(t *testing.T) {
+// TestGridHeldFromPanache checks panache gets 3 lines for a grid table however
+// long, for it takes seconds over some, and that the grid comes back straight; a
+// straight one, with a cell over several columns or not, comes back as it was.
+func TestGridHeldFromPanache(t *testing.T) {
 	edge := "+---+---+\n"
-	askew := edge + "| a | b |\n+===+==:+\n" + strings.Repeat("| $x$ word | ⚠️ |\n"+edge, 500)
-	var h held
-	got := holdGrids(askew, &h)
-	lines := strings.Split(strings.TrimSpace(got), "\n")
-	for _, line := range lines {
-		if cols(line) != cols(lines[0]) {
-			t.Fatalf("row is %d columns, the first %d: %q", cols(line), cols(lines[0]), line)
-		}
-	}
-	if back := restoreSpans(got, h); strings.Count(back, "| $x$ word | ⚠️  |") != 500 || !strings.Contains(back, "+==========+====:+") {
-		t.Errorf("cells changed:\n%s", back[:min(len(back), 200)])
-	}
-	for _, in := range []string{
-		edge + "| a | b |\n" + edge,
-		edge + "| a | b |\n+-------+\n| a + b |\n" + edge,
-		"```\n" + edge + "| abc | b |\n" + edge + "```\n",
+	merged := edge + "| a | b |\n+===+===+\n" + strings.Repeat("| over  |\n"+edge, 500)
+	for in, want := range map[string]string{
+		merged: merged,
+		edge + "| a | b |\n+-------+\n| a + b |\n" + edge: edge + "| a | b |\n+-------+\n| a + b |\n" + edge,
+		edge + "| a | b |\n+===+==:+\n| $x$ word | ⚠️ |\n" + edge:
+			"+----------+-----+\n| a        | b   |\n+==========+====:+\n| $x$ word | ⚠️  |\n+----------+-----+\n",
 	} {
-		if got := holdGrids(in, &h); got != in {
-			t.Errorf("changed:\n%s\nto\n%s", in, got)
+		in, want = "- one\n\n  "+strings.ReplaceAll(in, "\n", "\n  ")+"\n", "- one\n\n  "+strings.ReplaceAll(want, "\n", "\n  ")+"\n"
+		held, grids := holdGrids(in)
+		if len(grids) != 1 || strings.Count(held, "\n") != 6 {
+			t.Errorf("not held:\n%s", held[:min(len(held), 200)])
 		}
+		if got := restoreGrids(held, grids); got != want {
+			t.Errorf("got\n%s\nwant\n%s", got[:min(len(got), 300)], want[:min(len(want), 300)])
+		}
+	}
+	code := "```\n" + edge + "| abc | b |\n" + edge + "```\n"
+	if held, _ := holdGrids(code); held != code {
+		t.Errorf("code changed:\n%s", held)
 	}
 }
 

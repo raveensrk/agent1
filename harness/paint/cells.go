@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -193,11 +192,18 @@ func straighten(table []string) []string {
 	return drawn
 }
 
-// holdGrids draws the grid tables of lifted text straight, for panache takes a
-// grid with a line askew for a paragraph, at a cost that grows with the square
-// of its lines. It counts some signs otherwise, so each becomes a token of h.
-func holdGrids(text string, h *held) string {
-	var open []string
+// heldGrid is the only row of the grid table that stands for each held one.
+const heldGrid = "\U0010FFF0"
+
+var heldRow = regexp.MustCompile(`^(\s*)\| ` + heldGrid + ` *\|$`)
+
+// holdGrids takes the grid tables out of lifted text, drawn straight, and leaves
+// a small one in place of each: panache reads some for a paragraph, at a cost
+// that grows with the square of its lines. One right under text is a part of its
+// paragraph, and stays.
+func holdGrids(text string) (string, [][]string) {
+	var out, open []string
+	var grids [][]string
 	lines := strings.Split(text, "\n")
 	for i := 0; i < len(lines); i++ {
 		end := i
@@ -206,21 +212,49 @@ func holdGrids(text string, h *held) string {
 		}
 		if end == i {
 			open = stillOpen(lines[i:i+1], open)
+			out = append(out, lines[i])
 			continue
 		}
-		for k, line := range straighten(lines[i:end]) {
-			var b strings.Builder
-			for _, g := range glyphs(line) {
-				if r, _ := utf8.DecodeRuneInString(g); len(g) > 1 && cols(g) > 0 && !unicode.Is(unicode.Co, r) {
-					g = h.token(spanWord{{text: g}})
-				}
-				b.WriteString(g)
+		grid := straighten(lines[i:end])
+		edge := strings.TrimSpace(grid[0])
+		for k, line := range grid {
+			if strings.Count(line, "|") > strings.Count(edge, "+") { // a cell holds one
+				grid[k] = indentOf(line) + "|" + strings.Join(cutGrid(strings.TrimSpace(line), edge), "|") + "|"
 			}
-			lines[i+k] = b.String()
+		}
+		if i > 0 && !blockEdge.MatchString(lines[i-1]) {
+			out = append(out, grid...)
+		} else {
+			indent := indentOf(grid[0])
+			out = append(out, indent+"+---+", indent+"| "+heldGrid+" |", indent+"+---+")
+			grids = append(grids, grid)
 		}
 		i = end - 1
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(out, "\n"), grids
+}
+
+// blockEdge is a line a grid table may follow at once.
+var blockEdge = regexp.MustCompile("^\\s*($|#{1,6}\\s|:::|```|~~~)")
+
+// restoreGrids puts the grid tables back, each at the indent of what stood for it.
+func restoreGrids(text string, grids [][]string) string {
+	var out []string
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); i++ {
+		if i+1 < len(lines) && len(grids) > 0 {
+			if m := heldRow.FindStringSubmatch(lines[i+1]); m != nil {
+				for _, line := range grids[0] {
+					out = append(out, m[1]+strings.TrimSpace(line))
+				}
+				grids = grids[1:]
+				i += 2
+				continue
+			}
+		}
+		out = append(out, lines[i])
+	}
+	return strings.Join(out, "\n")
 }
 
 // pieceAt is the size of what stands at the start of text and a | cannot end,

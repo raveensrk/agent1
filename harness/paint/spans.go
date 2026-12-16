@@ -300,12 +300,6 @@ type held struct {
 	attrs []string
 }
 
-// token holds w, and is what stands for it.
-func (h *held) token(w spanWord) string {
-	h.words = append(h.words, w)
-	return string(rune(tokenBase+len(h.words)-1)) + strings.Repeat(string(tokenFiller), max(cols(w.text())-1, 0))
-}
-
 // holdSpans replaces each span's words with tokens, outside code fences. With
 // the markers shown they are words of it too.
 func holdSpans(text string) (string, held) {
@@ -333,7 +327,9 @@ func holdSpans(text string) (string, held) {
 				if k > 0 {
 					b.WriteByte(' ')
 				}
-				b.WriteString(h.token(w))
+				b.WriteRune(rune(tokenBase + len(h.words)))
+				b.WriteString(strings.Repeat(string(tokenFiller), max(cols(w.text())-1, 0)))
+				h.words = append(h.words, w)
 			}
 		}
 		return b.String() + line[last:]
@@ -565,6 +561,33 @@ func codeOpen(open []string) bool {
 	return false
 }
 
+// mayWrap is whether a span or link that starts on line may end on a later one:
+// a bracket, or what follows one, is still open at its end. Code or a title that
+// may be open there hides brackets, so then it may too.
+func mayWrap(line string) bool {
+	if !strings.Contains(line, "[") {
+		return false
+	}
+	if strings.Count(line, "`")%2 == 1 || strings.Count(line, `"`)%2 == 1 {
+		return true
+	}
+	for _, text := range []string{line, inlineCode.ReplaceAllString(line, "")} {
+		depth := 0
+		for _, r := range text {
+			if r == '[' {
+				depth++
+			} else if r == ']' {
+				depth = max(depth-1, 0)
+			}
+		}
+		if depth > 0 {
+			return true
+		}
+	}
+	url, attrs := line[strings.LastIndex(line, "](")+1:], line[strings.LastIndex(line, "]{")+1:]
+	return strings.Count(url, "(") > strings.Count(url, ")") || strings.Count(attrs, "{") > strings.Count(attrs, "}")
+}
+
 // joinSpanLines joins the lines of a paragraph that a span or link crosses into one
 // line, a line break becoming a space as Pandoc reads a soft break, so the
 // per-line span code sees the whole span. A [ that never closes into a span
@@ -576,7 +599,7 @@ func joinSpanLines(text string) string {
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		after := stillOpen([]string{line}, open)
-		if codeOpen(open) || codeOpen(after) || strings.TrimSpace(line) == "" || strings.Count(line, "[") == 0 {
+		if codeOpen(open) || codeOpen(after) || !mayWrap(line) {
 			out, open = append(out, line), after
 			continue
 		}

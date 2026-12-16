@@ -367,6 +367,19 @@ func TestJoinSpanLines(t *testing.T) {
 	}
 }
 
+// TestMayWrap checks which lines joinSpanLines looks past: it reads the rest of
+// the paragraph for each, which takes seconds when every line has a link.
+func TestMayWrap(t *testing.T) {
+	for line, want := range map[string]bool{
+		"plain": false, "a [link](http://a.b/c) and [x]{.red} here": false, "[ ] task [^1]": false,
+		"a [link": true, "[a](http://a.b": true, "[a]{.red": true, "[a](b \"title": true, "[a `]` b": true, "[a `b] c": true,
+	} {
+		if got := mayWrap(line); got != want {
+			t.Errorf("mayWrap(%q) = %v", line, got)
+		}
+	}
+}
+
 func TestSpanAcrossLinesRenders(t *testing.T) {
 	in := "::: {.success}\nSuccess: the deploy finished. All steps completed except\n[the `db` step, where migration `0042_orders` was skipped\nbecause [index `idx_orders_customer` failed to build]{.red}]{.yellow}.\n:::\n"
 	out, _ := process(in)

@@ -143,8 +143,8 @@ func format(text string) (string, []finding) {
 		return line
 	})
 	// spans go to panache as tokens of their visible width: see holdSpans
-	held, words := holdSpans(holdLinks(joinSpanLines(lifted)))
-	held = holdGrids(held, &words)
+	held, grids := holdGrids(lifted)
+	held, words := holdSpans(holdLinks(joinSpanLines(held)))
 	shown := asWritten()
 	if shown {
 		held = noteAfterGap.ReplaceAllString(held, "$1"+seal("^")+"[")
@@ -154,6 +154,7 @@ func format(text string) (string, []finding) {
 		held = liftQuotes(out)
 	}
 	laid := closeWraps(restoreLinks(restoreSpans(narrow(held), words)))
+	laid = restoreGrids(laid, grids)
 	if shown {
 		laid = holdCells(laid) // a grid is wider now where a tool put <> around a URL or spaces in math
 	}
