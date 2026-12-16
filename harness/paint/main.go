@@ -96,11 +96,11 @@ Files
                                               last reply: block or show
 
 Programs run when installed, skipped when not: rumdl (fix, lint), panache
-(lint, format), pandoc (a table wider than 80), bat (color).
+(lint, format), bat (color).
 
 Environment
   HOME     where the files above live
-  PATH     where bat, rumdl, panache and pandoc are looked up
+  PATH     where bat, rumdl and panache are looked up
 
 Exit codes
   0  done; for hook also "left unpainted" (off, bat missing, bad input)
@@ -204,7 +204,7 @@ func batEnv() ([]string, error) {
 }
 
 var (
-	fence   = regexp.MustCompile("^\\s*(```+|~~~+)")
+	fence   = regexp.MustCompile("^\\s*(```+|~~~+)[^`]*$")
 	divOpen = regexp.MustCompile(`^\s*:::+\s*[^\s:]`) // not a longer bare closer: ::::: closes
 	divEnd  = regexp.MustCompile(`^\s*:::+\s*$`)
 )
@@ -402,10 +402,12 @@ func colored(text string) string {
 	}
 	hide := markersHidden()
 	if hide {
-		text = prose(markTables(text))
+		text = prose(markTables(liftCode(text)))
+	} else {
+		text = raw
 	}
 	lines := strings.Split(text, "\n")
-	painted, ok := paint(lines, nil, env)
+	painted, ok := paint(strings.Split(strings.ReplaceAll(text, quoteHeld, ""), "\n"), nil, env)
 	if !ok {
 		return raw // never the half rendered text, whose added ** would show
 	}
@@ -458,18 +460,23 @@ func colored(text string) string {
 		}
 		if hide {
 			line = styled(line)
-			if div := barDiv(open); div != "" && strings.TrimSpace(lines[i]) != "" { // a color div colors its text, with no bar of its own
+			around, shown := open, strings.TrimSpace(lines[i]) != ""
+			if top := len(open) - 1; inCode(open) {
+				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
+				if n := strings.Count(open[top], quoteHeld); n > 0 {
+					line = quoteBars(n) + line
+				}
+				around, shown = open[:top], true
+			} else if top >= 0 && strings.TrimSpace(open[top]) == "$$" {
+				line = "\x1b[38;2;215;135;255m┋\x1b[0m " + line // display math: a dotted magenta bar, unlike code's
+				around, shown = open[:top], true
+			}
+			if div := barDiv(around); div != "" && shown { // a color div colors its text, with no bar of its own
 				bar := "│" // thin, as a quote's, in the status color
 				if divColor(div) == divGrey {
 					bar = "┆" // a div of any other class: dashed, unlike a quote's solid │
 				}
 				line = "\x1b[38;2;" + divColor(div) + "m" + bar + "\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
-			}
-			if len(open) > 0 && strings.TrimSpace(open[len(open)-1]) == "$$" {
-				line = "\x1b[38;2;215;135;255m┋\x1b[0m " + line // display math: a dotted magenta bar, unlike code's
-			}
-			if inCode(open) {
-				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
 			}
 		}
 		out = append(out, line)
@@ -816,8 +823,12 @@ func hideMarkers(line string, code bool) string {
 	line = codeRun.ReplaceAllString(line, "\x1b[38;2;255;175;135;48;2;58;58;58m")
 	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 	return quoteMark.ReplaceAllStringFunc(line, func(marks string) string { // a bar for each level
-		return "\x1b[38;2;135;175;255m" + strings.Repeat("│ ", strings.Count(marks, ">")) + "\x1b[0m"
+		return quoteBars(strings.Count(marks, ">"))
 	})
+}
+
+func quoteBars(levels int) string {
+	return "\x1b[38;2;135;175;255m" + strings.Repeat("│ ", levels) + "\x1b[0m"
 }
 
 // divColor is the bar color of a div, by its class: the status colors for
@@ -869,7 +880,7 @@ var edges = map[string][4]string{
 }
 
 // markTables puts the marks in place of the borders of each pipe table, and
-// of each grid table pandoc drew.
+// of each grid table fit.go drew.
 func markTables(text string) string {
 	text = inQuotes(text, func(quoted string, _ int, _ []string) string { return markTables(quoted) })
 	lines := strings.Split(text, "\n")

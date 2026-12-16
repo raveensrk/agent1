@@ -126,6 +126,14 @@ func TestUnpaintedReplyIsRaw(t *testing.T) {
 }
 
 // A table's box is as wide as the text it shows: span markup is not counted.
+func widest(lines []string) int {
+	most := 0
+	for _, line := range lines {
+		most = max(most, cols(spanText(line)))
+	}
+	return most
+}
+
 func TestTableSizedBySpanText(t *testing.T) {
 	for _, in := range []string{
 		"| [g [r]{.red} g]{.green} |\n|---|\n| x |",
@@ -229,11 +237,25 @@ func TestTableTextInOwnCell(t *testing.T) {
 		"quote":                  {"> " + strings.ReplaceAll(top, "\n", "\n> ") + "| `a*` | 1 |\n", "│ ", "a* ¦ 1"},
 		"grid in a nested quote": {"> > " + strings.ReplaceAll(top, "\n", "\n> > ") + "| " + filler + " | two |\n", "│ │ ", filler + " ¦ two"},
 		"pipe escaped in code":   {top + "| `ls \\| wc` | `a\\.b` `x\\*y` |\n", "", `ls | wc ¦ a\.b x\*y`},
-		"reference link":         {top + "| [m][r] | some more words that make it wide once the link shows |\n\n[r]: http://example.com/a/b/c/d\n", "", "m (http://example.com/a/b/c/d) ¦ some more words that make it wide once the link shows"},
+		"reference link": {top + "| [m][r] | short |\n\n[r]: http://example.com/a/b/c/d\n", "", "m (http://example.com/a/b/c/d) ¦ short"},
+		"long path":      {top + "| `/home/demo/" + strings.Repeat("long/", 20) + "end` | two |\n", "", ""},
+		"long word":      {top + "| [" + strings.Repeat("long", 25) + "]{.red} | **" + strings.Repeat("word", 20) + "** |\n", "", ""},
+		"many columns":   {"| Alpha | Bravo | Charlie | Delta | Echo | Foxtrot | Golf | Hotel | India | Juliet |\n|---|---|---|---|---|---|---|---|---|---|\n| alphabet | bravo one | configuration | d | e | foxtrot | golfing | h | indian | jul |\n", "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lines := paintedTable(t, c.in)
 			straight(t, lines)
+			if c.want == "" { // broken inside a word: only the text in order counts
+				clean := regexp.MustCompile("[^a-z/]")
+				for k, cell := range strings.Split(strings.Split(c.in, "\n")[2], " | ") {
+					rows := strings.Split(cellsShown(lines, c.bar), "\n")
+					got := strings.Split(rows[1], " ¦ ")[k]
+					if want := strings.TrimSuffix(clean.ReplaceAllString(cell, ""), "red"); clean.ReplaceAllString(got, "") != want {
+						t.Errorf("cell %q, want %q", got, want)
+					}
+				}
+				return
+			}
 			if got := cellsShown(lines, c.bar); strings.TrimSpace(got) != strings.TrimSpace("A ¦ B\n"+c.want) {
 				t.Errorf("cells\n%s\nwant\n%s", got, c.want)
 			}
@@ -252,6 +274,65 @@ func TestQuoteAroundTable(t *testing.T) {
 	in := "> ```text\n> | a | $5 |\n> | --- | --- |\n> | b \\| c | 6$ |\n> ```"
 	if got := markTables(holdCells(in)); got != in {
 		t.Errorf("code block changed:\n%s", got)
+	}
+}
+
+// TestTableURLNotes checks a URL too long for its column goes whole under the
+// table, with its number in the cell, in a quote and a div too, and that the
+// notes of the reply count on.
+func TestTableURLNotes(t *testing.T) {
+	url := "http://example.com/a/rather/long/path_x_y/to/make/it/wide/(indeed)/yes"
+	table := "| A | B |\n| --- | --- |\n| [the manual](" + url + ") | filler words that go on and on |\n| " + url + "2 | x[^1] |\n"
+	for bar, in := range map[string]string{
+		"":   table + "\nAfter.\n\n[^1]: Mine.\n",
+		"│ ": "> " + strings.ReplaceAll(strings.TrimSpace(table), "\n", "\n> ") + "\n\n[^1]: Mine.\n",
+	} {
+		out := paintedTable(t, in)
+		box := 0
+		for !strings.HasPrefix(out[box], bar+"└") {
+			box++
+		}
+		straight(t, out[:box+1])
+		if out[box+1] != bar+"¹ "+url || out[box+2] != bar+"² "+url+"2" {
+			t.Errorf("notes under the table: %q", out[box+1:])
+		}
+		all := strings.Join(out, "\n")
+		for _, want := range []string{"the manual¹", "…²", "x³", "\n³ Mine."} {
+			if !strings.Contains(all, want) {
+				t.Errorf("%q is missing", want)
+			}
+		}
+	}
+}
+
+// TestCodeBlockAsWritten checks every line of a code block is shown as it was
+// written, behind its bar, at the top, in quotes, a div and a list.
+func TestCodeBlockAsWritten(t *testing.T) {
+	code := []string{"> | a | b |", "> |---|---|", "> hello", "| `a*`|b | $5 |", "| --- | --- | --- |", "* li", "1) x", "#. y",
+		"# head  ", "#head", "", "", "::: {.note}", ":::", "$x^2$ \\* \\\\ a\\|b", "[x]{.red} [a][b] ~~s~~", "\ttab  ", "$$", "A. one", "---", "==="}
+	paintedTable(t, "x") // skips without bat, sets a sandbox home
+	for _, c := range []struct{ name, before, lead, after, bar string }{
+		{"top", "```text\n", "", "```\n", "┃ "},
+		{"tildes", "~~~~\n", "", "~~~~\n", "┃ "},
+		{"quote", "> ```text\n", "> ", "> ```\n", "│ ┃ "},
+		{"nested quote", "> > ```text\n", "> > ", "> > ```\n", "│ │ ┃ "},
+		{"quote in a div", "::: {.note}\n> ```text\n", "> ", "> ```\n:::\n", "│ │ ┃ "},
+		{"div", "::: {.note}\n```text\n", "", "```\n:::\n", "│ ┃ "},
+		{"list item", "- ```text\n", "  ", "  ```\n", "┃   "},
+	} {
+		lines := append([]string{}, code...)
+		if c.name == "tildes" {
+			lines = append(lines, "```", "> | a |", "```")
+		}
+		text, _ := process("Before.\n\n" + c.before + c.lead + strings.Join(lines, "\n"+c.lead) + "\n" + c.after + "\nAfter **it**.\n")
+		got := regexp.MustCompile(`\\([\\`+"`"+`*_#>|~\[\]<])`).ReplaceAllString(ansi.ReplaceAllString(colored(text), ""), "$1")
+		got = strings.ReplaceAll(got, "┃ \n", c.bar[strings.Index(c.bar, "┃"):]+"\n") // a blank line has no indent
+		if want := c.bar + strings.Join(lines, "\n"+c.bar) + "\n"; !strings.Contains(got, want) {
+			t.Errorf("%s: got\n%s\nwant\n%s", c.name, got, want)
+		}
+		if strings.Contains(got, "```text") || !strings.HasSuffix(strings.TrimSpace(got), "\nAfter it.") {
+			t.Errorf("%s: around the code:\n%s", c.name, got)
+		}
 	}
 }
 

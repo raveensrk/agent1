@@ -1,7 +1,7 @@
 package main
 
-// Text in a table cell that a tool could take for markup. rumdl, panache,
-// pandoc and bat each read a whole row at once: a | in a cell ends the cell,
+// Text in a table cell that a tool could take for markup. rumdl, panache
+// and bat each read a whole row at once: a | in a cell ends the cell,
 // and a lone backtick, $ or * pairs with one in the next cell. holdCells puts
 // a mark of the same width in place of each before any tool runs, and
 // restoreCells puts the text back once bat has painted.
@@ -25,7 +25,7 @@ var (
 	tickRun   = regexp.MustCompile("\\\\.|`+")
 )
 
-func restoreCells(text string) string { return restorer.Replace(text) }
+func restoreCells(text string) string { return unseal(restorer.Replace(text)) }
 
 // holdCells holds the cells of each pipe table outside code blocks.
 func holdCells(text string) string {

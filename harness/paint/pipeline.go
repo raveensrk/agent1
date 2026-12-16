@@ -9,7 +9,7 @@ package main
 //
 //	fix     the lettered-marker fix here, then `rumdl fmt`
 //	lint    `rumdl check` and `panache lint`
-//	format  `panache format`, then pandoc for a table still over the limit
+//	format  `panache format`, then fit.go for a table still over the limit
 
 import (
 	"bytes"
@@ -19,7 +19,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // The rules of rumdl that clash with the reply rules: a first line that must
@@ -82,7 +81,7 @@ func fixLettered(text string) string {
 }
 
 func fix(text string) string {
-	text = fixLettered(holdCells(text))
+	text = fixLettered(holdCells(sealCode(text)))
 	if fixed, ok := tool(text, "rumdl", append([]string{"fmt", "--quiet"}, rumdlArgs...)...); ok && strings.TrimSpace(fixed) != "" {
 		return fixed
 	}
@@ -137,187 +136,6 @@ func lint(text string) []finding {
 	}
 	badSpanColors(text, add)
 	return found
-}
-
-func widest(lines []string) int {
-	most := 0
-	for _, line := range lines {
-		if n := cols(spanText(line)); n > most { // what shows: span markup hidden
-			most = n
-		}
-	}
-	return most
-}
-
-// grid has pandoc redraw one pipe table as a grid table whose cells wrap, the
-// widest setting that fits the limit. ok is false when none fits. Spans go to
-// pandoc as tokens, so one that wraps is closed and opened again on each line.
-func grid(table []string, room int) ([]string, bool) {
-	indent := table[0][:len(table[0])-len(strings.TrimLeft(table[0], " "))]
-	room -= 4 // Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
-	for i, line := range table {
-		table[i] = strings.TrimPrefix(line, indent)
-	}
-	text, words := holdSpans(strings.Join(table, "\n"))
-	table = strings.Split(text, "\n")
-	for columns := room + 8; columns >= 40; columns -= 2 { // pandoc rounds down: start wide, keep the widest that fits
-		table[1] = ruleFor(table, columns)
-		out, ok := tool(strings.Join(table, "\n")+"\n", "pandoc", "-f", "markdown",
-			"-t", "markdown-simple_tables-multiline_tables-pipe_tables+grid_tables", fmt.Sprintf("--columns=%d", columns))
-		if !ok {
-			return nil, false
-		}
-		drawn := strings.Split(strings.TrimRight(out, "\n"), "\n")
-		for i, line := range drawn {
-			drawn[i] = strings.TrimPrefix(line, "  ") // pandoc's own indent: the reply's is enough
-		}
-		if widest(drawn) <= room && strings.HasPrefix(strings.TrimSpace(drawn[0]), "+") {
-			for i, line := range drawn {
-				drawn[i] = restoreSpans(unescapeRow(line), words) // at the margin, as a pipe table is
-			}
-			return drawn, true
-		}
-	}
-	return nil, false
-}
-
-// shortCell is the widest a column's cells may be for the column to keep its
-// full width when a table is redrawn.
-const shortCell = 15
-
-// ruleFor rewrites a pipe table's rule line for a grid of the given columns.
-// pandoc sizes each column by its share of the rule's dashes, so a short
-// column such as a date would wrap ("03" over "Dec"). Each short column gets
-// its widest cell plus 3 (pandoc's border and padding); the long columns share
-// what is left, by their widest cells. With no long column the rule stays.
-func ruleFor(table []string, columns int) string {
-	split := func(row string) []string {
-		return strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
-	}
-	marks := split(table[1])
-	widths := make([]int, len(marks))
-	for r, row := range table {
-		if r == 1 {
-			continue
-		}
-		for k, c := range split(row) {
-			if k < len(widths) {
-				widths[k] = max(widths[k], utf8.RuneCountInString(strings.TrimSpace(c)))
-			}
-		}
-	}
-	left, long := columns, 0
-	for _, w := range widths {
-		if w <= shortCell {
-			left -= w + 3
-		} else {
-			long += w
-		}
-	}
-	if long == 0 || left <= 0 {
-		return table[1]
-	}
-	parts := make([]string, len(marks))
-	for k, w := range widths {
-		n := w + 3
-		if w > shortCell {
-			n = max(left*w/long, 3)
-		}
-		m := strings.TrimSpace(marks[k])
-		dash := strings.Repeat("-", n)
-		if strings.HasPrefix(m, ":") {
-			dash = ":" + dash[1:]
-		}
-		if strings.HasSuffix(m, ":") && len(m) > 1 {
-			dash = dash[:n-1] + ":"
-		}
-		parts[k] = dash
-	}
-	return "| " + strings.Join(parts, " | ") + " |"
-}
-
-// unescapeRow drops the backslashes pandoc puts before punctuation in a grid
-// table row, such as \# at the start of a cell, so a reader sees # and not \#.
-// Each dropped backslash becomes a space at the end of its cell, so the
-// borders stay in line. An escaped | stays escaped: unescaped it would read as
-// a border. Code spans are left alone: pandoc escapes nothing inside them.
-func unescapeRow(line string) string {
-	if !strings.HasPrefix(strings.TrimSpace(line), "|") {
-		return line
-	}
-	var b strings.Builder
-	dropped, code := 0, false
-	for i := 0; i < len(line); i++ {
-		c := line[i]
-		switch {
-		case c == '`':
-			code = !code
-		case c == '\\' && !code && i+1 < len(line) && line[i+1] != '|' && strings.IndexByte("!\"#$%&'()*+,-./:;<=>?@[\\]^_{}~", line[i+1]) >= 0:
-			dropped++
-			i++
-			b.WriteByte(line[i])
-			continue
-		case c == '|' && !code && (i == 0 || line[i-1] != '\\'):
-			b.WriteString(strings.Repeat(" ", dropped))
-			dropped = 0
-		}
-		b.WriteByte(c)
-	}
-	return b.String()
-}
-
-var tableRule = regexp.MustCompile(`^\s*\|[\s:|-]+\|?\s*$`)
-
-// fitTables redraws each pipe table wider than the limit. A table that still
-// does not fit is left as it is and reported.
-func fitTables(text string) (string, []finding) { return fitWithin(text, limit) }
-
-func fitWithin(text string, limit int) (string, []finding) {
-	var found []finding
-	roomIn := func(open []string) int {
-		if barDiv(open) != "" {
-			return limit - 2 // the div's bar
-		}
-		return limit
-	}
-	text = inQuotes(text, func(quoted string, at int, open []string) string {
-		fitted, hits := fitWithin(quoted, roomIn(open)-2) // the quote's bar
-		for _, hit := range hits {
-			hit.Line += at
-			found = append(found, hit)
-		}
-		return fitted
-	})
-	lines := strings.Split(text, "\n")
-	var out, open []string
-	for i := 0; i < len(lines); {
-		after := stillOpen([]string{lines[i]}, open)
-		row := !codeOpen(open) && !codeOpen(after) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|")
-		open = after
-		if !row {
-			out = append(out, lines[i])
-			i++
-			continue
-		}
-		end := i
-		for end < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[end]), "|") {
-			end++
-		}
-		table := append([]string{}, lines[i:end]...)
-		room := roomIn(open)
-		if widest(table) > room && len(table) >= 2 && tableRule.MatchString(table[1]) {
-			if drawn, ok := grid(append([]string{}, table...), room); ok {
-				table = drawn
-			} else {
-				found = append(found, finding{"agent1-paint", "wide-table", i + 1,
-					fmt.Sprintf("table is %d characters wide and cannot be drawn within %d: split it, or turn its cells into a nested list", widest(table), room),
-					strings.TrimSpace(restoreCells(table[0]))})
-			}
-		}
-		out = append(out, table...)
-		i = end
-	}
-	return strings.Join(out, "\n"), found
 }
 
 // format lays the reply out within the limit: Panache when it is installed,

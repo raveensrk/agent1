@@ -30,7 +30,7 @@ func TestFixAndLint(t *testing.T) {
 	need(t, "rumdl", "panache")
 	fixed := fix("Steps:\n- one\n- two\n\n```\ncode\n```\n")
 	for _, want := range []string{"Steps:\n\n- one", "```text\ncode"} {
-		if !strings.Contains(fixed, want) {
+		if !strings.Contains(restoreCells(fixed), want) {
 			t.Errorf("fix left %q out of %q", want, fixed)
 		}
 	}
@@ -48,7 +48,7 @@ func TestFixAndLint(t *testing.T) {
 }
 
 func TestFormat(t *testing.T) {
-	need(t, "panache", "pandoc")
+	need(t, "panache")
 	cell := strings.TrimSpace(strings.Repeat("word ", 30))
 	shown, found := format(strings.TrimSpace(strings.Repeat("word ", 40)) + "\n\n| a | b |\n| - | - |\n| " + cell + " | y |\n\n```text\n" + cell + "\n```\n")
 	if len(found) != 0 {
@@ -66,7 +66,7 @@ func TestFormat(t *testing.T) {
 	if !strings.Contains(shown, "+---") || !strings.Contains(shown, cell) {
 		t.Errorf("the wide table is not a grid table, or the code block changed:\n%s", shown)
 	}
-	// a table no setting can fit is left alone and reported
+	// a table with too many columns is left alone and reported
 	wide := "| " + strings.Repeat("c | ", 60) + "\n|" + strings.Repeat(" - |", 60) + "\n| " + strings.Repeat("1 | ", 60)
 	if _, found := fitTables(wide); len(found) != 1 || found[0].Rule != "wide-table" {
 		t.Errorf("an unfittable table is not reported: %+v", found)
@@ -171,48 +171,6 @@ func TestGateHidesFailedQuestion(t *testing.T) {
 	gateCommand = []string{filepath.Join(home, "missing")}
 	if got := send("q", "m4", weak, true); !strings.Contains(got, "Weak") {
 		t.Errorf("a gate that cannot run hides the reply: %q", got)
-	}
-}
-
-func TestUnescapeRowKeepsBordersInLine(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{`| \# | Check |`, `| #  | Check |`},
-		{`| a \* b | \$5 |`, `| a * b  | $5  |`},
-		{"| `a\\*b` | x |", "| `a\\*b` | x |"},
-		{`| a \| b | x |`, `| a \| b | x |`},
-		{`| \\ | x |`, `| \  | x |`},
-		{`+====+=====+`, `+====+=====+`},
-	}
-	for _, c := range cases {
-		if got := unescapeRow(c.in); got != c.want {
-			t.Errorf("unescapeRow(%q) = %q, want %q", c.in, got, c.want)
-		}
-		if len(unescapeRow(c.in)) != len(c.in) {
-			t.Errorf("unescapeRow(%q) changed the width", c.in)
-		}
-	}
-}
-
-func TestGridHeaderShowsNoBackslash(t *testing.T) {
-	if _, err := exec.LookPath("pandoc"); err != nil {
-		t.Skip("needs pandoc")
-	}
-	table := []string{
-		"| # | Check               | Detail                                                                   |",
-		"| - | ------------------- | ------------------------------------------------------------------------ |",
-		"| 1 | Git state           | agent1 and the site are clean and pushed, and a few more words to wrap |",
-	}
-	drawn, ok := grid(table, limit)
-	if !ok {
-		t.Fatal("grid did not fit the table")
-	}
-	if strings.Contains(drawn[1], `\#`) {
-		t.Errorf("header still has a backslash: %q", drawn[1])
-	}
-	for _, line := range drawn {
-		if len(line) != len(drawn[0]) {
-			t.Errorf("row %q is not as wide as the border %q", line, drawn[0])
-		}
 	}
 }
 

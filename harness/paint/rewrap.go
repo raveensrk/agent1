@@ -40,7 +40,7 @@ next:
 func holdLinks(text string) string {
 	return outsideFences(text, func(line string) string {
 		if strings.HasPrefix(strings.TrimSpace(line), "|") {
-			return line // a table row never wraps here, and pandoc wraps its cells
+			return line // a table row never wraps here: fit.go wraps its cells
 		}
 		var b strings.Builder
 		last := 0

@@ -85,6 +85,10 @@ func prose(text string) string {
 		case len(next) > len(open) && !divOpen.MatchString(line):
 			// a code fence or $$ opens: keep the line
 		default:
+			if m := linkDef.FindStringSubmatch(line); m != nil { // it stays under its table
+				line = m[1] + sup(fmt.Sprint(note(m[2]))) + " " + linkOn + m[3] + linkOff
+				break
+			}
 			if m := footDef.FindStringSubmatch(line); m != nil {
 				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), inline(m[2])))
 				open = next
@@ -173,6 +177,9 @@ func inlineRefs(line string, urls map[string]string) string {
 	})
 }
 
+// linkNote starts the label of a note that holds a table's URL.
+const linkNote = "url-"
+
 // Marks prose leaves for styles bat cannot give; styled draws them.
 const (
 	linkOn  = "\ue000"
@@ -187,7 +194,7 @@ const (
 	errorOn = "\ue009"
 	okOn    = "\ue00a"
 	termOn  = "\ue00b"
-	// in a heading only; \ue00d and \ue00e are linkSpace and joint, \ue013 to \ue01b are tables
+	// in a heading only; \ue00d and \ue00e are linkSpace and joint, \ue013 to \ue01d are tables and code
 	italicOn = "\ue00f"
 	boldOn   = "\ue010"
 	bothOn   = "\ue011"
@@ -232,6 +239,7 @@ func styled(line string) string {
 
 var (
 	inlineCode  = regexp.MustCompile("`[^`]*`")
+	linkDef     = regexp.MustCompile(`^((?:\s*>)*\s*)\[\^(` + linkNote + `\w+)\]: (\S+)$`)
 	footDef     = regexp.MustCompile(`^\[\^([^\]]+)\]:\s*(.*)$`)
 	refDef      = regexp.MustCompile(`^\s{0,3}\[([^\]^]+)\]:\s+(\S+)`)
 	refLink     = regexp.MustCompile(`\[([^\]]+)\]\[([^\]]*)\]`)
