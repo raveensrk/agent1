@@ -135,6 +135,79 @@ export function mailToolBlock(tool: string): string | null {
 	return `Blocked: ${tool}, which sends mail. Mail goes out only by the user's own hand.\n${DRAFT_INSTEAD}`;
 }
 
+// Printed values stay in the transcript on disk, secrets among them. Names that
+// only hold an id, such as CLAUDE_CODE_SESSION_ID, are not secret.
+const SECRET_NAME = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?)(_|$)|^BW_SESSION$/i;
+const DUMP_LEADS = new Set([...LEADS, "if", "!", "time"]);
+const ENV_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P"]);
+
+/** The words of STAGE, one pipeline stage, with leads, redirects and a comment removed. */
+function dumpWords(stage: string): string[] {
+	const words = stage
+		.replace(/(^|\s)#.*$/, "")
+		.replace(/(?:\d|&)?>>?\s*(?:&\d|[^\s&]+)/g, " ")
+		.replace(/^[\s(]+|[\s)]+$/g, "")
+		.split(/\s+/)
+		.filter(Boolean);
+	const at = words.findIndex((word) => !DUMP_LEADS.has(word) && !/^[A-Za-z_]\w*=/.test(word));
+	return at === -1 ? [] : words.slice(at);
+}
+
+/** What STAGE prints: "all" for every variable's value, a secret's name, or null. */
+function printedSecret(stage: string): string | null {
+	const [head = "", ...args] = dumpWords(stage);
+	const name = head.split("/").pop();
+	if (name === "set") return args.length === 0 ? "all" : null;
+	if (args.some((word) => word === "--help" || word === "--version")) return null;
+	if (name === "printenv") {
+		const names = args.filter((word) => !word.startsWith("-"));
+		return names.length === 0 ? "all" : (names.find((word) => SECRET_NAME.test(word)) ?? null);
+	}
+	if (name !== "env") return null;
+	for (let i = 0; i < args.length; i++) {
+		// -i starts from an empty environment; -S carries a command to run
+		if (/^-$|^-[0v]*[iS]|^--(ignore-environment|split-string)/.test(args[i])) return null;
+		if (ENV_VALUE_FLAGS.has(args[i])) i++;
+		else if (!args[i].startsWith("-") && !/^[A-Za-z_]\w*=/.test(args[i])) return null;
+	}
+	return "all";
+}
+
+/** True when STAGE, fed the dump, prints no values: names only, or a count. */
+function hidesValues(stage: string, dump: string): boolean {
+	const words = dumpWords(stage);
+	const name = words[0]?.split("/").pop() ?? "";
+	if (name === "wc") return true;
+	if (name === "rg" || GREP_NAMES.has(name)) {
+		return words.some((word) => /^-[invwFE]*[qc]$|^--(quiet|count)$/.test(word));
+	}
+	const flags = words.join(" ");
+	return dump === "all" && name === "cut" && /\s-s?d ?=(\s|$)/.test(flags) && /\s-f ?1(\s|$)/.test(flags);
+}
+
+/**
+ * "all" or the secret's name when COMMAND prints environment values, or null.
+ * `env | rg -i session` put a live vault key in a transcript on 2026-12-15.
+ * Not read: $(env), a quoted `bash -c 'env'`, `echo $NAME`, `export -p`.
+ */
+function environmentDump(command: string): string | null {
+	const text = executableText(command.replace(/(['"])=\1/g, "="))
+		.replace(/\\\n/g, " ")
+		.replace(/(?<!\|)\|&/g, "|")
+		.replace(/\|[ \t]*\n/g, "| ");
+	for (const pipeline of text.split(/\|\||&&|[;\n]|(?<![>&])&(?![>&\d])/)) {
+		const stages = pipeline.split("|");
+		for (let i = 0; i < stages.length; i++) {
+			const dump = printedSecret(stages[i]);
+			if (!dump) continue;
+			const rest = stages.slice(i);
+			if (rest.some((stage) => /(^|[\s\w)])[1&]?>\s*\/dev\/null/.test(stage.replace(/2>\s*\S+/g, "")))) continue;
+			if (!rest.slice(1).some((stage) => hidesValues(stage, dump))) return dump;
+		}
+	}
+	return null;
+}
+
 type Hit = { name: string; measured: string; fix: string };
 
 function isRecursiveFlag(word: string): boolean {
@@ -270,6 +343,19 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 			name: "osascript telling Apple Mail to send",
 			measured: "Mail goes out only by the user's own hand.",
 			fix: DRAFT_INSTEAD,
+		};
+	}
+	const dump = environmentDump(command);
+	if (dump) {
+		return {
+			name: dump === "all" ? "a listing of environment values, secrets among them" : `printing the secret ${dump}`,
+			measured: "Seen 2026-12-15: env piped to rg put a live BW_SESSION key in the transcript, which stays on disk.",
+			fix: [
+				"Print names only, one variable that is not secret, or whether one is set:",
+				"  env | cut -s -d= -f1 | rg -i session",
+				"  printenv PATH",
+				`  if [ -n "$${dump === "all" ? "BW_SESSION" : dump}" ]; then echo set; else echo unset; fi`,
+			].join("\n"),
 		};
 	}
 	const moved = gitMvMissingParent(command, cwd);

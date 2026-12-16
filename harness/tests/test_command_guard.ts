@@ -260,3 +260,71 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`tmp wildcard guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }
+
+// environment values: printed once, a secret stays in the transcript
+{
+	const blocked = [
+		'env | rg -i "session|claude|codex|^pi_"',
+		"env",
+		"/usr/bin/env",
+		"env | sort",
+		"env 2>/dev/null",
+		"env 2>&1 | head -5",
+		"env > ~/tmp/env.txt",
+		"env -u FOO",
+		"env FOO=1",
+		"FOO=1 env",
+		"env # show it",
+		"cd ~/x && env|grep TOKEN",
+		"(env)",
+		"sudo env",
+		"env |\n  sort",
+		"env | cut -d= -f2",
+		"env | cut -d= -f1,2",
+		"env | cut -d' ' -f1",
+		"env | cut -d= -f1; env",
+		"printenv",
+		"printenv | rg PATH",
+		"set",
+		"set | rg BW",
+		"printenv BW_SESSION",
+		"printenv PATH GITHUB_TOKEN",
+		"printenv DEMO_API_KEY | cut -d= -f1",
+	];
+	const allowed = [
+		"env | cut -s -d= -f1 | rg -i session",
+		"env | cut -d= -f1",
+		"env | cut -d '=' -f 1 | sort",
+		"env | rg -i session | cut -d= -f1",
+		"env |\n  cut -d= -f1",
+		"env | wc -l",
+		"if env | rg -q '^FOO='; then echo yes; fi",
+		"env >/dev/null",
+		"env VAR=x cmd",
+		'env VAR="a b" cmd --flag',
+		"env -u FOO python3 x.py",
+		"env \\\n  FOO=1 cmd",
+		"env -i",
+		"env -i PATH=/usr/bin cmd",
+		"env --help",
+		"printenv PATH",
+		"printenv CLAUDE_CODE_SESSION_ID",
+		"printenv BW_SESSION >/dev/null && echo set",
+		"printenv BW_SESSION | wc -c",
+		"set -e",
+		"set -euo pipefail; ls",
+		"set -- a b",
+		"rg -n env docs",
+		"echo 'env | sort'",
+		"cat .env.example",
+		'if [ -n "$BW_SESSION" ]; then echo set; else echo unset; fi',
+	];
+	for (const command of blocked) {
+		const hit = guardHit(command);
+		assert.match(hit?.name ?? "", /^(a listing of environment values|printing the secret)/, command);
+		// the steer itself must pass the guard
+		for (const line of (hit?.fix ?? "").split("\n").slice(1)) assert.equal(guardHit(line), null, line);
+	}
+	for (const command of allowed) assert.equal(guardHit(command), null, command);
+	console.log(`environment guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}
