@@ -6,6 +6,7 @@
 Uses made-up parts; the real harness homes are not read by the state checks.
 """
 import importlib.machinery
+import importlib.util
 import os
 import json
 import subprocess
@@ -14,7 +15,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPT = os.path.join(HERE, "..", "..", "scripts", "agent1-features")
-features = importlib.machinery.SourceFileLoader("features", SCRIPT).load_module()
+loader = importlib.machinery.SourceFileLoader("features", SCRIPT)
+features = importlib.util.module_from_spec(importlib.util.spec_from_loader("features", loader))
+loader.exec_module(features)
 
 
 def make_repo(root, skills, claude=True, codex=True):

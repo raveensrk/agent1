@@ -13,9 +13,12 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ds = SourceFileLoader("diff_session", os.path.join(HERE, "diff_session")).load_module()
+loader = SourceFileLoader("diff_session", os.path.join(HERE, "diff_session"))
+ds = module_from_spec(spec_from_loader("diff_session", loader))
+loader.exec_module(ds)
 
 T0 = 1_900_000_000  # a fixed epoch second; every time below is T0 + offset
 

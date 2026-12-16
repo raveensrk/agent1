@@ -121,6 +121,8 @@ def test_nested_repo_findings_warn_and_exit_zero():
         subprocess.run(["git", "init", "-q", outer], check=True)
         with open(os.path.join(outer, "good.py"), "w") as fh:
             fh.write("x = 1\n")
+        with open(os.path.join(outer, "purpose.txt"), "w") as fh:
+            fh.write("A made-up repo.\n")
         inner = os.path.join(outer, "vendored", "inner")
         subprocess.run(["git", "init", "-q", inner], check=True)
         with open(os.path.join(inner, "broken.py"), "w") as fh:
@@ -733,6 +735,8 @@ def test_markdown_check_skips_frontmatter_but_not_prose():
 def test_dispatcher_end_to_end_in_a_temp_repo():
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["git", "init", "-q", tmp], check=True)
+        with open(os.path.join(tmp, "purpose.txt"), "w") as fh:
+            fh.write("A made-up repo.\n")
         bad = os.path.join(tmp, "tool.sh")
         with open(bad, "w") as fh:
             # The help arm keeps cli_help quiet: a no-arg runnable owes it too.
@@ -859,7 +863,7 @@ def test_dispatcher_fails_a_check_whose_output_does_not_parse():
         os.makedirs(checks)
         with open(os.path.join(checks, "drift.py"), "w") as fh:
             fh.write(
-                '# harness-check: {"id": "drift", "applies": ["*.txt"]}\n'
+                '# harness-check: {"id": "drift", "applies": ["note.txt"]}\n'
                 "import sys\n"
                 "for path in sys.stdin.read().splitlines():\n"
                 '    print(f"{path}:3: a finding that parses")\n'
@@ -867,6 +871,8 @@ def test_dispatcher_fails_a_check_whose_output_does_not_parse():
             )
         with open(os.path.join(tmp, "note.txt"), "w") as fh:
             fh.write("hi\n")
+        with open(os.path.join(tmp, "purpose.txt"), "w") as fh:
+            fh.write("A made-up repo.\n")
         proc = subprocess.run(
             [sys.executable, LINT, "--json"], capture_output=True, text=True, cwd=tmp
         )
