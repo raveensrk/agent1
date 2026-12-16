@@ -220,14 +220,14 @@ def main():
     parser = Parser(prog="apple_search", description=__doc__.split("\n")[0],
                     epilog='example: apple_search --in notes "car insurance"')
     parser.add_argument("words", nargs="+", metavar="WORDS", help="a word or phrase to find")
-    parser.add_argument("--in", "-i", dest="stores", default=",".join(STORES), metavar="STORES",
+    parser.add_argument("--in", "-i", dest="stores", action="append", metavar="STORES",
                         help="comma list of " + ", ".join(STORES))
     parser.add_argument("--since", "-s", type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
                         help="only rows from this date on")
     parser.add_argument("--limit", "-l", type=int, default=15, metavar="N",
                         help="most rows per store (default 15)")
     args = parser.parse_args()
-    stores = [s.strip() for s in args.stores.split(",") if s.strip()]
+    stores = [s.strip() for s in ",".join(args.stores or STORES).split(",") if s.strip()]
     words = [" ".join(w.lower().split()) for w in args.words if w.strip()]
     bad = [s for s in stores if s not in STORES]
     if bad or not stores:

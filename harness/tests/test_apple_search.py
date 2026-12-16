@@ -110,6 +110,11 @@ def test_more_words_first_since_and_limit(tmp_path):
     assert "== notes: 1 of 2" in run(home, "-i", "notes", "-s", "2003-01-01", "scooter").stdout
 
 
+def test_in_can_be_repeated(tmp_path):
+    got = run(build(tmp_path), "-i", "notes", "-i", "calendar", "scooter").stdout
+    assert "== notes:" in got and "== calendar:" in got and "== safari:" not in got
+
+
 def test_missing_and_broken_stores_are_errors_not_empty(tmp_path):
     home = build(tmp_path)
     os.remove(os.path.join(home, CAL))
