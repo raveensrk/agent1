@@ -2,8 +2,8 @@
 name: learn-from-session
 metadata:
   scope: global
-description: Review the current session as a coach, in any harness (Claude Code, pi, Codex) - find patterns, errors, inefficiencies, gotchas and improvements; turn the repeatable ones into deterministic checks and guards and build them; research better approaches online; interview the user until the goal is clear; rank the findings and merge durable rules into the right rule file or AGENTS.md. Use when the user asks to learn from this session, improve the workflow from it, update an AGENTS.md with its lessons, add a check for a mistake that keeps happening, or runs /learn-from-session. Asks before writing and shows diffs. For a read-only look back, use retrospective-ant.
-argument-hint: "[path to AGENTS.md or a rule file]"
+description: Review the current session as a coach, in any harness (Claude Code, pi, Codex) - find patterns, errors, inefficiencies, gotchas and improvements; turn the repeatable ones into deterministic checks and guards and build them; research better approaches online; interview the user until the goal is clear; rank the findings and merge durable rules into the right rule file or AGENTS.md. Use when the user asks to learn from this session, improve the workflow from it, update an AGENTS.md with its lessons, add a check for a mistake that keeps happening, or runs /learn-from-session. Short pass over failed calls only, with quick fixes: learn from failure, what failed, why did that fail, or /learn-from-session failures. Asks before writing and shows diffs. For a read-only look back, use retrospective-ant.
+argument-hint: "[failures | path to AGENTS.md or a rule file]"
 ---
 
 # Learn from session
@@ -20,6 +20,46 @@ Every question to the user is plain text in the reply, one at a time, in the
 format of [grill.md](../../docs/rules/grill.md). It needs no harness feature.
 No user to ask (another agent called this): write nothing, return the findings
 and the open questions.
+
+## Which pass
+
+- **Short pass**, only when asked: the argument is `failures`, or the user says
+  learn from failure, what failed or why did that fail. Follow
+  [Short pass](#short-pass) and skip sections 1 to 12, apart from those it
+  names.
+- **Full review** every other time: sections 1 to 12.
+
+## Short pass
+
+Failed calls of this session only, fixed now. No interview, no research.
+
+1. Run `python3 SKILL_DIR/scripts/analyze_commands.py --failures` and read all
+   of it. It lists each call the harness marked as failed and each one the user
+   stopped. None: say so and end. `guessing` and `no transcript` on its output
+   mean what section 1 says.
+2. Report in chat, one entry per failure. The same failure twice is one entry
+   with a count.
+
+   ```text
+   1. bash: grep -rn "pattern" ~/repos
+      - what failed: refused by the guard, recursive grep
+      - why: grep -r walks every file; the rule asks for rg
+      - fix: rg -n "pattern" ~/repos
+      - status: open
+   ```
+
+    - Why: from the error and the calls around it. Not visible there: say
+      "cause not visible", never guess.
+    - Status: `open`, or `already fixed` with how. A search that found nothing
+      and exited 1 is `harmless`.
+3. Nothing open: say so and go to step 5. Otherwise ask which numbers to fix,
+   and change nothing before the answer.
+4. Make each named fix, then run the failed action or its check again and show
+   the result. A fix that does not hold is reported as failed, not done. A fix
+   that is hard to undo still needs its own yes.
+5. Offer one lasting fix, only for a failure that can happen again and that
+   nothing covers yet. A guard or check follows section 4; a rule follows
+   sections 9 to 11. Otherwise offer nothing.
 
 ## 1. Read the transcript
 
@@ -263,8 +303,9 @@ only in chat.
 
 ## Improve this skill
 
-When: after section 12. Judge this skill, not the session reviewed.
-Signals, from this run only. No signal: say nothing. One suggestion a run.
+When: after section 12, or after the short pass. Judge this skill, not the
+session reviewed. Signals, from this run only. No signal: say nothing. One
+suggestion a run.
 
 1. A script read the wrong session, or missed calls or turns the conversation
    shows.
@@ -272,6 +313,8 @@ Signals, from this run only. No signal: say nothing. One suggestion a run.
 3. The user dropped a proposed rule as a one-off, vague or already covered.
 4. The user named a costly problem the findings missed.
 5. A step needed a tool this harness does not have.
+6. The short pass missed a failure the user named, or ran when the full review
+   was asked for.
 
 Every suggestion follows
 [skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.

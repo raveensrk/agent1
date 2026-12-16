@@ -1,6 +1,6 @@
 """One invented session, written the way each harness writes it, reads the same.
 
-    timeout 60 python3 tests/test_transcript.py
+    timeout 60 pytest tests/test_transcript.py
 """
 import contextlib
 import io
@@ -131,6 +131,31 @@ class TranscriptTest(unittest.TestCase):
                 self.assertIn("wall clock 12.0s, 2 tool calls, tool time 10.0s", timed)
                 self.assertIn("failed (1)", timed)
 
+    def test_failures_lists_only_failed_and_stopped_calls(self):
+        stopped = {
+            "pi": [PI[2] | {"message": {"role": "assistant", "content": [{"type": "toolCall", "id": "c3", "name": "bash", "arguments": {"command": "sleep 99"}}]}},
+                   PI[4] | {"message": {"role": "toolResult", "toolCallId": "c3", "isError": True, "content": [{"type": "text", "text": "Command aborted"}]}}],
+            "claude": [claude("assistant", 13, [{"type": "tool_use", "id": "c3", "name": "Bash", "input": {"command": "sleep 99"}}], "m3"),
+                       claude("user", 14, [{"type": "tool_result", "tool_use_id": "c3", "is_error": True, "content": "The user doesn't want to proceed with this tool use."}])],
+            "codex": [codex(13, type="function_call", call_id="c3", name="exec_command", arguments='{"cmd": "sleep 99"}'),
+                      codex(14, type="function_call_output", call_id="c3", output="aborted by user after 1.0s")],
+        }
+        for harness, rows in SESSIONS.items():
+            with self.subTest(harness):
+                out = run("analyze_commands.py", "--failures", self.session(rows + stopped[harness]))
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertTrue(out.stdout.startswith("2 failed or stopped, of 3 calls"), out.stdout)
+                self.assertIn("1. failed: bash, call 2\n   call:\n      false\n   error:\n", out.stdout)
+                self.assertIn("noise", out.stdout)
+                self.assertIn("2. stopped: bash, call 3\n   call:\n      sleep 99", out.stdout)
+
+    def test_failures_none_and_long_text(self):
+        out = run("analyze_commands.py", "--failures", self.session(PI[:2]))
+        self.assertEqual((out.returncode, out.stdout.splitlines()), (0, ["0 failed or stopped, of 0 calls: s.jsonl"]))
+        text = analyze_commands.clip("first" + "x" * 5000 + "last")
+        self.assertLess(len(text), 700)
+        self.assertTrue(text.startswith("first") and text.endswith("last"))
+
     def test_jev_dry_run_needs_no_key(self):
         for harness, rows in SESSIONS.items():
             with self.subTest(harness):
@@ -184,7 +209,7 @@ class TranscriptTest(unittest.TestCase):
                 self.assertIn("guessing", err.getvalue())
 
     def test_no_transcript_fails_plainly(self):
-        for script, args in (("session_text.py", []), ("analyze_commands.py", ["--session"]), ("jev_signals.py", ["--session"])):
+        for script, args in (("session_text.py", []), ("analyze_commands.py", ["--session"]), ("analyze_commands.py", ["--failures"]), ("jev_signals.py", ["--session"])):
             with self.subTest(script):
                 out = run(script, *args)
                 self.assertNotEqual(out.returncode, 0)

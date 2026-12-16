@@ -1,5 +1,5 @@
 /**
- * failure_nudge: one line offers learn-from-failure after repeated hard errors.
+ * failure_nudge: one line offers learn-from-session's short pass after repeated hard errors.
  *
  * The signal is the streak, as the user picked it: one hard error is noise,
  * two in a row is a pattern. The nudge fires once when the streak reaches the
@@ -12,7 +12,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 export const NUDGE_AT = 2;
 
 export function nudgeText(tool: string): string {
-	return `${tool} failed twice in a row - say "learn from failure" to scan and fix`;
+	return `${tool} failed twice in a row - run /learn-from-session failures to list and fix them`;
 }
 
 export default function (pi: ExtensionAPI) {

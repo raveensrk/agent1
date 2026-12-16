@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Find the slow, hanging and repeated commands behind a session, and in history.
 
-Two sources, both already on disk:
+Two sources, the session transcript and the shell history, both on disk:
 
     analyze_commands.py --session [FILE]   pairs each tool call with its result
                                            in the transcript and times it; the
                                            current session by default, from
                                            Claude Code, pi or Codex
+    analyze_commands.py --failures [FILE]  only the failed and stopped calls of that
+                                           session, each with its error text
     analyze_commands.py --history [FILE]   mines ~/.bash_history for repeats,
                                            hang-prone shapes and prompt candidates
     analyze_commands.py --selftest         fixtures for the parsing and patterns
@@ -39,6 +41,7 @@ import transcript
 
 SLOW_SECONDS = 5.0
 LONG_COMMAND = 140
+FAILURE_CHARS = 600
 # tools that spend their time on the user, not on the machine
 WAIT_TOOLS = {"ask_user", "AskUserQuestion", "ExitPlanMode", "request_user_input"}
 
@@ -338,6 +341,34 @@ def report_session(path: str) -> int:
     return 0
 
 
+def clip(text: str) -> str:
+    """TEXT with its middle cut when long: an error sits at the start or the end."""
+    text = text.strip()
+    if len(text) <= FAILURE_CHARS:
+        return text
+    half = FAILURE_CHARS // 2
+    return f"{text[:half].rstrip()}\n[... {len(text) - 2 * half} characters cut]\n{text[-half:].lstrip()}"
+
+
+def report_failures(path: str) -> int:
+    """Every call the harness marked as failed, or the user stopped, in order."""
+    calls, results, _ = read_transcript(path)
+    failures = []
+    for number, call in enumerate(calls, 1):
+        result = results.get(call.get("id"))
+        status = status_of(result, str(call.get("name")))
+        if status in ("error", "aborted"):
+            failures.append((number, call, status, result["text"]))
+    print(f"{len(failures)} failed or stopped, of {len(calls)} calls: {os.path.basename(path)}")
+    for index, (number, call, status, text) in enumerate(failures, 1):
+        label = "stopped" if status == "aborted" else "failed"
+        print(f"\n{index}. {label}: {call['name']}, call {number}")
+        for title, body in (("call", command_of(call)), ("error", text or "(no text)")):
+            print(f"   {title}:")
+            print("\n".join(f"      {line}" for line in clip(body).splitlines()))
+    return 0
+
+
 def read_history(path: str) -> list[str]:
     lines = []
     with open(path, encoding="utf-8", errors="replace") as handle:
@@ -528,19 +559,19 @@ def main() -> int:
     target = args[1] if len(args) > 1 else None
     if mode == "--selftest":
         return selftest()
-    if mode == "--session":
+    if mode in ("--session", "--failures"):
         path = target or transcript.current()
         if not path or not os.path.isfile(path):
             print(f"no transcript {path or 'for this session'}: pass a file")
             return 2
-        return report_session(path)
+        return report_session(path) if mode == "--session" else report_failures(path)
     if mode == "--history":
         path = target or os.path.expanduser("~/.bash_history")
         if not os.path.exists(path):
             print(f"{path}: not found")
             return 2
         return report_history(path)
-    print(f"unknown mode {mode}; try --session, --history or --selftest")
+    print(f"unknown mode {mode}; try --session, --failures, --history or --selftest")
     return 2
 
 

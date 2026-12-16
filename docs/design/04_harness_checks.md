@@ -118,8 +118,10 @@ exact wiring for each is in the determinize skill's
 ## The failure nudge
 
 One hard tool error is noise; two in a row is a pattern. When the streak reaches
-two, the user gets one line offering to learn from the failure. It stays quiet
-until a success resets the streak, and it runs only in interactive sessions.
+two, the user gets one line naming the learn-from-session skill's short pass,
+which lists the session's failed calls and fixes the ones the user picks. It
+stays quiet until a success resets the streak, and it runs only in interactive
+sessions.
 
 ## The question judge
 
