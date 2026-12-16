@@ -60,7 +60,9 @@ The painter renders a reply rather than only coloring it:
     double box with a fill for level 1, down to a dashed box for the fourth
     level. A heading's `{#id .class}` attributes show dim after its title.
 3. A pipe table is padded by its rendered width, so its columns still line up
-    once the markers are gone.
+    once the markers are gone. One wider than 80 columns has its cells
+    wrapped, and a URL too long for its cell moves to a numbered line under
+    the table.
 
 `/paint markers show` puts the markers back, and `/paint markers hide`
 hides them again; `/paint status` says which is on.

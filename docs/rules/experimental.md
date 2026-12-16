@@ -79,7 +79,8 @@ text never shows; when the turn ends, it runs each block through:
 3. Rewrite: a reply with a finding goes back to be written again. The Stop
    hook (`hook.ts reply`) sends it back, 2 times in a row at most.
 4. Format: `panache format` wraps prose at 80 and joins lines broken early;
-   pandoc redraws a table still wider than 80 with wrapped cells.
+   the painter wraps the cells of a table still wider than 80, and moves a
+   URL too long for its cell to a numbered line under the table.
 5. Paint and show, once.
 
 So in Claude Code, never break a paragraph or a list item by hand: write it
