@@ -125,7 +125,7 @@ func (p *proser) inline(line string) string {
 			m := subRun.FindStringSubmatch(s)
 			return m[1] + sub(m[2])
 		})
-		t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
+		t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return capsMap.Replace(smallCaps.FindStringSubmatch(s)[1]) })
 		t = citation.ReplaceAllStringFunc(t, func(s string) string {
 			return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
 		})
@@ -136,20 +136,13 @@ func (p *proser) inline(line string) string {
 // draw renders lines, and keeps the footnotes among them for drawNotes.
 func (p *proser) draw(lines []string) []string {
 	var out, open []string
+	var list listState
 	dropBlank := false
-	numbered := 0
-	lettered := false // inside a lettered item, whose marker is drawn a column shorter
-	around := 0       // the blocks open around that item, or around the last numbered one
 	for i := 0; i < len(lines); i++ {
-		line, top := lines[i], ""
-		if len(open) > 0 {
-			top = strings.TrimSpace(open[len(open)-1])
-		}
+		line, top := lines[i], innermost(open)
 		code := inCode(open)
 		next := stillOpen([]string{line}, open)
-		// a list item goes on until a line at the margin that starts no item
-		inside := len(open) > around || strings.HasPrefix(line, " ") || strings.HasPrefix(line, cellBar) || strings.TrimSpace(line) == ""
-		if lettered && !code && len(open) == around && strings.HasPrefix(line, "    ") {
+		if list.lettered && !code && len(open) == list.around && strings.HasPrefix(line, "    ") {
 			line = line[1:] // its nested lines move in by the column the marker lost
 		}
 		switch {
@@ -165,73 +158,99 @@ func (p *proser) draw(lines []string) []string {
 			if hex := textColor(open); hex != "" {
 				line = divColorLine(line, hex)
 			}
+		case linkDef.MatchString(line): // it stays under its table
+			m := linkDef.FindStringSubmatch(line)
+			line = m[1] + sup(fmt.Sprint(p.note(m[2]))) + " " + linkOn + m[3] + linkOff
 		default:
-			if m := linkDef.FindStringSubmatch(line); m != nil { // it stays under its table
-				line = m[1] + sup(fmt.Sprint(p.note(m[2]))) + " " + linkOn + m[3] + linkOff
-				break
-			}
-			if m := footDef.FindStringSubmatch(line); m != nil {
-				text, size := noteLines(m[2], lines[i:])
-				p.notes = append(p.notes, footnote{number: p.note(m[1]), lines: text[:size]})
+			if size := p.definition(line, lines[i:]); size > 0 {
 				i += size - 1
-				dropBlank = true // the note moves to the end: its blank line goes too
+				dropBlank = true // it moves to the end, or goes: so does its blank line
 				continue
 			}
-			if refDef.MatchString(line) {
-				open = next
-				dropBlank = true // pandoc draws no link definition, nor its gap
-				continue
-			}
-			line = p.inline(line)
-			line = taskOpen.ReplaceAllString(line, "$1"+greyOn+"◯"+dimOff+" ")
-			line = taskDone.ReplaceAllString(line, "$1"+greenOn+"✔"+dimOff+" ")
-			if autoItem.MatchString(line) {
-				numbered++
-				line = autoItem.ReplaceAllString(line, fmt.Sprintf("${1}%d.", numbered))
-				around = len(open)
-			} else if !inside {
-				numbered = 0
-			}
-			if letterItem.MatchString(line) {
-				lettered, around = true, len(open)
-				line = letterItem.ReplaceAllString(line, "$1 ") // A.  needs two spaces in pandoc; drawn, one, as 1. has
-			} else if !inside {
-				lettered = false
-			}
-			line = exampleItem.ReplaceAllStringFunc(line, func(s string) string {
-				p.example++
-				return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", p.example), 1)
-			})
-			if isTerm(lines, i) {
-				line = termOn + strings.TrimSpace(line) + dimOff // bold white: bold alone is yellow, an example title's color
-			}
-			line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
-			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "" || divOpen.MatchString(lines[i-1])) {
-				line = strings.Repeat("─", 40)
-			} else if m := bullet.FindStringSubmatch(line); m != nil {
-				mark := "•"
-				if m[1] != "" {
-					mark = "◦" // a nested item
-				}
-				line = m[1] + mark + line[len(m[1])+1:]
-			}
-			if strings.HasSuffix(line, `\`) && !strings.HasSuffix(line, `\\`) {
-				line = line[:len(line)-1] // a line break
-			}
-			if hex := textColor(open); hex != "" && !divOpen.MatchString(line) && !divEnd.MatchString(line) {
-				line = divColorLine(line, hex)
-			}
+			line = p.text(line, lines, i, open, &list)
 		}
-		if dropBlank && strings.TrimSpace(line) == "" && len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
-			dropBlank = false
-			open = next
-			continue
+		open = next
+		if !dropBlank || strings.TrimSpace(line) != "" || len(out) == 0 || strings.TrimSpace(out[len(out)-1]) != "" {
+			out = append(out, line)
 		}
 		dropBlank = false
-		out = append(out, line)
-		open = next
 	}
 	return out
+}
+
+// definition is how many lines the footnote or the link definition takes that
+// starts with line, at lines[0], 0 for none. It keeps a note for drawNotes;
+// pandoc draws no link definition.
+func (p *proser) definition(line string, lines []string) int {
+	if m := footDef.FindStringSubmatch(line); m != nil {
+		text, size := noteLines(m[2], lines)
+		p.notes = append(p.notes, footnote{number: p.note(m[1]), lines: text[:size]})
+		return size
+	}
+	if refDef.MatchString(line) {
+		return 1
+	}
+	return 0
+}
+
+// text draws line, which is lines[i], inside the open blocks.
+func (p *proser) text(line string, lines []string, i int, open []string, list *listState) string {
+	// a list item goes on until a line at the margin that starts no item
+	inside := len(open) > list.around || strings.HasPrefix(line, " ") || strings.TrimSpace(line) == ""
+	line = p.inline(line)
+	line = taskOpen.ReplaceAllString(line, "$1"+greyOn+"◯"+dimOff+" ")
+	line = taskDone.ReplaceAllString(line, "$1"+greenOn+"✔"+dimOff+" ")
+	line = list.mark(line, len(open), inside)
+	line = exampleItem.ReplaceAllStringFunc(line, func(s string) string {
+		p.example++
+		return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", p.example), 1)
+	})
+	if isTerm(lines, i) {
+		line = termOn + strings.TrimSpace(line) + dimOff // bold white: bold alone is yellow, an example title's color
+	}
+	line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
+	if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "" || divOpen.MatchString(lines[i-1])) {
+		line = strings.Repeat("─", 40)
+	} else if m := bullet.FindStringSubmatch(line); m != nil {
+		mark := "•"
+		if m[1] != "" {
+			mark = "◦" // a nested item
+		}
+		line = m[1] + mark + line[len(m[1])+1:]
+	}
+	if strings.HasSuffix(line, `\`) && !strings.HasSuffix(line, `\\`) {
+		line = line[:len(line)-1] // a line break
+	}
+	if hex := textColor(open); hex != "" && !divOpen.MatchString(line) && !divEnd.MatchString(line) {
+		line = divColorLine(line, hex)
+	}
+	return line
+}
+
+// listState is the list a line may be in.
+type listState struct {
+	numbered int  // the last number given to a #. item
+	lettered bool // inside a lettered item, whose marker is drawn a column shorter
+	around   int  // the blocks open around that item, or around the last numbered one
+}
+
+// mark numbers a #. item and draws a lettered one's marker. depth is how many
+// blocks are open; inside, whether the line goes on with an item before it.
+func (l *listState) mark(line string, depth int, inside bool) string {
+	if autoItem.MatchString(line) {
+		l.numbered++
+		line = autoItem.ReplaceAllString(line, fmt.Sprintf("${1}%d.", l.numbered))
+		l.around = depth
+	} else if !inside {
+		l.numbered = 0
+	}
+	if letterItem.MatchString(line) {
+		l.lettered, l.around = true, depth
+		line = letterItem.ReplaceAllString(line, "$1 ") // A.  needs two spaces in pandoc; drawn, one, as 1. has
+	} else if !inside {
+		l.lettered = false
+	}
+	return line
 }
 
 // isTerm is whether lines[i] is a term: its definition starts on the next line,
@@ -331,12 +350,16 @@ func styled(line string) string {
 		return "\x1b[38;2;88;88;88m" + strings.Repeat("─", 40) + "\x1b[0m"
 	}
 	line = colorMark.ReplaceAllStringFunc(line, func(s string) string {
-		h := colorMark.FindStringSubmatch(s)[1]
-		var r, g, b int
-		fmt.Sscanf(h, "%02x%02x%02x", &r, &g, &b)
-		return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", r, g, b)
+		return "\x1b[38;2;" + rgb(colorMark.FindStringSubmatch(s)[1]) + "m"
 	})
 	return marks.Replace(line)
+}
+
+// rgb is a color of six hex digits as "r;g;b".
+func rgb(hex string) string {
+	var r, g, b int
+	fmt.Sscanf(hex, "%02x%02x%02x", &r, &g, &b)
+	return fmt.Sprintf("%d;%d;%d", r, g, b)
 }
 
 var (
@@ -392,8 +415,6 @@ func texSpaces(text string) string {
 	text = strings.NewReplacer(`\,`, "\x00", `\ `, "\x00").Replace(text)
 	return strings.ReplaceAll(strings.ReplaceAll(text, " ", ""), "\x00", " ")
 }
-
-func caps(text string) string { return capsMap.Replace(text) }
 
 // math draws simple TeX as text: Greek letters and common symbols, then
 // ^ and _ as super and subscripts.

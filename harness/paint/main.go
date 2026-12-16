@@ -223,10 +223,7 @@ var (
 func stillOpen(lines []string, open []string) []string {
 	open = append([]string{}, open...)
 	for _, line := range lines {
-		top := ""
-		if len(open) > 0 {
-			top = strings.TrimSpace(open[len(open)-1])
-		}
+		top := innermost(open)
 		if !codeOpen(open) {
 			_, line = splitItem(line)
 		}
@@ -236,7 +233,7 @@ func stillOpen(lines []string, open []string) []string {
 			if text == "$$" {
 				open = open[:len(open)-1]
 			}
-		case strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~"):
+		case isFence(top):
 			// a closer is a bare fence of the same character, at least as long as the opener's
 			if mark != nil && text == mark[1] && mark[1][0] == top[0] && len(mark[1]) >= len(fence.FindStringSubmatch(top)[1]) {
 				open = open[:len(open)-1]
@@ -244,7 +241,7 @@ func stillOpen(lines []string, open []string) []string {
 		case text == quoteEnd: // a div left open in the quote ends too
 			for top != quoteOpen && len(open) > 1 {
 				open = open[:len(open)-1]
-				top = strings.TrimSpace(open[len(open)-1])
+				top = innermost(open)
 			}
 			open = open[:max(len(open)-1, 0)]
 		case mark != nil || text == "$$" || divOpen.MatchString(line):
@@ -414,93 +411,144 @@ func colored(text string) string {
 	if err != nil {
 		return raw
 	}
-	hide := markersHidden()
-	var lines, painted []string
-	ok := false
-	if hide {
-		lines = strings.Split(prose(markTables(fitHeadings(bareCode(lift(text, true))))), "\n")
-		painted, ok = paint(lines, env)
-	} else {
-		lines, painted, ok = paintWritten(text, env)
+	if !markersHidden() {
+		lines, painted, ok := paintWritten(text, env)
+		if !ok {
+			return raw
+		}
+		return drawWritten(lines, painted)
 	}
+	lines := strings.Split(prose(markTables(fitHeadings(bareCode(lift(text, true))))), "\n")
+	painted, ok := paint(lines, env)
 	if !ok {
 		return raw // never the half rendered text, whose added ** would show
 	}
-	if hide {
-		lines, painted = drawBoxes(lines, painted)
-	}
+	return drawHidden(drawBoxes(lines, painted))
+}
+
+// drawWritten is the painted lines with their markers kept, each heading boxed.
+func drawWritten(lines, painted []string) string {
 	var out, open []string
-	item, depth := "", 0 // a list marker whose block starts on the next line, and how many blocks are around it
 	for i := 0; i < len(lines); i++ {
-		line := painted[i]
 		if !codeOpen(open) {
-			if level, title := headingOf(lines, i); level > 0 {
-				if !heading.MatchString(lines[i]) {
-					i++ // the setext underline is drawn by the box
-				}
-				parts := []string{title}
-				for ; i+1 < len(lines) && strings.Contains(lines[i+1], goesOn); i++ {
-					_, title = headingOf(lines, i+1)
-					parts = append(parts, strings.TrimPrefix(title, goesOn))
-				}
-				for k := range parts {
-					if hide {
-						parts[k] = unseal(headingMarks(parts[k]))
-					}
-				}
-				for _, row := range headingBox(level, parts...) {
-					if hide {
-						row = bars(open, false) + row
-					}
-					out = append(out, row)
-				}
+			if rows, last := headingRows(lines, i, false); rows != nil {
+				out = append(out, rows...)
+				i = last
 				continue
 			}
 		}
-		before := open
 		open = stillOpen(lines[i:i+1], open)
-		if !hide {
-			if strings.TrimSpace(line) != "" {
-				line = escape(line)
-			}
-			out = append(out, line)
-			continue
-		}
-		if len(open) != len(before) { // fences are markers, hidden with their language, as pandoc does
-			if len(open) < len(before) && item != "" { // the block was empty
-				out = append(out, bars(open, false)+item)
-				item = ""
-			}
-			continue
-		}
-		code := inCode(open)
-		if lines[i] != tableLine {
-			line = hideMarkers(line, code)
-		}
-		line = unseal(line)
-		blank := strings.TrimSpace(ansi.ReplaceAllString(line, "")) == ""
-		if !code && (blank && strings.TrimSpace(lines[i]) != "" || divEnd.MatchString(lines[i])) {
-			continue // it held only markers, or a ::: that closes nothing
-		}
-		if !blank {
+		line := painted[i]
+		if strings.TrimSpace(line) != "" {
 			line = escape(line)
 		}
-		line = styled(line)
-		if !code && drawnItem.MatchString(unmarked(lines[i])) && i+1 < len(lines) &&
-			len(stillOpen(lines[i+1:i+2], open)) > len(open) && indentOf(lines[i+1]) != "" {
-			item, depth = line, len(open)
-			continue
-		}
-		front := bars(open, blank)
-		if item != "" { // in place of the block's indent
-			around, indent := bars(open[:depth], false), indentOf(open[depth])
-			item += strings.Repeat(" ", max(len(indent)-cols(ansi.ReplaceAllString(item, "")), 0))
-			front = around + item + strings.TrimPrefix(front, around+indent)
-			item = ""
-		}
-		out = append(out, front+line)
+		out = append(out, line)
 	}
 	return strings.Join(out, "\n")
+}
+
+// drawHidden is the painted lines with their markers rendered away, and the
+// bars of the blocks around each in front.
+func drawHidden(lines, painted []string) string {
+	var out, open []string
+	var item heldItem
+	for i := 0; i < len(lines); i++ {
+		if !codeOpen(open) {
+			if rows, last := headingRows(lines, i, true); rows != nil {
+				for _, row := range rows {
+					out = append(out, bars(open, false)+row)
+				}
+				i = last
+				continue
+			}
+		}
+		before := len(open)
+		open = stillOpen(lines[i:i+1], open)
+		if len(open) != before { // fences are markers, hidden with their language, as pandoc does
+			if len(open) < before && item.text != "" { // the block was empty
+				out = append(out, bars(open, false)+item.text)
+				item.text = ""
+			}
+			continue
+		}
+		line, blank, ok := drawLine(lines[i], painted[i], inCode(open))
+		switch {
+		case !ok:
+		case opensBlock(lines[i:], open):
+			item = heldItem{line, len(open)}
+		default:
+			out = append(out, item.front(open, blank)+line)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// headingRows is the box of the heading at lines[i], nil when there is none, and
+// the last of the lines it takes.
+func headingRows(lines []string, i int, hide bool) (rows []string, last int) {
+	level, title := headingOf(lines, i)
+	if level == 0 {
+		return nil, i
+	}
+	if !heading.MatchString(lines[i]) {
+		i++ // the setext underline is drawn by the box
+	}
+	parts := []string{title}
+	for ; i+1 < len(lines) && strings.Contains(lines[i+1], goesOn); i++ {
+		_, title = headingOf(lines, i+1)
+		parts = append(parts, strings.TrimPrefix(title, goesOn))
+	}
+	for k := range parts {
+		if hide {
+			parts[k] = unseal(headingMarks(parts[k]))
+		}
+	}
+	return headingBox(level, parts...), i
+}
+
+// drawLine is a painted line, text before bat, without its markers. ok is false
+// when it held only markers.
+func drawLine(text, painted string, code bool) (line string, blank, ok bool) {
+	line = painted
+	if text != tableLine {
+		line = hideMarkers(line, code)
+	}
+	line = unseal(line)
+	blank = strings.TrimSpace(ansi.ReplaceAllString(line, "")) == ""
+	if !code && (blank && strings.TrimSpace(text) != "" || divEnd.MatchString(text)) {
+		return "", blank, false // or a ::: that closes nothing
+	}
+	if !blank {
+		line = escape(line)
+	}
+	return styled(line), blank, true
+}
+
+// opensBlock is whether lines[0] is a list marker alone, whose block starts on
+// the next line.
+func opensBlock(lines, open []string) bool {
+	return !inCode(open) && len(lines) > 1 && drawnItem.MatchString(unmarked(lines[0])) &&
+		len(stillOpen(lines[1:2], open)) > len(open) && indentOf(lines[1]) != ""
+}
+
+// heldItem is a drawn list marker that waits for the first line of its block,
+// and how many blocks are around it.
+type heldItem struct {
+	text  string
+	depth int
+}
+
+// front is what stands before a line inside the open blocks: their bars, and
+// the marker held, in place of the block's indent.
+func (item *heldItem) front(open []string, blank bool) string {
+	front := bars(open, blank)
+	if item.text == "" {
+		return front
+	}
+	around, indent := bars(open[:item.depth], false), indentOf(open[item.depth])
+	marker := item.text + strings.Repeat(" ", max(len(indent)-cols(ansi.ReplaceAllString(item.text, "")), 0))
+	item.text = ""
+	return around + marker + strings.TrimPrefix(front, around+indent)
 }
 
 // drawnItem is a list marker alone on its line, as prose draws it.
@@ -711,9 +759,6 @@ func hook(in io.Reader, out io.Writer) {
 func lintCommand(in io.Reader, out io.Writer) {
 	text, _ := io.ReadAll(in)
 	_, found := process(string(text))
-	if found == nil {
-		found = []finding{}
-	}
 	json.NewEncoder(out).Encode(map[string]any{"findings": found})
 }
 
@@ -877,33 +922,38 @@ func hideMarkers(line string, code bool) string {
 	return strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 }
 
-// divColor is the bar color of a div, by its class: the status colors for
-// warning, error and danger, success and note, grey for any other class.
-func divColor(fence string) string {
-	switch class := strings.ToLower(fence); {
-	case strings.Contains(class, "warning"):
-		return "255;215;95"
-	case strings.Contains(class, "error"), strings.Contains(class, "danger"):
-		return "255;95;95"
-	case strings.Contains(class, "success"):
-		return "95;215;95"
-	case strings.Contains(class, "note"):
-		return "135;175;255"
+// statusOf is the status a div's class names, "" for none.
+func statusOf(class string) string {
+	class = strings.ToLower(class)
+	for _, s := range []string{"warning", "error", "danger", "success", "note"} {
+		if strings.Contains(class, s) {
+			return s
+		}
 	}
-	return divGrey
+	return ""
 }
 
-// divGrey is the bar color of a div whose class names no status.
+// divGrey is the bar color of a div whose class names no status, barColors of
+// one that does.
 const divGrey = "108;108;108"
 
+var barColors = map[string]string{"": divGrey, "warning": "255;215;95", "error": "255;95;95", "danger": "255;95;95", "success": "95;215;95", "note": "135;175;255"}
+
+func divColor(fence string) string { return barColors[statusOf(fence)] }
+
 // inCode says whether the innermost open block is a code block.
-func inCode(open []string) bool {
+func inCode(open []string) bool { return isFence(innermost(open)) }
+
+// innermost is the line that opened the innermost open block, "" outside any.
+func innermost(open []string) string {
 	if len(open) == 0 {
-		return false
+		return ""
 	}
-	top := strings.TrimSpace(open[len(open)-1])
-	return strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~")
+	return strings.TrimSpace(open[len(open)-1])
 }
+
+// isFence is whether top, the line that opened a block, is a code fence.
+func isFence(top string) bool { return strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~") }
 
 var tableRow = regexp.MustCompile(`^\s*\|.*\|\s*$`)
 

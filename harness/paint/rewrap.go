@@ -6,7 +6,6 @@ package main
 // then ends each emphasis at the end of its line and opens it on the next.
 
 import (
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -234,9 +233,18 @@ var segmentEdge = regexp.MustCompile(`^(\s*)(.*?)(\s*)$`)
 // highlights are left out of the runs too, as each has its own look. A line with none of these stays as it is.
 func flatEmphasis(line string) string {
 	line = plainLinkText(line)
-	holes := append(inlineCode.FindAllStringIndex(line, -1), linksOutsideCode(line)...)
+	pairs, holes := emphasisParts(line)
+	if !nests(pairs, holes) {
+		return line
+	}
+	return writeRuns(line, byteStyles(line, pairs, holes))
+}
+
+// emphasisParts is the bold and italic of line, and where what has a look of its
+// own stands in it, as start and end.
+func emphasisParts(line string) (pairs []emphasis, holes [][]int) {
+	holes = append(inlineCode.FindAllStringIndex(line, -1), linksOutsideCode(line)...)
 	holes = append(holes, scripts.FindAllStringIndex(line, -1)...)
-	var pairs []emphasis
 	for _, e := range emphases([]string{line}) {
 		if e.mark[0] == '*' || e.mark[0] == '_' {
 			pairs = append(pairs, e)
@@ -244,22 +252,29 @@ func flatEmphasis(line string) string {
 			holes = append(holes, []int{e.fromCol, e.toCol + len(e.mark)})
 		}
 	}
-	nested := false
-	for _, e := range pairs {
+	return pairs, holes
+}
+
+// nests is whether one of pairs holds a hole or another of them.
+func nests(pairs []emphasis, holes [][]int) bool {
+	for i, e := range pairs {
 		for _, h := range holes {
-			nested = nested || e.fromCol < h[0] && h[0] < e.toCol
+			if e.fromCol < h[0] && h[0] < e.toCol {
+				return true
+			}
+		}
+		for _, outer := range pairs[:i] { // sorted by start: a nested one follows one still open
+			if e.fromCol < outer.toCol {
+				return true
+			}
 		}
 	}
-	for i := 1; i < len(pairs); i++ { // sorted by start: a nested one follows one still open
-		for _, outer := range pairs[:i] {
-			nested = nested || pairs[i].fromCol < outer.toCol
-		}
-	}
-	if !nested {
-		return line
-	}
-	// the style of each byte: 1 italic, 2 bold, 3 both; 0 none, as a span's own
-	// brackets have; -1 is a marker
+	return false
+}
+
+// byteStyles is the style of each byte of line: 1 italic, 2 bold, 3 both; 0
+// none, as a span's own brackets have; -1 is a marker.
+func byteStyles(line string, pairs []emphasis, holes [][]int) []int {
 	style := make([]int, len(line))
 	for _, e := range pairs {
 		for i := e.fromCol; i < e.toCol; i++ {
@@ -271,21 +286,22 @@ func flatEmphasis(line string) string {
 		if from > 0 && line[from] == '[' && line[from-1] == '!' && style[from-1] >= 0 {
 			from-- // an image's !
 		}
-		for i := from; i < h[1]; i++ {
-			style[i] = 0
-		}
+		clear(style[from:h[1]])
 	}
 	for _, m := range allSpans(line) {
 		style[m[0]] = 0
-		for i := m[3]; i < m[1]; i++ {
-			style[i] = 0
-		}
+		clear(style[m[3]:m[1]])
 	}
 	for _, e := range pairs {
 		for i := range e.mark {
 			style[e.fromCol+i], style[e.toCol+i] = -1, -1
 		}
 	}
+	return style
+}
+
+// writeRuns writes line with each stretch of one style as a run of its own.
+func writeRuns(line string, style []int) string {
 	var b strings.Builder
 	touching := false // the text so far ends with a run's closing markers
 	for i := 0; i < len(line); {
@@ -403,9 +419,7 @@ func headingStyle(text, color string, bold bool) string {
 	for i := 0; i < len(text); {
 		rest := text[i:]
 		if m := colorMark.FindStringSubmatch(rest); m != nil && strings.HasPrefix(rest, m[0]) {
-			var r, g, bl int
-			fmt.Sscanf(m[1], "%02x%02x%02x", &r, &g, &bl)
-			now = fmt.Sprintf("%d;%d;%d", r, g, bl)
+			now = rgb(m[1])
 			b.WriteString(m[0])
 			i += len(m[0])
 			continue

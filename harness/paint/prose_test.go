@@ -235,6 +235,17 @@ func TestNestedSpanInColorDiv(t *testing.T) {
 	}
 }
 
+// spanText is line with every span's markup taken out: what it shows.
+func spanText(line string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range spansOutsideCode(line) {
+		b.WriteString(line[last:m[0]] + spanText(line[m[2]:m[3]]))
+		last = m[1]
+	}
+	return b.String() + line[last:]
+}
+
 // Broken span markup is left as written: no character of it vanishes.
 func TestBrokenSpanKeepsText(t *testing.T) {
 	for in, want := range map[string]string{

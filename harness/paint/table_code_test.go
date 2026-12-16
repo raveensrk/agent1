@@ -425,6 +425,10 @@ func TestTableWithMarkersShown(t *testing.T) {
 		"| A | B |\n| --- | --: |\n| ``a`b`` ⚠️ | c \\| d |\n",
 		"| A | B |\n| --- | --: |\n| " + cell + " | $x^2$ |\n",
 		"> | A | B |\n> | --- | --: |\n> | " + cell + " | $x^2$ |\n",
+		// a grid whose source is askew, and one that a tool makes wider than the limit
+		"+---+---+\n| ``a`b`` c \\| d | B |\n+===+===+\n| https://example.com/" + strings.Repeat("a", 50) + " | x |\n+---+---+\n",
+		"+---+---+\n| ``a`b`` ⚠️ | B |\n+===+==:+\n| $x^2$ c | c \\| d `x|y` |\n+---+---+\n",
+		"> +---+---+\n> | ``a`b`` | B |\n> +===+===+\n> | 漢 | c \\| d |\n> +---+---+\n",
 	} {
 		need(t, "bat")
 		t.Setenv("HOME", t.TempDir())
@@ -433,7 +437,7 @@ func TestTableWithMarkersShown(t *testing.T) {
 		}
 		text, _ := process(in)
 		out := ansi.ReplaceAllString(colored(text), "")
-		out = regexp.MustCompile(`\\(.)`).ReplaceAllString(out, "$1")
+		out = strings.ReplaceAll(regexp.MustCompile(`\\(.)`).ReplaceAllString(out, "$1"), "\u200a", "")
 		lines := strings.Split(strings.TrimSpace(out), "\n")
 		for _, line := range lines {
 			if cols(line) != cols(lines[0]) || cols(line) > limit {
@@ -506,6 +510,52 @@ func TestWideGridWraps(t *testing.T) {
 		}
 		if strings.HasPrefix(want, "A") && !strings.HasSuffix(lines[1], " B │") {
 			t.Errorf("not at the right: %s", lines[1])
+		}
+	}
+}
+
+// TestAskewGridDrawnStraight checks what panache gets of a grid with rows askew is
+// straight, for it takes seconds over a long one otherwise; a straight grid, one
+// with a cell over two columns and one in code stay as they are.
+func TestAskewGridDrawnStraight(t *testing.T) {
+	edge := "+---+---+\n"
+	askew := edge + "| a | b |\n+===+==:+\n" + strings.Repeat("| $x$ word | ⚠️ |\n"+edge, 500)
+	var h held
+	got := holdGrids(askew, &h)
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	for _, line := range lines {
+		if cols(line) != cols(lines[0]) {
+			t.Fatalf("row is %d columns, the first %d: %q", cols(line), cols(lines[0]), line)
+		}
+	}
+	if back := restoreSpans(got, h); strings.Count(back, "| $x$ word | ⚠️  |") != 500 || !strings.Contains(back, "+==========+====:+") {
+		t.Errorf("cells changed:\n%s", back[:min(len(back), 200)])
+	}
+	for _, in := range []string{
+		edge + "| a | b |\n" + edge,
+		edge + "| a | b |\n+-------+\n| a + b |\n" + edge,
+		"```\n" + edge + "| abc | b |\n" + edge + "```\n",
+	} {
+		if got := holdGrids(in, &h); got != in {
+			t.Errorf("changed:\n%s\nto\n%s", in, got)
+		}
+	}
+}
+
+// TestQuotedGridHeaderLine checks the +====+ line of a grid in a quote has its
+// color outside one with the markers shown, not a highlight's.
+func TestQuotedGridHeaderLine(t *testing.T) {
+	need(t, "bat")
+	t.Setenv("HOME", t.TempDir())
+	if err := writeSettings(settings{Markers: "show"}); err != nil {
+		t.Fatal(err)
+	}
+	grid := "+-----+-----+\n| a   | b   |\n+=====+=====+\n| 1   | 2   |\n+-----+-----+"
+	line := regexp.MustCompile(`\x1b\[[0-9;]*m\+=====\+=====\+\x1b\[0m`)
+	want := line.FindString(colored(grid))
+	for _, quote := range []string{"> ", "> > "} {
+		if got := line.FindString(colored(quote + strings.ReplaceAll(grid, "\n", "\n"+quote))); got != want || got == "" {
+			t.Errorf("in %q: %q, outside %q", quote, got, want)
 		}
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -60,14 +61,12 @@ func examples(source string) []example {
 	return all
 }
 
-var sgr = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
-
 // ansiHTML turns bat's 24-bit color codes into HTML spans.
 func ansiHTML(text string) string {
 	var out strings.Builder
 	open := false
 	last := 0
-	for _, at := range sgr.FindAllStringSubmatchIndex(text, -1) {
+	for _, at := range ansi.FindAllStringIndex(text, -1) {
 		out.WriteString(html.EscapeString(text[last:at[0]]))
 		last = at[1]
 		if open {
@@ -75,7 +74,7 @@ func ansiHTML(text string) string {
 			open = false
 		}
 		var style []string
-		codes := strings.Split(text[at[2]:at[3]], ";")
+		codes := strings.Split(text[at[0]+2:at[1]-1], ";")
 		for i := 0; i < len(codes); i++ {
 			switch codes[i] {
 			case "1":
@@ -158,17 +157,9 @@ const pageHead = `<!DOCTYPE html>
 func page(all []example) string {
 	var b strings.Builder
 	b.WriteString(pageHead)
-	var groups []string
-	seen := map[string]bool{}
-	for _, ex := range all {
-		if !seen[ex.Group] {
-			seen[ex.Group] = true
-			groups = append(groups, ex.Group)
-		}
-	}
 	b.WriteString("<header>\n<h1>Pandoc Markdown, raw and painted</h1>\n")
 	fmt.Fprintf(&b, "<p>%d examples. Left: the text as the model writes it. Right: what Claude Code shows after agent1-paint fixes, formats and colors it.</p>\n<nav>", len(all))
-	for _, g := range groups {
+	for _, g := range groupNames(all) {
 		fmt.Fprintf(&b, `<a href="#%s">%s</a>`, anchor(g), html.EscapeString(g))
 	}
 	b.WriteString("</nav>\n</header>\n<main>\n")
@@ -242,12 +233,9 @@ func codeFence(text string) string {
 	return strings.Repeat("`", n)
 }
 
-// reply builds the Markdown Claude repeats: a heading per group, and per
-// example its name, its raw text in a code block, then the text itself.
-func reply(all []example) string { return replyOf(all, true) }
-
-// replyOf builds it with the raw copies, or with raw false the painted
-// copies alone, as the self test photographs them.
+// replyOf builds the Markdown Claude repeats: a heading per group, and per
+// example its name, its raw text in a code block, then the text itself. With raw
+// false the raw copies are left out, as the self test photographs it.
 func replyOf(all []example, raw bool) string {
 	var b strings.Builder
 	group := ""
@@ -277,17 +265,15 @@ func pick(all []example, group string) (kept []example, ok bool) {
 	return kept, len(kept) > 0
 }
 
-func groupNames(all []example) string {
+// groupNames is each group of all once, in order.
+func groupNames(all []example) []string {
 	var names []string
-	seen := map[string]bool{}
 	for _, ex := range all {
-		g := strings.ToLower(ex.Group)
-		if !seen[g] {
-			seen[g] = true
-			names = append(names, g)
+		if !slices.Contains(names, ex.Group) {
+			names = append(names, ex.Group)
 		}
 	}
-	return strings.Join(names, ", ")
+	return names
 }
 
 func showCommand(args []string) int {
@@ -317,7 +303,7 @@ func showCommand(args []string) int {
 	if group != "" {
 		kept, ok := pick(all, group)
 		if !ok {
-			fmt.Fprintf(os.Stderr, "agent1-paint: show: '%s' is not a group; groups: %s\n", group, groupNames(all))
+			fmt.Fprintf(os.Stderr, "agent1-paint: show: '%s' is not a group; groups: %s\n", group, strings.ToLower(strings.Join(groupNames(all), ", ")))
 			return 1
 		}
 		all = kept

@@ -7,7 +7,9 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -21,7 +23,7 @@ func holdCells(text string) string {
 	var open []string
 	columns := 0 // of the table the line is in, 0 outside one
 	for i := 0; i < len(lines); i++ {
-		if gridLine(lines[i]) && (i == 0 || !gridLine(lines[i-1])) && !codeOpen(open) {
+		if !codeOpen(open) {
 			lines = pipeGrid(lines, i, open)
 		}
 		line := lines[i]
@@ -56,22 +58,41 @@ func gridLine(line string) bool {
 	return strings.HasPrefix(strings.TrimSpace(line), "|") || gridEdge.MatchString(line)
 }
 
+// gridEnd is where the grid table that starts at lines[i] ends, i when none does.
+func gridEnd(lines []string, i int) int {
+	if !gridEdge.MatchString(lines[i]) || i > 0 && gridLine(lines[i-1]) {
+		return i
+	}
+	end := i
+	for end < len(lines) && gridLine(lines[end]) {
+		end++
+	}
+	if end < i+3 || !gridEdge.MatchString(lines[end-1]) {
+		return i
+	}
+	return end
+}
+
 // pipeGrid writes the grid table that starts at lines[i] as a pipe table when it
 // is wider than its place, so that its cells wrap as any other's. A grid with no
 // header gets an empty one, which is not drawn.
 func pipeGrid(lines []string, i int, open []string) []string {
-	if !gridEdge.MatchString(lines[i]) {
+	end, wide, head := gridEnd(lines, i), false, 0
+	if end == i {
 		return lines
 	}
-	end, wide, head := i, false, 0
 	urls := refURLs(lines)
-	for ; end < len(lines) && gridLine(lines[end]); end++ {
-		wide = wide || cols(strings.TrimRight(inlineRefs(lines[end], urls), " ")) > roomIn(open)
-		if strings.Contains(lines[end], "=") && gridEdge.MatchString(lines[end]) && head == 0 && end > i {
-			head = end
+	table := make([]string, end-i) // as format will draw it
+	for k, line := range lines[i:end] {
+		table[k] = inlineRefs(line, urls)
+		if strings.Contains(line, "=") && gridEdge.MatchString(line) && head == 0 && k > 0 {
+			head = i + k
 		}
 	}
-	if !wide || !gridEdge.MatchString(lines[end-1]) || end < i+3 {
+	for _, line := range append(table, straighten(table)...) {
+		wide = wide || cols(strings.TrimRight(line, " ")) > roomIn(open)
+	}
+	if !wide {
 		return lines
 	}
 	indent, edge := indentOf(lines[i]), strings.TrimSpace(lines[i])
@@ -122,6 +143,84 @@ func cutGrid(line, edge string) []string {
 		return splitRow(line, strings.Count(edge, "+")-1)
 	}
 	return cells
+}
+
+// askew is whether a border of a grid table's line stands off those of edge, the
+// table's first line. A line with fewer borders has a cell over several columns.
+func askew(line, edge string) bool {
+	off, borders, at := false, 0, 0
+	for _, g := range glyphs(line) {
+		if g == line[:1] {
+			borders++
+		}
+		off = off || at < len(edge) && edge[at] == '+' && g != "|" && g != "+"
+		at += cols(g)
+	}
+	return at != len(edge) || off && borders >= strings.Count(edge, "+")
+}
+
+// straighten draws a grid table with a line askew again, each column as wide as
+// its widest cell.
+func straighten(table []string) []string {
+	indent, edge := indentOf(table[0]), strings.TrimSpace(table[0])
+	if !slices.ContainsFunc(table, func(line string) bool { return askew(strings.TrimSpace(line), edge) }) {
+		return table
+	}
+	columns := strings.Count(edge, "+") - 1
+	widths := make([]int, columns)
+	rows := make([][]string, len(table)) // nil for a border
+	for r, line := range table {
+		if gridEdge.MatchString(line) {
+			continue
+		}
+		rows[r] = cutGrid(strings.TrimSpace(line), edge)
+		for k, c := range rows[r] {
+			rows[r][k] = strings.TrimRight(strings.TrimPrefix(c, " "), " ")
+			widths[k] = max(widths[k], cols(rows[r][k]), leastCell)
+		}
+	}
+	drawn := make([]string, len(table))
+	for r, cells := range rows {
+		if fill := "-"; cells == nil {
+			if strings.Contains(table[r], "=") {
+				fill = "="
+			}
+			drawn[r] = indent + ruleRow(widths, alignsOf(table[r], columns), fill, "+")
+		} else {
+			drawn[r] = indent + drawRow(cells, widths, alignsOf("", columns))
+		}
+	}
+	return drawn
+}
+
+// holdGrids draws the grid tables of lifted text straight, for panache takes a
+// grid with a line askew for a paragraph, at a cost that grows with the square
+// of its lines. It counts some signs otherwise, so each becomes a token of h.
+func holdGrids(text string, h *held) string {
+	var open []string
+	lines := strings.Split(text, "\n")
+	for i := 0; i < len(lines); i++ {
+		end := i
+		if !codeOpen(open) {
+			end = gridEnd(lines, i)
+		}
+		if end == i {
+			open = stillOpen(lines[i:i+1], open)
+			continue
+		}
+		for k, line := range straighten(lines[i:end]) {
+			var b strings.Builder
+			for _, g := range glyphs(line) {
+				if r, _ := utf8.DecodeRuneInString(g); len(g) > 1 && cols(g) > 0 && !unicode.Is(unicode.Co, r) {
+					g = h.token(spanWord{{text: g}})
+				}
+				b.WriteString(g)
+			}
+			lines[i+k] = b.String()
+		}
+		i = end - 1
+	}
+	return strings.Join(lines, "\n")
 }
 
 // pieceAt is the size of what stands at the start of text and a | cannot end,

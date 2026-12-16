@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -134,17 +135,6 @@ func spansOutsideCode(line string) [][]int {
 	return top
 }
 
-// spanText is line with every span's markup taken out: what it shows.
-func spanText(line string) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range spansOutsideCode(line) {
-		b.WriteString(line[last:m[0]] + spanText(line[m[2]:m[3]]))
-		last = m[1]
-	}
-	return b.String() + line[last:]
-}
-
 // emphasisRun is a * or _ run: bat sets its own color inside emphasis and
 // resets it after, so the span color is set again after each run.
 var emphasisRun = regexp.MustCompile(`\*{1,3}|_{1,3}`)
@@ -170,6 +160,13 @@ func afterClosingRuns(t, on string) string {
 	return b.String() + t[last:]
 }
 
+// colorAgain puts on after each thing of t at which bat resets the color: inline
+// code and a closing emphasis run.
+func colorAgain(t, on string) string {
+	t = outside(inlineCode, t, func(t string) string { return afterClosingRuns(t, on) })
+	return inlineCode.ReplaceAllStringFunc(t, func(c string) string { return c + on })
+}
+
 // colorSpans turns each color span of line that is not in inline code into
 // marks. The color is set again after inline code and after a closing
 // emphasis run, since bat resets the color there. An empty span draws nothing.
@@ -183,8 +180,7 @@ func spanMarks(line, on string) string {
 		if on == "" {
 			return t
 		}
-		t = outside(inlineCode, t, func(t string) string { return afterClosingRuns(t, on) })
-		return inlineCode.ReplaceAllStringFunc(t, func(c string) string { return c + on })
+		return colorAgain(t, on)
 	}
 	var b strings.Builder
 	last := 0
@@ -268,7 +264,7 @@ func spanWords(body string, path []int, attrs *[]string) []spanWord {
 				words = append(words, cur)
 			}
 			cur = nil
-		case cur != nil && samePath(cur[len(cur)-1].path, u.path):
+		case cur != nil && slices.Equal(cur[len(cur)-1].path, u.path):
 			cur[len(cur)-1].text += u.text
 		default:
 			cur = append(cur, piece{u.text, u.path})
@@ -279,8 +275,6 @@ func spanWords(body string, path []int, attrs *[]string) []spanWord {
 	}
 	return words
 }
-
-func samePath(a, b []int) bool { return common(a, b) == len(a) && len(a) == len(b) }
 
 // common is how many spans the two chains share from the outside in.
 func common(a, b []int) int {
@@ -304,6 +298,12 @@ func (w spanWord) text() string {
 type held struct {
 	words []spanWord
 	attrs []string
+}
+
+// token holds w, and is what stands for it.
+func (h *held) token(w spanWord) string {
+	h.words = append(h.words, w)
+	return string(rune(tokenBase+len(h.words)-1)) + strings.Repeat(string(tokenFiller), max(cols(w.text())-1, 0))
 }
 
 // holdSpans replaces each span's words with tokens, outside code fences. With
@@ -333,9 +333,7 @@ func holdSpans(text string) (string, held) {
 				if k > 0 {
 					b.WriteByte(' ')
 				}
-				b.WriteRune(rune(tokenBase + len(h.words)))
-				b.WriteString(strings.Repeat(string(tokenFiller), max(cols(w.text())-1, 0)))
-				h.words = append(h.words, w)
+				b.WriteString(h.token(w))
 			}
 		}
 		return b.String() + line[last:]
@@ -512,20 +510,8 @@ func divHex(fence string) string {
 	return h
 }
 
-// statusText is the text color of a status div fence, "" for any other.
-func statusText(fence string) string {
-	switch class := strings.ToLower(divAttrs(fence)); {
-	case strings.Contains(class, "warning"):
-		return "ffd700"
-	case strings.Contains(class, "error"), strings.Contains(class, "danger"):
-		return "ff5f5f"
-	case strings.Contains(class, "success"):
-		return "5fd75f"
-	case strings.Contains(class, "note"):
-		return "5fafff"
-	}
-	return ""
-}
+// statusText is the text color of a status div, by its status.
+var statusText = map[string]string{"warning": "ffd700", "error": "ff5f5f", "danger": "ff5f5f", "success": "5fd75f", "note": "5fafff"}
 
 // textColor is the color the innermost color or status div gives its text,
 // "" when none or when a code or math block is innermost. A status div's
@@ -539,7 +525,7 @@ func textColor(open []string) string {
 		if h := divHex(top); h != "" {
 			return h
 		}
-		if h := statusText(top); h != "" {
+		if h := statusText[statusOf(divAttrs(top))]; h != "" {
 			return h
 		}
 	}
@@ -559,9 +545,7 @@ func divColorLine(line, hex string) string {
 		return line
 	}
 	on := colorOn + hex + colorOn
-	line = outside(inlineCode, line, func(t string) string { return afterClosingRuns(t, on) })
-	line = inlineCode.ReplaceAllStringFunc(line, func(c string) string { return c + on })
-	line = strings.NewReplacer(dimOff, dimOff+on, linkOff, linkOff+on).Replace(line)
+	line = strings.NewReplacer(dimOff, dimOff+on, linkOff, linkOff+on).Replace(colorAgain(line, on))
 	n := len(leadIndent.FindString(line))
 	return line[:n] + on + line[n:]
 }
@@ -574,7 +558,7 @@ var paraEnd = regexp.MustCompile("^\\s*($|#{1,6}\\s|\\||[-*+]\\s|\\d+[.)]\\s|[A-
 // codeOpen is whether the open blocks stillOpen keeps hold a code fence or math.
 func codeOpen(open []string) bool {
 	for _, o := range open {
-		if t := strings.TrimSpace(o); strings.HasPrefix(t, "`") || strings.HasPrefix(t, "~") || t == "$$" {
+		if t := strings.TrimSpace(o); isFence(t) || t == "$$" {
 			return true
 		}
 	}

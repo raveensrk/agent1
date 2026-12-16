@@ -127,6 +127,10 @@ func lint(text string) []finding {
 	return append(found, colors...)
 }
 
+// noteAfterGap is an inline note after a space, whose space panache drops; the
+// painter holds the ^ where the space shows.
+var noteAfterGap = regexp.MustCompile(`(^|\s)\^\[`)
+
 // format lays the reply out within the limit: Panache when it is installed,
 // this program's own wrap when it is not, or where a bar takes room.
 func format(text string) (string, []finding) {
@@ -140,14 +144,22 @@ func format(text string) (string, []finding) {
 	})
 	// spans go to panache as tokens of their visible width: see holdSpans
 	held, words := holdSpans(holdLinks(joinSpanLines(lifted)))
+	held = holdGrids(held, &words)
+	shown := asWritten()
+	if shown {
+		held = noteAfterGap.ReplaceAllString(held, "$1"+seal("^")+"[")
+	}
 	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
 	if out, ok := tool(lowerQuotes(held), "panache", args...); ok && strings.TrimSpace(out) != "" {
 		held = liftQuotes(out)
 	}
 	laid := closeWraps(restoreLinks(restoreSpans(narrow(held), words)))
-	shown, found := fitTables(laid)
+	if shown {
+		laid = holdCells(laid) // a grid is wider now where a tool put <> around a URL or spaces in math
+	}
+	fitted, found := fitTables(laid)
 	relocate(found, laid, text)
-	return joinItems(lowerQuotes(shown)), found
+	return joinItems(lowerQuotes(fitted)), found
 }
 
 // process runs the whole pipeline: the text to show, and what a program could

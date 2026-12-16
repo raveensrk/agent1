@@ -212,6 +212,22 @@ func TestFormatKeepsSpanSpace(t *testing.T) {
 	}
 }
 
+// TestSpaceBeforeNoteKept checks the space before an inline note stays with the
+// markers shown, so a long path and its note are two words.
+func TestSpaceBeforeNoteKept(t *testing.T) {
+	need(t, "bat", "panache")
+	t.Setenv("HOME", t.TempDir())
+	if err := writeSettings(settings{Markers: "show"}); err != nil {
+		t.Fatal(err)
+	}
+	path := "/" + strings.Repeat("a", 60)
+	text, _ := format("Short a/b ^[note] end. See " + path + " ^[a longer note here] and\n^[one more].\n")
+	want := "Short a/b ^[note] end. See\n" + path + "\n^[a longer note here] and ^[one more].\n"
+	if got := unseal(text); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestFormatWrapsSpanByVisibleWidth(t *testing.T) {
 	need(t, "panache")
 	words := strings.Repeat("word ", 10) // 50 columns

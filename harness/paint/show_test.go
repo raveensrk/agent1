@@ -96,13 +96,13 @@ func TestShowDryRunWritesNothing(t *testing.T) {
 // own lint, or the Stop hook sends it back.
 func TestReplyHasNoFindings(t *testing.T) {
 	all := examples(showExamples)
-	for _, g := range strings.Split(groupNames(all), ", ") {
+	for _, g := range groupNames(all) {
 		kept, _ := pick(all, g)
-		if _, found := process(reply(kept)); len(found) > 0 {
+		if _, found := process(replyOf(kept, true)); len(found) > 0 {
 			t.Errorf("group %s: %v", g, found)
 		}
 	}
-	if _, found := process(reply(all)); len(found) > 0 {
+	if _, found := process(replyOf(all, true)); len(found) > 0 {
 		t.Errorf("all: %v", found)
 	}
 }
