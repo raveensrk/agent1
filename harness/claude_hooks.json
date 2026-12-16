@@ -35,7 +35,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write",
+        "matcher": "Bash|Edit|Write|mcp__.*([Mm]ail|[Oo]utlook).*__(send|reply|forward).*",
         "hooks": [
           {
             "type": "command",

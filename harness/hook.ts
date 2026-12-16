@@ -119,7 +119,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { commandBlock } from "./extensions/command_guard.ts";
+import { commandBlock, mailToolBlock } from "./extensions/command_guard.ts";
 import { editHit } from "./extensions/edit_guard.ts";
 import { freshHits, hitList, LOG_PATH, turnHits } from "./extensions/error_scan.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
@@ -211,6 +211,11 @@ function guardCall(event: Event): number {
 		const reason = commandBlock(input.command, event.cwd ?? process.cwd());
 		if (!reason) return 0;
 		process.stderr.write(`${reason}\n`);
+		return BLOCK;
+	}
+	const mail = mailToolBlock(event.tool_name ?? "");
+	if (mail) {
+		process.stderr.write(`${mail}\n`);
 		return BLOCK;
 	}
 	// replace_all asks for every occurrence, so "exactly once" does not apply.

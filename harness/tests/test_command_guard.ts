@@ -63,9 +63,28 @@ const BLOCKED = [
 	"/bin/ln -s src dest",
 	"ln --symbolic src dest",
 	"cd ~/dot && ln -s a b",
+	// mail: an agent saves a draft and never sends
+	"himalaya message send < a.eml",
+	"himalaya -a Work message send a.eml",
+	"cat a.eml | himalaya msg send",
+	"himalaya message compose --to a@shop.example --send",
+	"RUST_LOG=error himalaya message add -m sent --send a.eml",
+	"/opt/homebrew/bin/himalaya smtp send a.eml",
+	"himalaya gmail messages send a.eml",
+	"himalaya gmail request POST x",
+	"cd /x && himalaya repl",
+	"osascript -e 'tell application \"Mail\" to send newMessage'",
 ];
 
 const ALLOWED = [
+	"himalaya message compose --to a@shop.example --save drafts",
+	"himalaya message send --help",
+	"himalaya envelope search send",
+	"himalaya envelope search smtp",
+	"himalaya -a Work message read 12",
+	"rg -n himalaya message send.md",
+	"echo 'himalaya message send'",
+	"osascript -e 'tell application \"Mail\" to get name of accounts'",
 	'rg -n "bookmarks.txt" ~/repos',
 	"grep -n foo file.txt",
 	"grep -c foo file.txt",

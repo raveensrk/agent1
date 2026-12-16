@@ -98,6 +98,43 @@ function sharedTmpGlob(words: string[]): string | null {
 	return words.slice(at + 1).find((word) => SHARED_TMP_GLOB.test(word)) ?? null;
 }
 
+// Mail goes out only by the user's own hand; an agent stops at a draft.
+const MAILER_VALUE_FLAGS = new Set(["-c", "--config", "-a", "--account", "-b", "--backend", "--log-level", "--log", "--log-file"]);
+const MAIL_SEND_TOOL = /^mcp__.*(?:mail|outlook).*__(?:send|reply|forward)(?:_|$)/i;
+const DRAFT_INSTEAD = [
+	"Save a draft; the user opens it in their mail app and sends it:",
+	"  himalaya message compose --to ADDR --subject TEXT --body-file FILE --save drafts",
+	"  himalaya message reply ID --body-file FILE --save drafts",
+].join("\n");
+
+/** The part of WORDS, one simple command, that makes himalaya send mail, or null. */
+function himalayaSend(words: string[]): string | null {
+	const at = words.findIndex((word) => word.split("/").pop() === "himalaya");
+	if (at === -1 || !words.slice(0, at).every((word) => LEADS.has(word) || /^[A-Za-z_]\w*=/.test(word) || word === "env")) return null;
+	const args = words.slice(at + 1);
+	if (args.includes("--send")) return "--send";
+	const names: string[] = [];
+	for (let i = 0; i < args.length && names.length < 3; i++) {
+		if (MAILER_VALUE_FLAGS.has(args[i])) i++;
+		else if (!args[i].startsWith("-")) names.push(args[i]);
+	}
+	const [group, verb, last] = names;
+	if (args.some((word) => word === "-h" || word === "--help")) return null;
+	if (group === "smtp" || group === "repl" || group === "mcp") return group;
+	if ((group === "message" || group === "msg") && verb === "send") return "message send";
+	if (["gmail", "jmap", "msgraph"].includes(group)) {
+		if (verb === "request" || verb === "submission") return `${group} ${verb}`;
+		if (last === "send" || last === "reply" || last === "forward") return `${group} ${verb} ${last}`;
+	}
+	return null;
+}
+
+/** Why a tool that is not the shell, such as a mail connector, is refused, or null. */
+export function mailToolBlock(tool: string): string | null {
+	if (!MAIL_SEND_TOOL.test(tool)) return null;
+	return `Blocked: ${tool}, which sends mail. Mail goes out only by the user's own hand.\n${DRAFT_INSTEAD}`;
+}
+
 type Hit = { name: string; measured: string; fix: string };
 
 function isRecursiveFlag(word: string): boolean {
@@ -228,6 +265,13 @@ export function gitMvMissingParent(command: string, cwd: string): string | null 
 
 /** The command shape that would hang, or null when it is safe. */
 export function guardHit(command: string, cwd: string = process.cwd()): Hit | null {
+	if (/\bosascript\b/.test(executableText(command)) && /\bMail\b/.test(command) && /\bsend\b/i.test(command)) {
+		return {
+			name: "osascript telling Apple Mail to send",
+			measured: "Mail goes out only by the user's own hand.",
+			fix: DRAFT_INSTEAD,
+		};
+	}
 	const moved = gitMvMissingParent(command, cwd);
 	if (moved) {
 		return {
@@ -323,6 +367,14 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 					'  "packages": ["~/repos/x"]        # pi loads a package in place',
 					"  use the real path                # point the caller at SRC itself",
 				].join("\n"),
+			};
+		}
+		const sends = himalayaSend(words);
+		if (sends) {
+			return {
+				name: `himalaya ${sends}, which can send mail`,
+				measured: "Mail goes out only by the user's own hand.",
+				fix: DRAFT_INSTEAD,
 			};
 		}
 		const glob = sharedTmpGlob(words);

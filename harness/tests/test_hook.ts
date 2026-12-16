@@ -36,6 +36,12 @@ assert.equal(grep.status, 2);
 assert.match(grep.stderr, /rg -n/);
 assert.equal(run(["guard"], { tool_name: "Bash", tool_input: { command: "rg -n foo ~/repos" } }).status, 0);
 
+// guard: a mail connector may draft and read, never send
+for (const name of ["send_message", "reply", "forward"])
+	assert.equal(run(["guard"], { tool_name: `mcp__claude_ai_Gmail__${name}`, tool_input: {} }).status, 2);
+for (const name of ["create_draft", "search_threads", "get_message"])
+	assert.equal(run(["guard"], { tool_name: `mcp__claude_ai_Gmail__${name}`, tool_input: {} }).status, 0);
+
 // guard: the pi edit_guard rule, mapped from Claude's Edit input
 const dir = mkdtempSync(join(tmpdir(), "hook-test-"));
 const file = join(dir, "a.txt");
