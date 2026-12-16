@@ -71,30 +71,48 @@ func sealCode(text string) string {
 	}))
 }
 
-// listLike is a line whose indented lines are its own text, not code.
-var listLike = regexp.MustCompile(`^(?:[-*+]|\(?[\w#@]+[.)]|\[\^[^\]]+\]:|:)\s`)
+var (
+	// listLike is a line whose indented lines are its own text, not code.
+	listLike  = regexp.MustCompile(`^(?:[-*+]|\(?[\w#@]+[.)]|:)\s`)
+	noteStart = regexp.MustCompile(`^\[\^[^\]]+\]:\s`)
+)
 
 // sealIndented seals the code blocks written with 4 spaces and no fence.
 func sealIndented(text string) string {
-	list, starts := false, true // in a list; a code block may start here
-	var around []bool           // list, outside each open quote
+	type place struct {
+		list   bool   // in a list
+		margin string // of the text: a note's lines stand 4 spaces in
+	}
+	var in place
+	starts := true     // a code block may start here
+	var around []place // of each open quote
 	return outsideFences(text, func(line string) string {
-		inList := listLike.MatchString(line) || list && (!starts || strings.HasPrefix(line, " "))
+		rest, inside := strings.CutPrefix(line, in.margin)
+		bare := strings.TrimSpace(line)
+		if noteStart.MatchString(line) {
+			in, starts = place{margin: "    "}, false
+			return line
+		}
+		if !inside && starts && bare != "" {
+			in = place{}
+		}
+		inList := listLike.MatchString(rest) || in.list && (!starts || strings.HasPrefix(rest, " "))
 		switch {
-		case strings.TrimSpace(line) == "":
+		case bare == "":
 			starts = true
-		case strings.TrimSpace(line) == quoteOpen:
-			around = append(around, inList)
-			list, starts = false, true
-		case strings.TrimSpace(line) == quoteEnd:
-			list, starts = around[len(around)-1], false
+		case bare == quoteOpen:
+			in.list = inList
+			around = append(around, in)
+			in, starts = place{}, true
+		case bare == quoteEnd:
+			in, starts = around[len(around)-1], false
 			around = around[:len(around)-1]
-		case strings.HasPrefix(line, "    "):
-			if starts && !list {
-				return "    " + seal(line[4:])
+		case strings.HasPrefix(rest, "    "):
+			if starts && !in.list {
+				return line[:len(line)-len(rest)] + "    " + seal(rest[4:])
 			}
 		default:
-			list, starts = inList, false
+			in.list, starts = inList, false
 		}
 		return line
 	})

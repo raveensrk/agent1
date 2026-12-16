@@ -241,7 +241,9 @@ func TestTableTextInOwnCell(t *testing.T) {
 		"code pipe in a grid":    {top + "| `a | b` | one |\n| " + filler + " | two |\n", "", "a | b ¦ one\n" + filler + " ¦ two"},
 		"dollars":                {top + "| $5 | $6 |\n", "", "$5 ¦ $6"},
 		"dollars in a grid":      {top + "| $5 | $6 |\n| " + filler + " | two |\n", "", "$5 ¦ $6\n" + filler + " ¦ two"},
-		"backticks":              {top + "| one ` tick | ``a`b`` |\n", "", "one tick | ``ab`` ¦"},
+		"backticks":              {top + "| one ` tick | ``a`b`` |\n", "", "one ` tick ¦ a`b"},
+		"dollar after":           {top + "| $5 | 6$ |\n", "", "$5 ¦ 6$"},
+		"code pipe, narrow":      {top + "| `a | b` | one |\n", "", "a | b ¦ one"},
 		"stars":                  {top + "| 2 *3 | 4* 5 |\n", "", "2 *3 ¦ 4* 5"},
 		"empty cell":             {top + "| `a | b` |  |\n", "", "a | b ¦"},
 		"wrapped color":          {top + "| one | some words [" + red + "]{.red} here |\n", "", "one ¦ some words " + red + " here"},
@@ -392,8 +394,8 @@ func TestMarkupStaysInCell(t *testing.T) {
 		"| **b c***x{.red}\\` | ✅ |\n| {.red}{.red} | |^2^[http://a.b==]a |": "b c*x{.red}` ¦ ✅\n{.red}{.red} ¦ |^2a",
 		"| [a | b]{.red} |":    "[a ¦ b]{.red}",
 		"| ~~a | b~~ ==c |":    "~~a ¦ b~~ ==c",
-		"| a ` b | c ` d |":    "a b | c d ¦",
-		"| `` | `x` |":         "`|x` ¦",
+		"| a ` b | c ` d |":    "a ` b ¦ c ` d",
+		"| `` | `x` |":         "`` ¦ x",
 		"| `x|y` | ` |":        "x|y ¦ `",
 		"| \\` | ` |":          "` ¦ `",
 		"| $a | b$ | c |":      "a|b ¦ c",
@@ -440,6 +442,70 @@ func TestTableWithMarkersShown(t *testing.T) {
 		}
 		if !strings.Contains(out, "``a`b``") || !strings.Contains(out, `c \| d`) {
 			t.Errorf("not as written:\n%s", out)
+		}
+	}
+}
+
+// TestBrokenMarkupFits checks a cell bat reads otherwise than fit.go does is
+// cut to its column: the box stays straight, within the limit.
+func TestBrokenMarkupFits(t *testing.T) {
+	bad := "[^ ** ]{.red}***bi****it*==[**r** `c`]{.note}==*it***bold b**$```$__]$\\alpha+\\beta_{ij}\\cdot\\gamma$"
+	for _, in := range []string{
+		"| A | B |\n| --- | --: |\n| " + strings.Repeat(bad, 4) + " | x |\n",
+		"> | A | B | C |\n> | --- | :-: | --- |\n> | one | " + strings.Repeat(bad, 2) + " | " + strings.Repeat(bad+" ", 3) + " |\n",
+	} {
+		straight(t, paintedTable(t, in))
+	}
+	rows := drawBox([]string{edgeTop, cellBar + " \x1b[31mabcdef\x1b[0m gh ", cellBar + " x " + cellBar, edgeEnd}, []string{alignNone, alignRight}, 14)
+	want := []string{"┌──────┬─────┐", "│ \x1b[31mabcd\x1b[0m │   x │", "│ \x1b[31mef\x1b[0m g │     │", "│ h    │     │", "└──────┴─────┘"}
+	if got := strings.Join(rows, "\n"); got != strings.Join(want, "\n") {
+		t.Errorf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+// TestShownMarkersWrapInColor checks bold, code and a link that wrap in a cell
+// keep their color on each line with the markers shown, and show no more text.
+func TestShownMarkersWrapInColor(t *testing.T) {
+	need(t, "bat")
+	t.Setenv("HOME", t.TempDir())
+	if err := writeSettings(settings{Markers: "show"}); err != nil {
+		t.Fatal(err)
+	}
+	path := strings.Repeat("long/", 20)
+	for _, lead := range []string{"", "> "} {
+		text, _ := process(lead + "| A | B |\n" + lead + "| --- | --- |\n" + lead + "| one | **bold " + words(20) + " ends** `" + path + "stop` |\n")
+		out := strings.ReplaceAll(colored(text), `\`, "")
+		for _, want := range []string{`\x1b\[1;[0-9;]*m[^\x1b]*bold`, `\x1b\[1;[0-9;]*m[^\x1b]*ends\x1b`, `38;2;255;175;135mlong/`, `38;2;255;175;135m[^\x1b]*stop`} {
+			if !regexp.MustCompile(want).MatchString(out) {
+				t.Errorf("no %s in %q", want, out)
+			}
+		}
+		if plain := ansi.ReplaceAllString(out, ""); plain != unseal(text) {
+			t.Errorf("not as written: got\n%s\nwant\n%s", plain, unseal(text))
+		}
+	}
+}
+
+// TestWideGridWraps checks a grid table written wider than the limit is wrapped
+// as a pipe table is, its alignment kept, with a header or without.
+func TestWideGridWraps(t *testing.T) {
+	edge := "+" + strings.Repeat("-", 12) + "+" + strings.Repeat("-", 90) + "+\n"
+	row := func(a, b string) string {
+		return "| " + a + strings.Repeat(" ", 11-cols(a)) + "| " + b + strings.Repeat(" ", 89-cols(b)) + "|\n"
+	}
+	body := row("漢字", words(17)) + row("", "`a | b` ends") + edge + row("$5", "6$") + edge
+	want := "漢字 ¦ " + words(17) + " a | b ends\n$5 ¦ 6$"
+	for in, want := range map[string]string{
+		edge + row("A", "B") + strings.ReplaceAll(strings.Replace(edge, "-+\n", ":+\n", 1), "-", "=") + body: "A ¦ B\n" + want,
+		edge + body: want,
+	} {
+		lines := paintedTable(t, in)
+		straight(t, lines)
+		if got := cellsShown(lines, ""); got != want {
+			t.Errorf("cells\n%s\nwant\n%s", got, want)
+		}
+		if strings.HasPrefix(want, "A") && !strings.HasSuffix(lines[1], " B │") {
+			t.Errorf("not at the right: %s", lines[1])
 		}
 	}
 }
@@ -579,5 +645,10 @@ func TestPrivateCharactersInReply(t *testing.T) {
 	out := strings.Join(paintedTable(t, in), "\n")
 	if !strings.Contains(out, "icon \ue0a0") || ours.MatchString(out) {
 		t.Errorf("got %q", out)
+	}
+	held, words := holdSpans("$=^[b c]{.red}$")
+	split := strings.Replace(held, string(rune(tokenBase)), string(rune(tokenBase))+" "+string(tokenFiller), 1) // as panache spaces math
+	if got := restoreSpans(split, words); got != "$=^[b c]{.red}$" {
+		t.Errorf("placeholder left: %q", got)
 	}
 }

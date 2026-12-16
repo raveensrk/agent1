@@ -357,8 +357,8 @@ func restoreSpans(text string, h held) string {
 		}
 		return -1
 	}
-	skip := func(i int) int { // past a token's fillers
-		for i++; i < len(rs) && rs[i] == tokenFiller; i++ {
+	skip := func(i int) int { // past a token's fillers, and the space panache puts among them in math
+		for i++; i < len(rs) && (rs[i] == tokenFiller || unicode.IsSpace(rs[i]) && i+1 < len(rs) && rs[i+1] == tokenFiller); i++ {
 		}
 		return i
 	}

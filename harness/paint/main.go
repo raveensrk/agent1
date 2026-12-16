@@ -263,12 +263,11 @@ const (
 	highlightOn   = "38;2;0;0;0;48;2;255;215;95m"
 )
 
-// paint has bat color lines as if they came after the open lines.
-func paint(lines []string, open []string, env []string) ([]string, bool) {
-	input := append(append([]string{}, open...), lines...)
+// paint has bat color lines.
+func paint(lines, env []string) ([]string, bool) {
 	bat := exec.Command("bat", "-l", "Pandoc Markdown", "--theme", "pandoc-dark", "-p",
 		"--color=always", "--wrap=never", "--italic-text=always")
-	bat.Env, bat.Stdin = env, strings.NewReader(strings.Join(input, "\n")+"\n")
+	bat.Env, bat.Stdin = env, strings.NewReader(strings.Join(lines, "\n")+"\n")
 	out, err := bat.Output()
 	if err != nil {
 		return nil, false
@@ -277,10 +276,7 @@ func paint(lines []string, open []string, env []string) ([]string, bool) {
 	// that becomes black on yellow here.
 	out = []byte(strings.ReplaceAll(string(out), highlightMark, highlightOn))
 	painted := strings.Split(string(out), "\n")
-	if len(painted) < len(open)+len(lines) {
-		return nil, false
-	}
-	if painted = painted[len(open):]; len(painted) < len(lines) {
+	if len(painted) < len(lines) {
 		return nil, false
 	}
 	return painted[:len(lines)], true
@@ -419,13 +415,14 @@ func colored(text string) string {
 		return raw
 	}
 	hide := markersHidden()
+	var lines, painted []string
+	ok := false
 	if hide {
-		text = prose(markTables(fitHeadings(bareCode(lift(text, true)))))
+		lines = strings.Split(prose(markTables(fitHeadings(bareCode(lift(text, true))))), "\n")
+		painted, ok = paint(lines, env)
 	} else {
-		text = fitHeadings(raw)
+		lines, painted, ok = paintWritten(text, env)
 	}
-	lines := strings.Split(text, "\n")
-	painted, ok := paint(lines, nil, env)
 	if !ok {
 		return raw // never the half rendered text, whose added ** would show
 	}
@@ -477,7 +474,10 @@ func colored(text string) string {
 			continue
 		}
 		code := inCode(open)
-		line = unseal(hideMarkers(line, code))
+		if lines[i] != tableLine {
+			line = hideMarkers(line, code)
+		}
+		line = unseal(line)
 		blank := strings.TrimSpace(ansi.ReplaceAllString(line, "")) == ""
 		if !code && (blank && strings.TrimSpace(lines[i]) != "" || divEnd.MatchString(lines[i])) {
 			continue // it held only markers, or a ::: that closes nothing
@@ -566,23 +566,20 @@ func headingOf(lines []string, i int) (int, string) {
 	return 0, ""
 }
 
-// The fills are greys from the 256-color cube: Claude Code rounds a true
-// color to it, and a dark purple rounds to a bright one.
-// boxStyle draws a heading's box, by level: wider, brighter and filled at
-// the top, lighter as the level goes down.
+// boxStyle draws a heading's box, by level: bright at the top, lighter as the
+// level goes down.
 type boxStyle struct {
-	color, fill    string // RGB, as "r;g;b"; fill "" for none
+	color          string // RGB, as "r;g;b"
 	bold           bool
-	width          int // inner columns; 0 fits the text
 	tl, tr, bl, br string
 	h, v           string
 }
 
 var boxStyles = []boxStyle{
-	{"255;135;255", "", true, 0, "╔", "╗", "╚", "╝", "═", "║"},
-	{"135;175;255", "", true, 0, "┏", "┓", "┗", "┛", "━", "┃"},
-	{"175;135;215", "", true, 0, "┌", "┐", "└", "┘", "─", "│"},
-	{"175;175;215", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
+	{"255;135;255", true, "╔", "╗", "╚", "╝", "═", "║"},
+	{"135;175;255", true, "┏", "┓", "┗", "┛", "━", "┃"},
+	{"175;135;215", true, "┌", "┐", "└", "┘", "─", "│"},
+	{"175;175;215", false, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
 
 // cols is how many terminal columns text takes. A combining mark takes none,
@@ -616,39 +613,26 @@ var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 // the lines of its text.
 func headingBox(level int, parts ...string) []string {
 	st := boxStyles[min(level, len(boxStyles))-1]
-	w := st.width
+	w := 0
 	for _, text := range parts {
 		w = max(w, cols(unmarked(text))+2) // a span's marks take no columns
-	}
-	lead := " "
-	if st.fill != "" {
-		w += 2 // a filled box gets a little more room, on both sides
-		lead = "\u00a0\u00a0"
 	}
 	fg := "\x1b[38;2;" + st.color + "m"
 	body := fg
 	if st.bold {
 		body = "\x1b[1;38;2;" + st.color + "m"
 	}
-	if st.fill != "" {
-		// one code, as the mod starts a fresh style at each one
-		body = strings.TrimSuffix(body, "m") + ";48;2;" + st.fill + "m"
-	}
 	end := "\x1b[0m"
 	dim := "\x1b[38;2;108;108;108m"
-	if st.fill != "" {
-		dim = "\x1b[38;2;108;108;108;48;2;" + st.fill + "m"
-	}
 	rows := []string{fg + st.tl + strings.Repeat(st.h, w) + st.tr + end}
 	for _, title := range parts {
-		room := w - cols(unmarked(title)) - cols(lead)
+		room := w - cols(unmarked(title)) - 1
 		attrs := attrsAtEnd.FindString(title)
 		title = headingStyle(strings.TrimSuffix(title, attrs), st.color, st.bold)
 		// a span's reset gives the heading its own style back
 		title = styled(strings.ReplaceAll(strings.ReplaceAll(title, dimOff, end+body), linkOff, end+body))
-		// the padding is no-break spaces: the mod trims a run's trailing spaces,
-		// and the fill would stop short of the right border
-		rows = append(rows, escape(fg+st.v+end+body+lead+title+end+dim+attrs+
+		// the padding is no-break spaces: the mod trims a run's trailing spaces
+		rows = append(rows, escape(fg+st.v+end+body+" "+title+end+dim+attrs+
 			strings.Repeat("\u00a0", room)+end+fg+st.v+end))
 	}
 	return append(rows, fg+st.bl+strings.Repeat(st.h, w)+st.br+end)
@@ -876,12 +860,19 @@ func hideMarkers(line string, code bool) string {
 	if code {
 		return line // a code block shows its text as written
 	}
+	if strings.Contains(line, "88;88;89m") {
+		line = markerRun.ReplaceAllString(line, "")
+	}
+	if strings.Contains(line, `\`) {
+		line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
+		line = outside(codeText, line, func(part string) string { // a backslash in code is text
+			return outside(ansi, part, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
+		})
+	}
+	if !strings.Contains(line, "128;128;1") && !strings.Contains(line, "255;175;135m") {
+		return line // no link, strikeout or code
+	}
 	line = linkURL.ReplaceAllString(line, "\x1b[38;2;108;108;108m ($1)\x1b[0m")
-	line = markerRun.ReplaceAllString(line, "")
-	line = escapeRun.ReplaceAllString(line, "\x1b[38;2;208;208;208m$1\x1b[0m")
-	line = outside(codeText, line, func(part string) string { // a backslash in code is text
-		return outside(ansi, part, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
-	})
 	line = codeRun.ReplaceAllString(line, "\x1b[38;2;255;175;135;48;2;58;58;58m")
 	return strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 }
@@ -980,7 +971,7 @@ func markTable(rows []string, grid bool) []string {
 	columns := len(strings.FieldsFunc(edge, func(r rune) bool { return strings.ContainsRune("|+ ", r) }))
 	out := []string{indentOf(rows[0]) + edgeTop + strings.Join(alignsOf(edge, columns), "")}
 	for r := 0; r < len(rows); {
-		if r == rule || grid && gridEdge.MatchString(rows[r]) {
+		if r == rule || grid && gridEdge.MatchString(rows[r]) || r < rule && strings.Trim(rows[r], "| ") == "" { // a header with no text is none
 			r++
 			continue
 		}
@@ -1028,46 +1019,118 @@ func markRow(lines []string, columns int, header bool) []string {
 	return out
 }
 
-// drawBoxes draws the box of each marked table in bat's output, each column as
-// wide as its widest cell shows once the markers are hidden. It returns the
+// tableLine is what drawBoxes gives as the text of each line it drew.
+const tableLine = "│"
+
+// drawBoxes draws the box of each marked table in bat's output. It returns the
 // lines of both, for the cells of a row are one line again.
 func drawBoxes(lines, painted []string) (text, drawn []string) {
+	var open []string
 	for i := 0; i < len(lines); i++ {
 		_, marks, top := strings.Cut(lines[i], edgeTop)
 		if !top {
+			open = stillOpen(lines[i:i+1], open)
 			text, drawn = append(text, lines[i]), append(drawn, painted[i])
 			continue
 		}
-		aligns := strings.Split(marks, "")
-		widths, shows := make([]int, len(aligns)), []int{} // a cell's columns, with a space on each side
 		end := i + 1
-		for ; !strings.Contains(lines[end], edgeEnd); end++ {
-			if strings.Contains(lines[end], cellBar) {
-				shown := unmarked(ansi.ReplaceAllString(hideMarkers(painted[end], false), ""))
-				k := len(shows) % len(aligns)
-				shows = append(shows, cols(strings.ReplaceAll(shown, cellBar, "")))
-				widths[k] = max(widths[k], shows[len(shows)-1], leastCell+2)
-			}
+		for !strings.Contains(lines[end], edgeEnd) {
+			end++
 		}
-		indent, row, n := indentOf(lines[i]), "", 0
-		for ; i <= end; i++ {
-			if parts := strings.Split(painted[i], cellBar); len(parts) > 1 {
-				k := n % len(aligns)
-				before, after := padding(widths[k]-shows[n], aligns[k])
-				parts[1] = before + parts[1] + after
-				row += strings.Join(parts, "│")
-				if n++; k < len(aligns)-1 {
-					continue
-				}
-			} else {
-				row = drawEdge(painted[i], widths)
-			}
-			text, drawn = append(text, "│"), append(drawn, indent+row)
-			row = ""
+		indent := indentOf(lines[i])
+		for _, row := range drawBox(painted[i:end+1], strings.Split(marks, ""), roomIn(open)-len(indent)) {
+			text, drawn = append(text, tableLine), append(drawn, indent+row)
 		}
 		i = end
 	}
 	return text, drawn
+}
+
+// drawnCell is a painted cell without its markers, and the columns it shows.
+type drawnCell struct {
+	text  string
+	width int
+}
+
+// drawBox draws one marked table, each column as wide as its widest cell shows.
+// fit.go made them fit by reading the markup itself, and bat reads broken
+// markup otherwise: what shows here is what counts, and a cell is cut to it.
+func drawBox(painted []string, aligns []string, room int) []string {
+	widths := make([]int, len(aligns)) // with a space on each side
+	var cells []drawnCell
+	for _, line := range painted {
+		if strings.Contains(line, cellBar) {
+			// sealed: a backslash that shows is no marker any more
+			c := drawnCell{text: strings.ReplaceAll(hideMarkers(line, false), `\`, seal(`\`))}
+			c.width = cols(strings.ReplaceAll(unmarked(ansi.ReplaceAllString(c.text, "")), cellBar, ""))
+			k := len(cells) % len(aligns)
+			widths[k] = max(widths[k], c.width, leastCell+2)
+			cells = append(cells, c)
+		}
+	}
+	narrowTo(widths, room-len(widths)-1, leastCell+2) // too many columns: fitTables reported it
+	var out []string
+	for i := 0; i < len(painted); i++ {
+		if !strings.Contains(painted[i], cellBar) {
+			out = append(out, drawEdge(painted[i], widths))
+			continue
+		}
+		out = append(out, drawCells(cells[:len(aligns)], widths, aligns)...)
+		cells = cells[len(aligns):]
+		i += len(aligns) - 1
+	}
+	return out
+}
+
+// drawCells is the line of one row's cells, or more when one is cut.
+func drawCells(cells []drawnCell, widths []int, aligns []string) []string {
+	rows := []string{""}
+	for k, c := range cells {
+		parts := []drawnCell{c}
+		if c.width > widths[k] {
+			parts = cutCell(c.text, widths[k]-2)
+		}
+		for len(rows) < len(parts) { // a line more, the cells before it empty
+			line := ""
+			for _, w := range widths[:k] {
+				line += "│" + strings.Repeat(" ", w)
+			}
+			rows = append(rows, line)
+		}
+		for n := range rows {
+			part := drawnCell{text: cellBar}
+			if n < len(parts) {
+				part = parts[n]
+			}
+			before, after := padding(widths[k]-part.width, aligns[k])
+			bars := strings.SplitN(part.text, cellBar, 3)
+			bars[1] = before + bars[1] + after
+			rows[n] += strings.Join(bars[:2], "│")
+			if k == len(cells)-1 {
+				rows[n] += "│" + strings.Join(bars[2:], "")
+			}
+		}
+	}
+	return rows
+}
+
+// cutCell cuts a painted cell into lines that show at most width columns.
+func cutCell(text string, width int) []drawnCell {
+	text = styled(strings.ReplaceAll(text, cellBar, ""))
+	shown := ansi.ReplaceAllString(text, "")
+	at, n, used := []int{1}, 1, 0 // a space stands at each end
+	for _, g := range glyphs(strings.TrimSuffix(shown[1:], " ")) {
+		if used += cols(g); used > width {
+			at, used = append(at, n), cols(g)
+		}
+		n += len([]rune(g))
+	}
+	parts := cutPaint(text, append(at, n))
+	var out []drawnCell
+	for _, p := range parts[1 : len(parts)-1] {
+		out = append(out, drawnCell{cellBar + " " + p + " ", cols(ansi.ReplaceAllString(p, "")) + 2})
+	}
+	return out
 }
 
 // drawEdge draws the line between two rows that painted marks.

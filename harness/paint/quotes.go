@@ -24,15 +24,19 @@ var (
 	quoteLeads = regexp.MustCompile(`^(?:\s*> ?)*`)
 	// a list item that starts with a code block or a quote: - ```sh
 	itemBlock = regexp.MustCompile("^(\\s*" + itemMark + "\\s+)((?:```+|~~~+)[^`]*|>.*)$")
+	noteBlock = regexp.MustCompile("^(\\s*\\[\\^[^\\]\\s]+\\]:\\s+)((?:```+|~~~+)[^`]*|>.*)$")
 	loneItem  = regexp.MustCompile(`^(?:\s*> ?)*\s*` + itemMark + `\s*$`)
 )
 
 func indentOf(line string) string { return line[:len(line)-len(strings.TrimLeft(line, " \t"))] }
 
-// splitItem puts the block a list item starts with on a line of its own.
+// splitItem puts the block a list item or a note starts with on its own line.
 func splitItem(line string) (marker, block string) {
 	if m := itemBlock.FindStringSubmatch(line); m != nil {
 		return m[1], strings.Repeat(" ", len(m[1])) + m[2]
+	}
+	if m := noteBlock.FindStringSubmatch(line); m != nil {
+		return m[1], indentOf(line) + "    " + m[2]
 	}
 	return "", line
 }

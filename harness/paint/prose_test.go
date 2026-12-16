@@ -19,6 +19,9 @@ func TestProseRenders(t *testing.T) {
 		"#. One\n#. Two":                         "1. One\n2. Two",
 		"(@) One\n(@) Two":                       "(1) One\n(2) Two",
 		"Hook\n:   A program.":                   termOn + "Hook" + dimOff + "\n  " + dimOn + "│" + dimOff + " A program.",
+		"Hook\n\n:   A program.":                 termOn + "Hook" + dimOff + "\n\n  " + dimOn + "│" + dimOff + " A program.",
+		"Two\nlines.\n\n:   No term.":           "Two\nlines.\n\n  " + dimOn + "│" + dimOff + " No term.",
+		"# Head\n\n:   No term.":                "# Head\n\n  " + dimOn + "│" + dimOff + " No term.",
 		"Above.\n\n* * *\n\nBelow.":              "Above.\n\n" + strings.Repeat("─", 40) + "\n\nBelow.",
 		"Read [it][m].\n\n[m]: https://x.org":    "Read [it](https://x.org).\n",
 		"A claim.[^1]\n\n[^1]: The source.":      "A claim.¹\n\n" + noteRule + "\n¹ The source.",
@@ -150,6 +153,23 @@ func TestProseFootnoteInline(t *testing.T) {
 	}
 	if !strings.Contains(got, noteOn+"n"+dimOff) || !strings.Contains(got, "x²") {
 		t.Fatalf("footnote spans missing: %q", got)
+	}
+}
+
+// TestFootnoteBlocks checks code, a list, a quote and a table in a footnote are
+// drawn under it at the end, the code as written.
+func TestFootnoteBlocks(t *testing.T) {
+	note := "Text[^1] and[^2].\n\n[^1]: The note.\n\n    ```sh\n    ls  *a* | `b`\n\n      # **c**\n    ```\n\n" +
+		"    - one\n        - two\n\n        ``x`` *y*  | z\n\n    > quoted *it*\n\n    | A | B |\n    | - | - |\n    | x | `a|b` |\n\n" +
+		"[^2]: ```\n    > x\n    ```\n\nAfter.\n"
+	want := []string{"After.", "", strings.Repeat("─", 20), "¹ The note.", "", "  ┃ ls  *a* | `b`", "  ┃ ", "  ┃   # **c**", "", "  • one", "    ◦ two", "",
+		"    x y | z", "", "  │ quoted it", "", "  ┌─────┬─────┐", "  │ A   │ B   │", "  ╞═════╪═════╡", "  │ x   │ a|b │", "  └─────┴─────┘", "² ", "  ┃ > x"}
+	if got := paintedTable(t, note); got[0] != "Text¹ and²." || strings.Join(got[2:], "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	quote := strings.Join(paintedTable(t, "> a[^1]\n>\n> [^1]: b\n>\n>         ``x`` *y*  | z\n>\n> c\n"), "\n")
+	if !strings.HasPrefix(quote, "│ a¹\n│ \n│ c\n") || !strings.Contains(quote, "¹ b\n\n  ┃ ``x`` *y*  | z") {
+		t.Errorf("note in a quote:\n%s", quote)
 	}
 }
 

@@ -84,6 +84,9 @@ func emphases(lines []string) []emphasis {
 	var open, done []emphasis
 	order := 0
 	for n, line := range lines {
+		if !strings.ContainsAny(line, "*_~=") {
+			continue
+		}
 		body := len(lead.FindString(line))
 		spans := allSpans(line)
 		for _, m := range markRun.FindAllStringIndex(line[body:], -1) {

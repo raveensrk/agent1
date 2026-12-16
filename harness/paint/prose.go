@@ -10,88 +10,143 @@ import (
 // prose renders the Pandoc Markdown that has no marker colors of its own,
 // before bat paints the text: super and subscripts, math, footnotes, spans,
 // citations, bare links, task, auto-numbered, example and definition lists,
-// and horizontal rules. Code blocks and inline code are left as written.
+// and horizontal rules. Code blocks and inline code are left as written. The
+// footnotes go at the end, as pandoc puts them.
 func prose(text string) string {
 	lines := strings.Split(text, "\n")
-	var out, open []string
-	type footnote struct {
-		number int
-		lines  []string
+	p := proser{refs: map[string]int{}, urls: refURLs(lines)}
+	return strings.Join(p.drawNotes(p.draw(lines)), "\n")
+}
+
+// proser is what the lines of a reply and of its footnotes share.
+type proser struct {
+	refs    map[string]int    // the number of each note, by its label
+	urls    map[string]string // of each link definition
+	notes   []footnote
+	example int
+}
+
+// footnote is the lines of a note as written, at the margin, or done: drawn.
+type footnote struct {
+	number int
+	lines  []string
+	done   bool
+}
+
+func (p *proser) note(id string) int {
+	if _, ok := p.refs[id]; !ok {
+		p.refs[id] = len(p.refs) + 1
 	}
-	var notes []footnote
-	dropBlank, inNote := false, false
-	urls := refURLs(lines)
-	numbered, example := 0, 0
-	lettered := false // inside a lettered item, whose marker is drawn a column shorter
-	around := 0       // the blocks open around that item, or around the last numbered one
-	refs := map[string]int{}
-	note := func(id string) int {
-		if n, ok := refs[id]; ok {
-			return n
-		}
-		refs[id] = len(refs) + 1
-		return refs[id]
+	return p.refs[id]
+}
+
+// drawNotes adds the notes to out, each one's text and blocks indented under
+// its number.
+func (p *proser) drawNotes(out []string) []string {
+	if len(p.notes) == 0 {
+		return out
 	}
-	flush := func() {
-		if len(notes) == 0 {
-			return
-		}
-		for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
-			out = out[:len(out)-1]
-		}
-		out = append(out, "", "\x1b[38;2;88;88;88m"+strings.Repeat("─", 20)+"\x1b[0m")
-		sort.SliceStable(notes, func(a, b int) bool { return notes[a].number < notes[b].number })
-		for _, n := range notes {
-			out = append(out, sup(fmt.Sprint(n.number))+" "+strings.Join(n.lines, "\n"))
+	for k := 0; k < len(p.notes); k++ { // drawing one may add another
+		if n := p.notes[k]; !n.done {
+			p.notes[k].lines = p.draw(n.lines)
 		}
 	}
-	// inline styles a line's text: the body's and a footnote's alike
-	inline := func(line string) string {
-		line = splitLabel(flatEmphasis(inlineRefs(line, urls)))
-		line = colorSpans(line) // before inline code is cut out: a span may hold code
-		line = outside(inlineCode, line, func(t string) string {
-			t = footRef.ReplaceAllStringFunc(t, func(s string) string {
-				return sup(fmt.Sprint(note(footRef.FindStringSubmatch(s)[1])))
-			})
-			t = inlineNote.ReplaceAllStringFunc(t, func(s string) string {
-				n := note(fmt.Sprintf("inline-%d", len(refs)))
-				text := inlineNote.FindStringSubmatch(s)[1]
-				notes = append(notes, footnote{n, strings.Split(strings.Join(wrapCell(text, limit-4, false), "\n  "), "\n")})
-				return sup(fmt.Sprint(n))
-			})
-			t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return mathOn + math(texSpaces(s[1:len(s)-1])) + dimOff })
-			t = supRun.ReplaceAllStringFunc(t, func(s string) string { return sup(s[1 : len(s)-1]) })
-			t = subRun.ReplaceAllStringFunc(t, func(s string) string {
-				m := subRun.FindStringSubmatch(s)
-				return m[1] + sub(m[2])
-			})
-			t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
-			t = citation.ReplaceAllStringFunc(t, func(s string) string {
-				return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
-			})
-			return bareLink.ReplaceAllString(t, linkOn+"$1"+linkOff)
-		})
+	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+		out = out[:len(out)-1]
+	}
+	out = append(out, "", "\x1b[38;2;88;88;88m"+strings.Repeat("─", 20)+"\x1b[0m")
+	sort.SliceStable(p.notes, func(a, b int) bool { return p.notes[a].number < p.notes[b].number })
+	for _, n := range p.notes {
+		var open []string
+		for k, line := range n.lines {
+			switch {
+			case k == 0:
+				line = sup(fmt.Sprint(n.number)) + " " + line
+			case len(open) == 0 && strings.TrimSpace(line) != "" && !strings.HasPrefix(line, cellBar): // what is in a block moves with its fence
+				line = "  " + line
+			}
+			out = append(out, line)
+			open = stillOpen([]string{n.lines[k]}, open)
+		}
+	}
+	return out
+}
+
+// noteLines is the lines of the note that starts at lines[0] with text, without
+// their indent, and how many lines it takes. Text at the margin right after a
+// line of it is its own too; what is in a block has no indent by now.
+func noteLines(text string, lines []string) (note []string, size int) {
+	note, size = []string{text}, 1
+	open := stillOpen(note, nil)
+	for i := 1; i < len(lines); i++ {
+		line, inside := strings.CutPrefix(lines[i], "    ")
+		blank := strings.TrimSpace(line) == ""
+		switch {
+		case len(open) > 0:
+			line = lines[i]
+			if len(stillOpen([]string{line}, open)) == 0 {
+				line = strings.TrimSpace(line)
+			}
+		case !inside && !blank && !inTable(line) && (paraEnd.MatchString(line) || strings.TrimSpace(lines[i-1]) == ""):
+			return note, size
+		}
+		open = stillOpen([]string{line}, open)
+		if note = append(note, line); !blank {
+			size = i + 1
+		}
+	}
+	return note, size
+}
+
+// inTable is whether line is a part of a table that markTables marked.
+func inTable(line string) bool {
+	return strings.HasPrefix(line, cellBar) || strings.HasPrefix(line, edgeHead) || strings.HasPrefix(line, edgeRow) || strings.HasPrefix(line, edgeEnd)
+}
+
+// inline styles the text of a line: the body's and a footnote's alike.
+func (p *proser) inline(line string) string {
+	if !strings.ContainsAny(line, "*_~=[^$<") {
 		return line
 	}
-	for i, line := range lines {
-		top := ""
+	line = splitLabel(flatEmphasis(inlineRefs(line, p.urls)))
+	line = colorSpans(line) // before inline code is cut out: a span may hold code
+	return outside(inlineCode, line, func(t string) string {
+		t = footRef.ReplaceAllStringFunc(t, func(s string) string {
+			return sup(fmt.Sprint(p.note(footRef.FindStringSubmatch(s)[1])))
+		})
+		t = inlineNote.ReplaceAllStringFunc(t, func(s string) string {
+			n := p.note(fmt.Sprintf("inline-%d", len(p.refs)))
+			p.notes = append(p.notes, footnote{n, wrapCell(inlineNote.FindStringSubmatch(s)[1], limit-4, false), true})
+			return sup(fmt.Sprint(n))
+		})
+		t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return mathOn + math(texSpaces(s[1:len(s)-1])) + dimOff })
+		t = supRun.ReplaceAllStringFunc(t, func(s string) string { return sup(s[1 : len(s)-1]) })
+		t = subRun.ReplaceAllStringFunc(t, func(s string) string {
+			m := subRun.FindStringSubmatch(s)
+			return m[1] + sub(m[2])
+		})
+		t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
+		t = citation.ReplaceAllStringFunc(t, func(s string) string {
+			return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
+		})
+		return bareLink.ReplaceAllString(t, linkOn+"$1"+linkOff)
+	})
+}
+
+// draw renders lines, and keeps the footnotes among them for drawNotes.
+func (p *proser) draw(lines []string) []string {
+	var out, open []string
+	dropBlank := false
+	numbered := 0
+	lettered := false // inside a lettered item, whose marker is drawn a column shorter
+	around := 0       // the blocks open around that item, or around the last numbered one
+	for i := 0; i < len(lines); i++ {
+		line, top := lines[i], ""
 		if len(open) > 0 {
 			top = strings.TrimSpace(open[len(open)-1])
 		}
-		code := strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~")
+		code := inCode(open)
 		next := stillOpen([]string{line}, open)
-		if inNote && !code {
-			if strings.HasPrefix(line, "    ") || strings.TrimSpace(line) != "" && !paraEnd.MatchString(line) && strings.TrimSpace(lines[i-1]) != "" {
-				last := &notes[len(notes)-1]
-				if strings.TrimSpace(lines[i-1]) == "" {
-					last.lines = append(last.lines, "")
-				}
-				last.lines = append(last.lines, "  "+inline(strings.TrimSpace(line)))
-				dropBlank = true
-				continue
-			}
-			inNote = strings.TrimSpace(line) == ""
-		}
 		// a list item goes on until a line at the margin that starts no item
 		inside := len(open) > around || strings.HasPrefix(line, " ") || strings.HasPrefix(line, cellBar) || strings.TrimSpace(line) == ""
 		if lettered && !code && len(open) == around && strings.HasPrefix(line, "    ") {
@@ -105,17 +160,21 @@ func prose(text string) string {
 			}
 		case len(next) > len(open) && !divOpen.MatchString(line):
 			// a code fence or $$ opens: keep the line
+		case strings.HasPrefix(line, cellBar): // a table's cell starts no list, term or rule
+			line = p.inline(line)
+			if hex := textColor(open); hex != "" {
+				line = divColorLine(line, hex)
+			}
 		default:
 			if m := linkDef.FindStringSubmatch(line); m != nil { // it stays under its table
-				line = m[1] + sup(fmt.Sprint(note(m[2]))) + " " + linkOn + m[3] + linkOff
+				line = m[1] + sup(fmt.Sprint(p.note(m[2]))) + " " + linkOn + m[3] + linkOff
 				break
 			}
 			if m := footDef.FindStringSubmatch(line); m != nil {
-				n := note(m[1])
-				text := inline(m[2])
-				notes = append(notes, footnote{n, []string{text}})
-				open = next
-				inNote, dropBlank = true, true // the note moves to the end: its blank line goes too
+				text, size := noteLines(m[2], lines[i:])
+				p.notes = append(p.notes, footnote{number: p.note(m[1]), lines: text[:size]})
+				i += size - 1
+				dropBlank = true // the note moves to the end: its blank line goes too
 				continue
 			}
 			if refDef.MatchString(line) {
@@ -123,7 +182,7 @@ func prose(text string) string {
 				dropBlank = true // pandoc draws no link definition, nor its gap
 				continue
 			}
-			line = inline(line)
+			line = p.inline(line)
 			line = taskOpen.ReplaceAllString(line, "$1"+greyOn+"◯"+dimOff+" ")
 			line = taskDone.ReplaceAllString(line, "$1"+greenOn+"✔"+dimOff+" ")
 			if autoItem.MatchString(line) {
@@ -140,10 +199,10 @@ func prose(text string) string {
 				lettered = false
 			}
 			line = exampleItem.ReplaceAllStringFunc(line, func(s string) string {
-				example++
-				return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", example), 1)
+				p.example++
+				return strings.Replace(s, "(@)", fmt.Sprintf("(%d)", p.example), 1)
 			})
-			if i+1 < len(lines) && defLine.MatchString(lines[i+1]) && strings.TrimSpace(line) != "" && !defLine.MatchString(line) {
+			if isTerm(lines, i) {
 				line = termOn + strings.TrimSpace(line) + dimOff // bold white: bold alone is yellow, an example title's color
 			}
 			line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
@@ -172,8 +231,20 @@ func prose(text string) string {
 		out = append(out, line)
 		open = next
 	}
-	flush() // the notes go at the end of the reply, as pandoc puts them
-	return strings.Join(out, "\n")
+	return out
+}
+
+// isTerm is whether lines[i] is a term: its definition starts on the next line,
+// or after a blank one when the term is a paragraph of its own.
+func isTerm(lines []string, i int) bool {
+	blank := func(k int) bool { return k < 0 || k >= len(lines) || strings.TrimSpace(lines[k]) == "" }
+	if blank(i) || defLine.MatchString(lines[i]) {
+		return false
+	}
+	if blank(i+1) && !strings.HasPrefix(lines[i], " ") && !paraEnd.MatchString(lines[i]) && (blank(i-1) || divOpen.MatchString(lines[i-1]) || strings.TrimSpace(lines[i-1]) == quoteOpen) {
+		i++
+	}
+	return i+1 < len(lines) && defLine.MatchString(lines[i+1])
 }
 
 // refURLs is the URL of each link definition in lines, by its lower case label.

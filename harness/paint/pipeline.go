@@ -92,6 +92,11 @@ func lint(text string) []finding {
 		}
 		found = append(found, finding{tool, rule, line, message, at})
 	}
+	panache := make(chan string) // both tools run at once
+	go func() {
+		out, _ := tool(text, "panache", append([]string{"lint", "--message-format", "short", "-"}, panacheArgs...)...)
+		panache <- out
+	}()
 	if out, ok := tool(text, "rumdl", append([]string{"check", "--output-format", "json"}, rumdlArgs...)...); ok {
 		var hits []struct {
 			Line    int    `json:"line"`
@@ -104,22 +109,17 @@ func lint(text string) []finding {
 			}
 		}
 	}
-	if out, ok := tool(text, "panache", append([]string{"lint", "--message-format", "short", "-"}, panacheArgs...)...); ok {
-		for _, row := range strings.Split(out, "\n") {
-			if m := panacheLine.FindStringSubmatch(row); m != nil {
-				if m[2] == "undefined-reference-label" && statusLabel.MatchString(m[3]) {
-					continue
-				}
-				if line, _ := strconv.Atoi(m[1]); m[2] == "undefined-reference-label" && line >= 1 && line <= len(lines) && labelInSpan(lines[line-1], m[3]) {
-					continue // [a [b] c]{.red}: the inner brackets are the span's text
-				}
-				if m[2] == "heading-hierarchy" {
-					continue // a reply may skip a level, as rumdl's MD001 is off
-				}
-				line, _ := strconv.Atoi(m[1])
-				add("panache", m[2], line, m[3])
-			}
+	for _, row := range strings.Split(<-panache, "\n") {
+		m := panacheLine.FindStringSubmatch(row)
+		if m == nil || m[2] == "heading-hierarchy" { // a reply may skip a level, as rumdl's MD001 is off
+			continue
 		}
+		line, _ := strconv.Atoi(m[1])
+		if m[2] == "undefined-reference-label" && (statusLabel.MatchString(m[3]) ||
+			line >= 1 && line <= len(lines) && labelInSpan(lines[line-1], m[3])) { // [a [b] c]{.red}: the inner brackets are the span's text
+			continue
+		}
+		add("panache", m[2], line, m[3])
 	}
 	lifted := liftQuotes(text)
 	colors := badSpanColors(lifted)

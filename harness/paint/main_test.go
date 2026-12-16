@@ -48,7 +48,7 @@ func TestHighlightBecomesBlackOnYellow(t *testing.T) {
 	if err != nil {
 		t.Skip("bat missing:", err)
 	}
-	got, ok := paint([]string{"A ==marked== word."}, nil, env)
+	got, ok := paint([]string{"A ==marked== word."}, env)
 	if !ok || !strings.Contains(got[0], highlightOn) {
 		t.Fatalf("got %q", got)
 	}

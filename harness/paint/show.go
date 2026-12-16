@@ -117,7 +117,7 @@ func rendered(text string) (string, []finding) {
 		return unseal(shown), found
 	}
 	lines := strings.Split(shown, "\n")
-	painted, ok := paint(lines, nil, env)
+	painted, ok := paint(lines, env)
 	if !ok {
 		return unseal(shown), found
 	}

@@ -20,37 +20,108 @@ func holdCells(text string) string {
 	lines := strings.Split(text, "\n")
 	var open []string
 	columns := 0 // of the table the line is in, 0 outside one
-	for i, line := range lines {
+	for i := 0; i < len(lines); i++ {
+		if gridLine(lines[i]) && (i == 0 || !gridLine(lines[i-1])) && !codeOpen(open) {
+			lines = pipeGrid(lines, i, open)
+		}
+		line := lines[i]
 		after := stillOpen([]string{line}, open)
 		code := codeOpen(open) || codeOpen(after)
-		row := !code && strings.Contains(line, "|")
 		open = after
-		if !row {
+		body := strings.TrimSpace(line)
+		switch {
+		case code:
 			columns = 0
-			if !code {
-				lines[i] = holdTicks(line, shown)
+		case !strings.Contains(line, "|"), columns == 0 && (i+1 == len(lines) || !looseRule.MatchString(lines[i+1]) || !strings.Contains(lines[i+1], "|")):
+			columns = 0
+			lines[i] = holdTicks(line, shown)
+		case columns > 0 && looseRule.MatchString(line):
+			lines[i] = indentOf(line) + "|" + strings.Trim(body, "|") + "|"
+		default:
+			if columns == 0 {
+				columns = strings.Count(strings.Trim(strings.TrimSpace(lines[i+1]), "|"), "|") + 1
 			}
-			continue
-		}
-		indent, body := indentOf(line), strings.TrimSpace(line)
-		if columns > 0 && looseRule.MatchString(line) {
-			lines[i] = indent + "|" + strings.Trim(body, "|") + "|"
-			continue
-		}
-		if columns == 0 {
-			if i+1 == len(lines) || !looseRule.MatchString(lines[i+1]) || !strings.Contains(lines[i+1], "|") {
-				lines[i] = holdTicks(line, shown)
-				continue
+			cells := splitRow(body, columns)
+			for k, c := range cells {
+				cells[k] = holdLone(holdText(strings.TrimSpace(c), shown))
 			}
-			columns = strings.Count(strings.Trim(strings.TrimSpace(lines[i+1]), "|"), "|") + 1
+			lines[i] = indentOf(line) + "| " + strings.Join(cells, " | ") + " |"
 		}
-		cells := splitRow(body, columns)
-		for k, c := range cells {
-			cells[k] = holdLone(holdText(strings.TrimSpace(c), shown))
-		}
-		lines[i] = indent + "| " + strings.Join(cells, " | ") + " |"
 	}
 	return strings.Join(lines, "\n")
+}
+
+// gridLine is whether line can be one of a grid table.
+func gridLine(line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), "|") || gridEdge.MatchString(line)
+}
+
+// pipeGrid writes the grid table that starts at lines[i] as a pipe table when it
+// is wider than its place, so that its cells wrap as any other's. A grid with no
+// header gets an empty one, which is not drawn.
+func pipeGrid(lines []string, i int, open []string) []string {
+	if !gridEdge.MatchString(lines[i]) {
+		return lines
+	}
+	end, wide, head := i, false, 0
+	urls := refURLs(lines)
+	for ; end < len(lines) && gridLine(lines[end]); end++ {
+		wide = wide || cols(strings.TrimRight(inlineRefs(lines[end], urls), " ")) > roomIn(open)
+		if strings.Contains(lines[end], "=") && gridEdge.MatchString(lines[end]) && head == 0 && end > i {
+			head = end
+		}
+	}
+	if !wide || !gridEdge.MatchString(lines[end-1]) || end < i+3 {
+		return lines
+	}
+	indent, edge := indentOf(lines[i]), strings.TrimSpace(lines[i])
+	columns := strings.Count(edge, "+") - 1
+	rule := edge // a grid with no header has its alignment in its first line
+	var rows []string
+	if head > 0 {
+		rule = strings.TrimSpace(lines[head])
+	} else {
+		rows = append(rows, indent+"|"+strings.Repeat("  |", columns))
+	}
+	cells := make([]string, columns)
+	for _, line := range lines[i+1 : end] {
+		if !gridEdge.MatchString(line) {
+			for k, c := range cutGrid(strings.TrimSpace(line), edge) {
+				cells[k] = strings.TrimSpace(cells[k] + " " + strings.TrimSpace(c))
+			}
+			continue
+		}
+		rows = append(rows, indent+"| "+strings.Join(cells, " | ")+" |")
+		cells = make([]string, columns)
+	}
+	rule = strings.NewReplacer("+", "|", "=", "-").Replace(rule)
+	rows = append(rows[:1:1], append([]string{indent + rule}, rows[1:]...)...)
+	return append(lines[:i:i], append(rows, lines[end:]...)...)
+}
+
+// cutGrid is the cells of a line of a grid table, each | in one sealed. They
+// end under the + signs of edge; a line drawn askew is split at its pipes.
+func cutGrid(line, edge string) []string {
+	var cells []string
+	cell, at := "", 0
+	for _, g := range glyphs(line) {
+		corner := at < len(edge) && edge[at] == '+'
+		switch {
+		case corner && g != "|":
+			return splitRow(line, strings.Count(edge, "+")-1)
+		case corner && at > 0:
+			cells, cell = append(cells, cell), ""
+		case g == "|" && at > 0 && !strings.HasSuffix(cell, `\`):
+			cell += seal(g)
+		case at > 0:
+			cell += g
+		}
+		at += cols(g)
+	}
+	if at != len(edge) {
+		return splitRow(line, strings.Count(edge, "+")-1)
+	}
+	return cells
 }
 
 // pieceAt is the size of what stands at the start of text and a | cannot end,
@@ -91,14 +162,30 @@ func pieceAt(text string) (kind byte, size int) {
 	return 0, one
 }
 
-// splitRow is the cells of a table row, as many as it has columns. Pandoc drops
-// the cells past the last column; here the last one keeps their text.
+// splitRow is the cells of a table row, as many as it has columns. Every | not
+// escaped is a border; only when that gives too many cells may code or math
+// hold one, as pandoc reads it. The last cell keeps the text past it.
 func splitRow(row string, columns int) []string {
 	row = strings.TrimPrefix(row, "|")
+	cells := cutRow(row, false)
+	if len(cells) > columns {
+		cells = cutRow(row, true)
+	}
+	for len(cells) < columns {
+		cells = append(cells, "")
+	}
+	return append(cells[:columns-1:columns-1], strings.Join(cells[columns-1:], "|"))
+}
+
+// cutRow cuts row at each | not escaped, nor, with whole, in code or math.
+func cutRow(row string, whole bool) []string {
 	var cells []string
 	last := 0
 	for i := 0; i < len(row); {
-		_, size := pieceAt(row[i:])
+		size := 1
+		if whole || row[i] == '\\' {
+			_, size = pieceAt(row[i:])
+		}
 		if i += size; row[i-1] == '|' && size == 1 {
 			cells = append(cells, row[last:i-1])
 			last = i
@@ -107,10 +194,7 @@ func splitRow(row string, columns int) []string {
 	if last < len(row) {
 		cells = append(cells, row[last:])
 	}
-	for len(cells) < columns {
-		cells = append(cells, "")
-	}
-	return append(cells[:columns-1:columns-1], strings.Join(cells[columns-1:], "|"))
+	return cells
 }
 
 // holdText holds each | of a cell, and each backtick that marks no code. Code
@@ -182,17 +266,39 @@ var (
 	keptEdges = regexp.MustCompile(`\^\[([^\[\]]+)\]|<(https?://[^>\s]+)>|\^([^\s^\[]+)\^|~([^\s~]+)~`)
 )
 
+// loneMarks are the characters of a cell that holdLone seals when they pair
+// with nothing.
+const loneMarks = "$*_~=^[]{}<>"
+
 // holdLone holds each marker of a cell that pairs with no other in it.
 // holdText comes first: every backtick left is code's.
 func holdLone(cell string) string {
+	if !strings.ContainsAny(cell, loneMarks) {
+		return cell
+	}
+	kept := pairedMarks(cell)
+	keepBrackets(cell, kept)
+	var b strings.Builder
+	for i := range len(cell) {
+		if !kept[i] && strings.IndexByte(loneMarks, cell[i]) >= 0 {
+			b.WriteString(seal(cell[i : i+1]))
+		} else {
+			b.WriteByte(cell[i])
+		}
+	}
+	return b.String()
+}
+
+// pairedMarks is, for each byte of cell, whether it is in markup that is kept
+// whole or in the markers around some text.
+func pairedMarks(cell string) []bool {
 	kept := make([]bool, len(cell))
 	keep := func(from, to int) {
 		for i := from; i < to; i++ {
 			kept[i] = true
 		}
 	}
-	whole := keptWhole.FindAllStringIndex(cell, -1)
-	for _, m := range whole {
+	for _, m := range keptWhole.FindAllStringIndex(cell, -1) {
 		keep(m[0], m[1])
 	}
 	for _, e := range emphases([]string{cell}) {
@@ -211,27 +317,23 @@ func holdLone(cell string) string {
 		keep(m[0], m[2])
 		keep(m[3], m[1])
 	}
-	var brackets []int
-	for i := 0; i < len(cell); i++ {
+	return kept
+}
+
+// keepBrackets keeps each pair of plain brackets around some text.
+func keepBrackets(cell string, kept []bool) {
+	var open []int
+	for i := range len(cell) {
 		switch {
 		case kept[i]:
 		case cell[i] == '[':
-			brackets = append(brackets, i)
-		case cell[i] == ']' && len(brackets) > 0:
-			from := brackets[len(brackets)-1]
-			brackets = brackets[:len(brackets)-1]
+			open = append(open, i)
+		case cell[i] == ']' && len(open) > 0:
+			from := open[len(open)-1]
+			open = open[:len(open)-1]
 			if strings.TrimSpace(cell[from+1:i]) != "" {
 				kept[from], kept[i] = true, true
 			}
 		}
 	}
-	var b strings.Builder
-	for i := range len(cell) {
-		if !kept[i] && strings.IndexByte("$*_~=^[]{}<>", cell[i]) >= 0 {
-			b.WriteString(seal(cell[i : i+1]))
-		} else {
-			b.WriteByte(cell[i])
-		}
-	}
-	return b.String()
 }

@@ -105,7 +105,7 @@ func units(cell string, room int, shown bool) []unit {
 		case whole != "":
 			out = append(out, unit{text: whole, width: width})
 		default:
-			whole = glyph.FindString(cell[i:])
+			whole = glyphAt(cell[i:])
 			out = append(out, unit{text: whole, width: cols(whole)})
 		}
 		i += len(whole)
@@ -141,10 +141,19 @@ func pieces(text, mark string, room int) []unit {
 // glyph is a character with the marks, skin tone or joined signs after it.
 var glyph = regexp.MustCompile(`(?s)^.(?:[\x{FE0F}\p{Mn}\p{Me}\x{1F3FB}-\x{1F3FF}]|\x{200D}.)*`)
 
+// glyphAt is the first glyph of text. One ASCII character before another needs
+// no pattern, which is the usual case by far.
+func glyphAt(text string) string {
+	if text[0] < 128 && (len(text) == 1 || text[1] < 128) {
+		return text[:1]
+	}
+	return glyph.FindString(text)
+}
+
 func glyphs(text string) []string {
 	var out []string
 	for ; text != ""; text = text[len(out[len(out)-1]):] {
-		out = append(out, glyph.FindString(text))
+		out = append(out, glyphAt(text))
 	}
 	return out
 }
@@ -163,6 +172,10 @@ func measure(cell string, shown bool) (all, longest int) {
 	}
 	return all, longest
 }
+
+// sameWord ends a line of a cell, its markers shown, whose word goes on in the
+// next: a sealed space, which drawRow puts in place of the one at the border.
+var sameWord = seal(" ")
 
 // wrapCell breaks a cell into lines of at most width columns, at spaces where
 // it can. What wraps, a span, code, math or emphasis, is closed and opened
@@ -211,6 +224,9 @@ func wrapCell(cell string, width int, shown bool) []string {
 		}
 		for cut := breakAt(all[i:end], width-used); i < end; i++ {
 			if cut <= 0 && used > 0 { // a word longer than the column
+				if shown {
+					line += sameWord
+				}
 				next()
 				cut = breakAt(all[i:end], width)
 			}
@@ -288,6 +304,7 @@ func noteLinks(cell string, width int, notes *[]string) string {
 // table has too many.
 func allot(widest, longest []int, room int) (widths []int, fits bool) {
 	room -= 3*len(widest) + 1 // borders and padding
+	whole := room
 	words := func(k int) int { return max(min(longest[k], shortCell), leastCell) }
 	for k, w := range widest {
 		if w > shortCell {
@@ -302,22 +319,15 @@ func allot(widest, longest []int, room int) (widths []int, fits bool) {
 			room += cut
 		}
 	}
-	fits = true
-	for ; room < 0; room++ { // take from the widest
-		most := 0
-		for k, w := range widths {
-			if w > widths[most] {
-				most = k
-			}
-		}
-		if widths[most] <= leastCell {
+	if room < 0 {
+		if room = 0; !narrowTo(widths, whole, leastCell) {
 			return nil, false
 		}
-		widths[most]--
-		fits = fits && widths[most] >= min(longest[most], tightCell)
 	}
+	fits = true
 	lack := 0
 	for k, w := range widest {
+		fits = fits && widths[k] >= min(longest[k], tightCell)
 		lack += max(w-widths[k], 0)
 	}
 	for k, w := range widest {
@@ -328,12 +338,57 @@ func allot(widest, longest []int, room int) (widths []int, fits bool) {
 	return widths, fits
 }
 
+// narrowTo takes from the widest of widths until they add up to room. It is
+// false when that needs one under least.
+func narrowTo(widths []int, room, least int) bool {
+	for _, w := range widths {
+		room -= w
+	}
+	for ; room < 0; room++ {
+		most := 0
+		for k, w := range widths {
+			if w > widths[most] {
+				most = k
+			}
+		}
+		if widths[most] <= least {
+			return false
+		}
+		widths[most]--
+	}
+	return true
+}
+
 // fitTable redraws a pipe table wider than room as a grid table whose cells
 // wrap, with the notes of its URLs under it. ok is false when a column is too
 // narrow to read; a table with too many columns comes back as it is.
 func fitTable(table []string, room int, shown bool) (drawn []string, ok bool) {
-	var rows [][]string
-	var widest, longest []int
+	rows, widest, longest := measureTable(table, shown)
+	aligns := alignsOf(table[1], len(widest))
+	total := 3*len(widest) + 1
+	for _, w := range widest {
+		total += w
+	}
+	if total <= room && !shown {
+		return table, true
+	}
+	if total <= room { // padded here: the tools count some glyphs otherwise
+		for _, cells := range rows {
+			drawn = append(drawn, drawRow(cells, widest, aligns))
+		}
+		return append([]string{drawn[0], ruleRow(widest, aligns, "-", "|")}, drawn[1:]...), true
+	}
+	// Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
+	widths, ok := allot(widest, longest, room-4)
+	if widths == nil {
+		return table, false
+	}
+	return drawGrid(rows, widths, aligns, shown), ok
+}
+
+// measureTable is the cells of each row of a pipe table, and the widest cell
+// and longest word of each column.
+func measureTable(table []string, shown bool) (rows [][]string, widest, longest []int) {
 	for r, line := range table {
 		if r == 1 {
 			continue
@@ -349,55 +404,45 @@ func fitTable(table []string, room int, shown bool) (drawn []string, ok bool) {
 		}
 		rows = append(rows, cells)
 	}
-	aligns := alignsOf(table[1], len(widest))
-	total := 3*len(widest) + 1
-	for _, w := range widest {
-		total += w
-	}
-	if total <= room {
-		if !shown {
-			return table, true
-		}
-		for _, cells := range rows { // padded here: the tools count some glyphs otherwise
-			drawn = append(drawn, drawRow(cells, widest, aligns))
-		}
-		return append([]string{drawn[0], ruleRow(widest, aligns, "-", "|")}, drawn[1:]...), true
-	}
-	// Claude Code indents a reply 2 columns; 2 more spare, so a row never wraps
-	widths, ok := allot(widest, longest, room-4)
-	if widths == nil {
-		return table, false
-	}
-	var notes []string
+	return rows, widest, longest
+}
+
+// drawGrid draws rows, the header first, as a grid table with the notes of its
+// URLs under it. A header with no text is left out.
+func drawGrid(rows [][]string, widths []int, aligns []string, shown bool) []string {
+	var drawn, notes []string
 	border := ruleRow(widths, alignsOf("", len(widths)), "-", "+")
-	for r, cells := range rows {
-		wrapped, height := make([][]string, len(widths)), 1
-		for k, c := range cells {
-			if !shown {
-				c = noteLinks(c, widths[k], &notes)
+	if strings.Join(rows[0], "") == "" {
+		drawn = append(drawn, ruleRow(widths, aligns, "-", "+"))
+	} else {
+		drawn = append(append(drawn, border), wrapRow(rows[0], widths, aligns, shown, &notes)...)
+		drawn = append(drawn, ruleRow(widths, aligns, "=", "+"))
+	}
+	for _, cells := range rows[1:] {
+		drawn = append(append(drawn, wrapRow(cells, widths, aligns, shown, &notes)...), border)
+	}
+	return append(drawn, notes...)
+}
+
+// wrapRow is the lines of one row of a grid table, its long URLs put in notes.
+func wrapRow(cells []string, widths []int, aligns []string, shown bool, notes *[]string) []string {
+	var rows [][]string
+	for k, c := range cells {
+		if !shown {
+			c = noteLinks(c, widths[k], notes)
+		}
+		for n, line := range wrapCell(c, widths[k], shown) {
+			if n == len(rows) {
+				rows = append(rows, make([]string, len(widths)))
 			}
-			wrapped[k] = wrapCell(c, widths[k], shown)
-			height = max(height, len(wrapped[k]))
-		}
-		if r == 0 {
-			drawn = append(drawn, border)
-		}
-		for n := range height {
-			row := make([]string, len(widths))
-			for k := range wrapped {
-				if n < len(wrapped[k]) {
-					row[k] = wrapped[k][n]
-				}
-			}
-			drawn = append(drawn, drawRow(row, widths, aligns))
-		}
-		if r == 0 {
-			drawn = append(drawn, ruleRow(widths, aligns, "=", "+"))
-		} else {
-			drawn = append(drawn, border)
+			rows[n][k] = line
 		}
 	}
-	return append(drawn, notes...), ok
+	var drawn []string
+	for _, row := range rows {
+		drawn = append(drawn, drawRow(row, widths, aligns))
+	}
+	return drawn
 }
 
 // alignsOf reads the alignment of each column off the line under the header of
@@ -438,8 +483,12 @@ func drawRow(cells []string, widths []int, aligns []string) string {
 		if k < len(cells) {
 			c = cells[k]
 		}
+		c, goesOn := strings.CutSuffix(c, sameWord)
 		before, after := padding(w-cols(c), aligns[k])
-		line += " " + before + c + after + " |"
+		if after += " "; goesOn {
+			after = sameWord + after[1:]
+		}
+		line += " " + before + c + after + "|"
 	}
 	return line
 }
@@ -530,7 +579,9 @@ func fitHeadings(text string) string {
 		if quotes != "" {
 			room, next = limit-len(quotes)-len(m[1])-1, "\n"+quotes+strings.Repeat(" ", len(m[1])+1)
 		}
-		if !shown {
+		if shown {
+			title = unseal(title)
+		} else {
 			title = attrsAtEnd.ReplaceAllString(title, "") // {#id .class} is a marker
 		}
 		var notes []string
@@ -538,7 +589,7 @@ func fitHeadings(text string) string {
 			if !shown {
 				title = noteLinks(title, room, &notes)
 			}
-			title = strings.Join(wrapCell(title, room, shown), next)
+			title = strings.ReplaceAll(strings.Join(wrapCell(title, room, shown), next), sameWord, "")
 		}
 		out = append(append(out, quotes+m[1]+" "+title), notes...)
 	}
