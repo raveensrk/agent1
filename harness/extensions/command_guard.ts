@@ -506,7 +506,7 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				...own,
 				"  timeout 180 bun test",
 				"  timeout 900 swift test",
-				"  timeout 60 python3 harness/tests/test_lint.py   # agent1 tests need no pytest",
+				"  timeout 180 pytest harness/tests/test_lint.py",
 			].join("\n"),
 		};
 	}

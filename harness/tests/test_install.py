@@ -130,6 +130,14 @@ class Installer(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse((self.home / ".claude").exists())
 
+    def test_missing_pytest_is_reported_with_the_install_command(self):
+        self.assertNotIn("missing   pytest", self.run_script("install.py").stdout)
+        self.env["PATH"] = "/usr/bin:/bin"
+        done = self.run_script("install.py")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("missing   pytest", done.stdout)
+        self.assertIn("brew install pytest", done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

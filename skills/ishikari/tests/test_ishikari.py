@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for ishikari.py, run on an invented repo under an invented home.
 
-Run: timeout 120 python3 -m pytest -q skills/ishikari/tests/test_ishikari.py
+Run: timeout 120 pytest -q skills/ishikari/tests/test_ishikari.py
 No pytest: timeout 120 python3 skills/ishikari/tests/test_ishikari.py
 """
 from __future__ import annotations

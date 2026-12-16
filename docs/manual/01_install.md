@@ -3,6 +3,11 @@
 Installing agent1 is four steps: clone it, register it with your harnesses, point
 your agent at the rules, and turn on the git hooks.
 
+agent1 needs `pytest` to run its tests. `~/dot/install.sh --packages --apply`
+installs it; without the dotfiles, use `brew install pytest` on macOS or
+`sudo apt install python3-pytest` on Debian and Ubuntu. `install.py` reports it
+when it is missing.
+
 ## 1. Clone
 
 ```bash

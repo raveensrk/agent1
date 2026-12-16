@@ -182,7 +182,7 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 	assert.doesNotMatch(pytest, /grep|curl/);
 	// the fix names the typed command, bounded, not only another runner's
 	assert.match(pytest, /^  timeout 180 python3 -m pytest tests\/$/m);
-	assert.match(pytest, /timeout 60 python3 harness\/tests\/test_lint\.py/);
+	assert.match(pytest, /timeout 180 pytest harness\/tests\/test_lint\.py/);
 	const grep = commandBlock("grep -rn foo .") ?? "";
 	assert.match(grep, /111s/);
 	assert.doesNotMatch(grep, /curl/);

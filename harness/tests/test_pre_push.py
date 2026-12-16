@@ -1,6 +1,6 @@
 """Tests for harness/githooks/pre-push, through real `git push` runs to local bare repos.
 
-Run: timeout 120 python3 -m pytest -q harness/tests/test_pre_push.py
+Run: timeout 120 pytest -q harness/tests/test_pre_push.py
 """
 import os
 import subprocess

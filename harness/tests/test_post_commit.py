@@ -1,6 +1,6 @@
 """Tests for harness/githooks/post-commit, through real `git commit` runs.
 
-Run: timeout 120 python3 -m pytest -q harness/tests/test_post_commit.py
+Run: timeout 120 pytest -q harness/tests/test_post_commit.py
 """
 import os
 import stat

@@ -24,6 +24,8 @@
           (pilot) and harness/paint (agent1-paint, the reply painter) are
           built into ~/.local/bin. A missing toolchain skips that build.
   patch   scripts/pi_timeout_label.py patches pi's timeout label.
+  needs   pytest runs the tests; a missing one is reported, not installed.
+          ~/dot/install.sh --packages installs it.
   skills  config/external_skills.json lists skills from other GitHub repos,
           each pinned to one commit, copied into ~/.agents/skills and
           ~/.claude/skills.
@@ -39,6 +41,7 @@ The mechanics live in harness/install_lib.py, shared by every repo that
 ships skills.
 """
 import os
+import shutil
 import subprocess
 import sys
 
@@ -94,7 +97,18 @@ def patch_pi(run, opts):
         run.conflicts += 1
 
 
+def after(run, opts):
+    """Report a missing pytest, then patch pi."""
+    if not opts.uninstall and not shutil.which("pytest"):
+        run.conflicts += 1
+        run.say("missing", "pytest", "the tests need it; run: brew install pytest "
+                "(Debian, Ubuntu: sudo apt install python3-pytest)")
+    patch_pi(run, opts)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["help"]:
+        sys.argv[1] = "--help"
     sys.exit(install_lib.main(REPO, sys.argv[1:], skills=install_lib.load(SKILLS)["skills"],
                               merges=MERGES, copies=COPIES, builds=BUILDS, retired=RETIRED,
-                              plugins=["~/.agents"], after=patch_pi))
+                              plugins=["~/.agents"], after=after))

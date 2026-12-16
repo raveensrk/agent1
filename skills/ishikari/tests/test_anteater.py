@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for anteater.py, on invented transcripts under an invented home.
 
-Run: timeout 120 python3 -m pytest -q skills/ishikari/tests/test_anteater.py
+Run: timeout 120 pytest -q skills/ishikari/tests/test_anteater.py
 No pytest: timeout 120 python3 skills/ishikari/tests/test_anteater.py
 """
 from __future__ import annotations

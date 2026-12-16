@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for pinned.py, run on an invented home holding invented repos.
 
-Run: timeout 120 python3 -m pytest -q skills/relayout/tests/test_pinned.py
+Run: timeout 120 pytest -q skills/relayout/tests/test_pinned.py
 No pytest: timeout 120 python3 skills/relayout/tests/test_pinned.py
 """
 from __future__ import annotations
