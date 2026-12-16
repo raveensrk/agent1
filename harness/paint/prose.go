@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -12,12 +13,17 @@ import (
 // and horizontal rules. Code blocks and inline code are left as written.
 func prose(text string) string {
 	lines := strings.Split(text, "\n")
-	var out, notes []string
-	var open []string
-	dropBlank := false
+	var out, open []string
+	type footnote struct {
+		number int
+		lines  []string
+	}
+	var notes []footnote
+	dropBlank, inNote := false, false
 	urls := refURLs(lines)
 	numbered, example := 0, 0
 	lettered := false // inside a lettered item, whose marker is drawn a column shorter
+	around := 0       // the blocks open around that item, or around the last numbered one
 	refs := map[string]int{}
 	note := func(id string) int {
 		if n, ok := refs[id]; ok {
@@ -34,8 +40,10 @@ func prose(text string) string {
 			out = out[:len(out)-1]
 		}
 		out = append(out, "", "\x1b[38;2;88;88;88m"+strings.Repeat("─", 20)+"\x1b[0m")
-		out = append(out, notes...)
-		notes = nil
+		sort.SliceStable(notes, func(a, b int) bool { return notes[a].number < notes[b].number })
+		for _, n := range notes {
+			out = append(out, sup(fmt.Sprint(n.number))+" "+strings.Join(n.lines, "\n"))
+		}
 	}
 	// inline styles a line's text: the body's and a footnote's alike
 	inline := func(line string) string {
@@ -47,7 +55,8 @@ func prose(text string) string {
 			})
 			t = inlineNote.ReplaceAllStringFunc(t, func(s string) string {
 				n := note(fmt.Sprintf("inline-%d", len(refs)))
-				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(n)), inlineNote.FindStringSubmatch(s)[1]))
+				text := inlineNote.FindStringSubmatch(s)[1]
+				notes = append(notes, footnote{n, strings.Split(strings.Join(wrapCell(text, limit-4, false), "\n  "), "\n")})
 				return sup(fmt.Sprint(n))
 			})
 			t = inlineMath.ReplaceAllStringFunc(t, func(s string) string { return mathOn + math(texSpaces(s[1:len(s)-1])) + dimOff })
@@ -57,11 +66,6 @@ func prose(text string) string {
 				return m[1] + sub(m[2])
 			})
 			t = smallCaps.ReplaceAllStringFunc(t, func(s string) string { return caps(smallCaps.FindStringSubmatch(s)[1]) })
-			t = statusSpan.ReplaceAllStringFunc(t, func(s string) string {
-				m := statusSpan.FindStringSubmatch(s)
-				return statusOn[strings.ToLower(m[2])] + m[1] + dimOff
-			})
-			t = classSpan.ReplaceAllString(t, "$1")
 			t = citation.ReplaceAllStringFunc(t, func(s string) string {
 				return dimOn + "(" + strings.ReplaceAll(s[1:len(s)-1], "@", "") + ")" + dimOff
 			})
@@ -76,6 +80,23 @@ func prose(text string) string {
 		}
 		code := strings.HasPrefix(top, "`") || strings.HasPrefix(top, "~")
 		next := stillOpen([]string{line}, open)
+		if inNote && !code {
+			if strings.HasPrefix(line, "    ") || strings.TrimSpace(line) != "" && !paraEnd.MatchString(line) && strings.TrimSpace(lines[i-1]) != "" {
+				last := &notes[len(notes)-1]
+				if strings.TrimSpace(lines[i-1]) == "" {
+					last.lines = append(last.lines, "")
+				}
+				last.lines = append(last.lines, "  "+inline(strings.TrimSpace(line)))
+				dropBlank = true
+				continue
+			}
+			inNote = strings.TrimSpace(line) == ""
+		}
+		// a list item goes on until a line at the margin that starts no item
+		inside := len(open) > around || strings.HasPrefix(line, " ") || strings.HasPrefix(line, cellBar) || strings.TrimSpace(line) == ""
+		if lettered && !code && len(open) == around && strings.HasPrefix(line, "    ") {
+			line = line[1:] // its nested lines move in by the column the marker lost
+		}
 		switch {
 		case code:
 		case top == "$$":
@@ -90,9 +111,11 @@ func prose(text string) string {
 				break
 			}
 			if m := footDef.FindStringSubmatch(line); m != nil {
-				notes = append(notes, fmt.Sprintf("%s %s", sup(fmt.Sprint(note(m[1]))), inline(m[2])))
+				n := note(m[1])
+				text := inline(m[2])
+				notes = append(notes, footnote{n, []string{text}})
 				open = next
-				dropBlank = true // the note moves to the end: its blank line goes too
+				inNote, dropBlank = true, true // the note moves to the end: its blank line goes too
 				continue
 			}
 			if refDef.MatchString(line) {
@@ -106,15 +129,14 @@ func prose(text string) string {
 			if autoItem.MatchString(line) {
 				numbered++
 				line = autoItem.ReplaceAllString(line, fmt.Sprintf("${1}%d.", numbered))
-			} else if strings.TrimSpace(line) != "" {
+				around = len(open)
+			} else if !inside {
 				numbered = 0
 			}
 			if letterItem.MatchString(line) {
-				lettered = true
+				lettered, around = true, len(open)
 				line = letterItem.ReplaceAllString(line, "$1 ") // A.  needs two spaces in pandoc; drawn, one, as 1. has
-			} else if lettered && strings.HasPrefix(line, "    ") {
-				line = line[1:] // its nested lines move in by the column the marker lost
-			} else if strings.TrimSpace(line) != "" {
+			} else if !inside {
 				lettered = false
 			}
 			line = exampleItem.ReplaceAllStringFunc(line, func(s string) string {
@@ -125,14 +147,17 @@ func prose(text string) string {
 				line = termOn + strings.TrimSpace(line) + dimOff // bold white: bold alone is yellow, an example title's color
 			}
 			line = defLine.ReplaceAllString(line, "  "+dimOn+"│"+dimOff+" ")
-			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "") {
+			if rule.MatchString(line) && (i == 0 || strings.TrimSpace(lines[i-1]) == "" || divOpen.MatchString(lines[i-1])) {
 				line = strings.Repeat("─", 40)
 			} else if m := bullet.FindStringSubmatch(line); m != nil {
 				mark := "•"
 				if m[1] != "" {
 					mark = "◦" // a nested item
 				}
-				line = m[1] + mark + line[len(m[0])-1:]
+				line = m[1] + mark + line[len(m[1])+1:]
+			}
+			if strings.HasSuffix(line, `\`) && !strings.HasSuffix(line, `\\`) {
+				line = line[:len(line)-1] // a line break
 			}
 			if hex := textColor(open); hex != "" && !divOpen.MatchString(line) && !divEnd.MatchString(line) {
 				line = divColorLine(line, hex)
@@ -194,11 +219,15 @@ const (
 	errorOn = "\ue009"
 	okOn    = "\ue00a"
 	termOn  = "\ue00b"
-	// in a heading only; \ue00d and \ue00e are linkSpace and joint, \ue013 to \ue01d are tables and code
+	// in a heading only; \ue00d and \ue00e are linkSpace and joint, \ue013 to
+	// \ue01d tables and quotes, \ue100 to \ue17f sealed text
 	italicOn = "\ue00f"
 	boldOn   = "\ue010"
 	bothOn   = "\ue011"
 	codeOn   = "\ue012"
+	strikeOn = "\ue01f"
+	highOn   = "\ue020"
+	goesOn   = "\ue01e" // starts a line of a heading that goes on from the one before
 
 	colorOn = "\ue00c" // then six hex digits and colorOn again: a true color span
 )
@@ -215,6 +244,8 @@ var marks = strings.NewReplacer(
 	warnOn, "\x1b[38;2;255;215;95m",
 	errorOn, "\x1b[38;2;255;95;95m",
 	okOn, "\x1b[38;2;95;215;95m",
+	strikeOn, "\x1b[9;38;2;188;188;188m",
+	highOn, "\x1b["+highlightOn,
 	termOn, "\x1b[1;38;2;238;238;238m",
 	joint, "",
 	codeOn, "\x1b[38;2;255;175;135;48;2;58;58;58m", // as inline code in the body
@@ -239,21 +270,19 @@ func styled(line string) string {
 
 var (
 	inlineCode  = regexp.MustCompile("`[^`]*`")
-	linkDef     = regexp.MustCompile(`^((?:\s*>)*\s*)\[\^(` + linkNote + `\w+)\]: (\S+)$`)
+	linkDef     = regexp.MustCompile(`^(\s*)\[\^(` + linkNote + `\w+)\]: (\S+)$`)
 	footDef     = regexp.MustCompile(`^\[\^([^\]]+)\]:\s*(.*)$`)
 	refDef      = regexp.MustCompile(`^\s{0,3}\[([^\]^]+)\]:\s+(\S+)`)
 	refLink     = regexp.MustCompile(`\[([^\]]+)\]\[([^\]]*)\]`)
-	footRef     = regexp.MustCompile(`\[\^([^\]]+)\]`)
+	footRef     = regexp.MustCompile("\\[\\^([^\\[\\]\\s`<>^]+)\\]")
 	inlineNote  = regexp.MustCompile(`\^\[([^\]]+)\]`)
 	inlineMath  = regexp.MustCompile(`\$[^\s$][^$]*[^\s$\\]\$|\$[^\s$]\$`)
 	supRun      = regexp.MustCompile(`\^[^\s^\[]+\^`)
 	subRun      = regexp.MustCompile(`(^|[^~])~([^\s~]+)~`)
 	smallCaps   = regexp.MustCompile(`\[([^\]]+)\]\{\.smallcaps\}`)
-	classSpan   = regexp.MustCompile(`\[([^\]]+)\]\{[^}]*\}`)
-	statusSpan  = regexp.MustCompile(`(?i)\[([^\]]+)\]\{\.(note|warning|error|danger|success)\}`)
 	citation    = regexp.MustCompile(`\[@[^\]]+\]`)
 	bareLink    = regexp.MustCompile(`<(https?://[^>\s]+)>`)
-	bullet      = regexp.MustCompile(`^(\s*)[-*+] `)
+	bullet      = regexp.MustCompile(`^(\s*)[-*+](?: |$)`)
 	taskOpen    = regexp.MustCompile(`^(\s*)[-*+] \[ \] `)
 	taskDone    = regexp.MustCompile(`^(\s*)[-*+] \[[xX]\] `)
 	autoItem    = regexp.MustCompile(`^(\s*)#\.`)

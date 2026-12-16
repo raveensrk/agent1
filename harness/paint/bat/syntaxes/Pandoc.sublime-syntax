@@ -143,7 +143,14 @@ contexts:
         2: punctuation.definition.markup.pandoc
         3: markup.status.note.pandoc markup.bold.pandoc
         4: punctuation.definition.markup.pandoc
-    - match: '^\s*:::+.*$'
+    # A quote, as the painter hands it over: see quotes.go.
+    - match: '^\s*::: \x{E018}$'
+      scope: markup.div.pandoc
+      push: div_quote
+    - match: '^\s*:::+\s*[^\s:].*$'
+      scope: markup.div.pandoc
+      push: div_other
+    - match: '^\s*:::+\s*$'
       scope: markup.div.pandoc
     - match: '^(#\s+)'
       captures: {1: punctuation.definition.markup.pandoc}
@@ -229,6 +236,17 @@ contexts:
       scope: markup.div.pandoc
       pop: true
     - include: main
+  div_quote:
+    - meta_content_scope: markup.quote.pandoc
+    - match: '^\s*:::\x{E019}$'
+      scope: markup.div.pandoc
+      pop: true
+    - include: main
+  div_other:
+    - match: '^\s*:::+\s*$'
+      scope: markup.div.pandoc
+      pop: true
+    - include: main
   question:
     - meta_scope: markup.question.pandoc
     - match: '^#{1,6}\s+'
@@ -252,7 +270,7 @@ contexts:
     - include: eol
     - include: inline
   grid_head:
-    - match: '^\s*\+=[=:+]*\+\s*$'
+    - match: '^\s*\+:?=[=:+]*\+\s*$'
       scope: punctuation.definition.table.pandoc.header
       set: table_body
     - match: '^\s*\+[-:+]+\+\s*$'

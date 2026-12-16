@@ -192,15 +192,21 @@ func spanMarks(line, on string) string {
 		b.WriteString(plain(line[last:m[0]]))
 		last = m[1]
 		body := line[m[2]:m[3]]
-		if hex, _ := spanColor(line[m[4]:m[5]]); hex == "" {
-			b.WriteString("[" + spanMarks(body, on) + line[m[3]:m[1]]) // drawn later, by prose
-		} else if body != "" {
-			own := colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
-			b.WriteString(own + spanMarks(body, own) + dimOff)
-		} else {
-			continue
+		attrs := line[m[4]:m[5]]
+		own := statusOn[strings.ToLower(strings.TrimPrefix(attrs, "."))]
+		if hex, _ := spanColor(attrs); hex != "" {
+			own = colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
 		}
-		b.WriteString(on)
+		switch {
+		case body == "":
+			continue
+		case attrs == ".smallcaps":
+			b.WriteString("[" + spanMarks(body, on) + line[m[3]:m[1]] + on) // drawn later, by prose
+		case own == "": // a class with no look
+			b.WriteString(spanMarks(body, on))
+		default:
+			b.WriteString(own + spanMarks(body, own) + dimOff + on)
+		}
 	}
 	return b.String() + plain(line[last:])
 }
@@ -210,7 +216,7 @@ func spanMarks(line, on string) string {
 // by what shows, never splits a word, and never sees the span's code (it
 // drops the space after inline code inside a span).
 const (
-	tokenBase   = 0xF0000
+	tokenBase   = 0x100001
 	tokenFiller = '\U00100000'
 )
 
@@ -300,15 +306,24 @@ type held struct {
 	attrs []string
 }
 
-// holdSpans replaces each span's words with tokens, outside code fences.
+// holdSpans replaces each span's words with tokens, outside code fences. With
+// the markers shown they are words of it too.
 func holdSpans(text string) (string, held) {
 	var h held
+	shown := asWritten()
 	text = outsideFences(text, func(line string) string {
 		var b strings.Builder
 		last := 0
 		for _, m := range spansOutsideCode(line) {
-			h.attrs = append(h.attrs, line[m[4]:m[5]])
-			words := spanWords(line[m[2]:m[3]], []int{len(h.attrs) - 1}, &h.attrs)
+			var words []spanWord
+			if shown {
+				for _, w := range word.FindAllString(line[m[0]:m[1]], -1) {
+					words = append(words, spanWord{{text: w}})
+				}
+			} else {
+				h.attrs = append(h.attrs, line[m[4]:m[5]])
+				words = spanWords(line[m[2]:m[3]], []int{len(h.attrs) - 1}, &h.attrs)
+			}
 			if len(words) == 0 {
 				continue
 			}
@@ -374,7 +389,7 @@ func restoreSpans(text string, h held) string {
 		i = skip(i)
 		for i+1 < len(rs) && rs[i] == ' ' {
 			u := at(i + 1)
-			if u < 0 || h.words[u][0].path[0] != h.words[t][0].path[0] {
+			if u < 0 || common(h.words[u][0].path, h.words[t][0].path) == 0 {
 				break
 			}
 			move(cur[:common(cur, h.words[u][0].path)])
@@ -389,26 +404,30 @@ func restoreSpans(text string, h held) string {
 
 // badSpanColors reports each span, outside code, that tries a color no list
 // holds: a color= that is not a hex, or a class in guessedColors.
-func badSpanColors(text string, add func(tool, rule string, line int, message string)) {
+func badSpanColors(text string) []finding {
+	var found []finding
 	var open []string
 	for i, line := range strings.Split(text, "\n") {
-		after := stillOpen([]string{line}, open)
-		if !inCode(open) && divOpen.MatchString(line) {
-			if _, bad := spanColor(divAttrs(line)); bad != "" {
-				add("agent1-paint", "unknown-span-color", i+1, fmt.Sprintf(
-					"unknown div color %s: use a class of %s, or color=#rrggbb or color=#rgb", bad, colorWords()))
+		report := func(kind, attrs string) {
+			if _, bad := spanColor(attrs); bad != "" {
+				found = append(found, finding{"agent1-paint", "unknown-span-color", i + 1, fmt.Sprintf(
+					"unknown %s color %s: use a class of %s, or color=#rrggbb or color=#rgb", kind, bad, colorWords()),
+					strings.TrimSpace(unseal(line))})
 			}
 		}
-		if len(open) == 0 && len(after) == 0 {
-			for _, m := range allSpans(line) {
-				if _, bad := spanColor(line[m[4]:m[5]]); bad != "" {
-					add("agent1-paint", "unknown-span-color", i+1, fmt.Sprintf(
-						"unknown span color %s: use a class of %s, or color=#rrggbb or color=#rgb", bad, colorWords()))
-				}
-			}
+		code := codeOpen(open)
+		open = stillOpen([]string{line}, open)
+		if code || codeOpen(open) {
+			continue
 		}
-		open = after
+		if divOpen.MatchString(line) {
+			report("div", divAttrs(line))
+		}
+		for _, m := range allSpans(line) {
+			report("span", line[m[4]:m[5]])
+		}
 	}
+	return found
 }
 
 var quotedLabel = regexp.MustCompile(`'(\[[^']*\])'`)
@@ -428,8 +447,21 @@ func labelInSpan(line, message string) bool {
 	return false
 }
 
-// wide reports whether r takes two terminal columns: East Asian Wide and
-// Fullwidth runes, by their main blocks.
+// wideSigns are the signs among the narrow ones below the East Asian blocks
+// that take two columns, such as ✅ and ⭐; ✓ and ⚠ take one.
+var wideSigns = &unicode.RangeTable{R16: []unicode.Range16{
+	{0x231A, 0x231B, 1}, {0x2329, 0x232A, 1}, {0x23E9, 0x23EC, 1}, {0x23F0, 0x23F0, 1}, {0x23F3, 0x23F3, 1},
+	{0x25FD, 0x25FE, 1}, {0x2614, 0x2615, 1}, {0x2630, 0x2637, 1}, {0x2648, 0x2653, 1}, {0x267F, 0x267F, 1},
+	{0x268A, 0x268F, 1}, {0x2693, 0x2693, 1}, {0x26A1, 0x26A1, 1}, {0x26AA, 0x26AB, 1}, {0x26BD, 0x26BE, 1},
+	{0x26C4, 0x26C5, 1}, {0x26CE, 0x26CE, 1}, {0x26D4, 0x26D4, 1}, {0x26EA, 0x26EA, 1}, {0x26F2, 0x26F3, 1},
+	{0x26F5, 0x26F5, 1}, {0x26FA, 0x26FA, 1}, {0x26FD, 0x26FD, 1}, {0x2705, 0x2705, 1}, {0x270A, 0x270B, 1},
+	{0x2728, 0x2728, 1}, {0x274C, 0x274C, 1}, {0x274E, 0x274E, 1}, {0x2753, 0x2755, 1}, {0x2757, 0x2757, 1},
+	{0x2795, 0x2797, 1}, {0x27B0, 0x27B0, 1}, {0x27BF, 0x27BF, 1}, {0x2B1B, 0x2B1C, 1}, {0x2B50, 0x2B50, 1},
+	{0x2B55, 0x2B55, 1},
+}}
+
+// wide reports whether r takes two terminal columns: emoji, and East Asian Wide
+// and Fullwidth runes by their main blocks.
 func wide(r rune) bool {
 	switch {
 	case r >= 0x1100 && r <= 0x115F, r >= 0x2E80 && r <= 0x303E,
@@ -438,7 +470,7 @@ func wide(r rune) bool {
 		r >= 0xA960 && r <= 0xA97F, r >= 0xAC00 && r <= 0xD7A3,
 		r >= 0xF900 && r <= 0xFAFF, r >= 0xFE30 && r <= 0xFE4F,
 		r >= 0xFF00 && r <= 0xFF60, r >= 0xFFE0 && r <= 0xFFE6,
-		r >= 0x20000 && r <= 0x3FFFD:
+		r >= 0x1F000 && r <= 0x3FFFD, unicode.Is(wideSigns, r):
 		return true
 	}
 	return false
@@ -448,7 +480,7 @@ func wide(r rune) bool {
 func unmarked(text string) string {
 	text = colorMark.ReplaceAllString(text, "")
 	return strings.Map(func(r rune) rune {
-		if r >= 0xE000 && r <= 0xE012 {
+		if r >= 0xE000 && r <= 0xE012 || r == 0xE01F || r == 0xE020 {
 			return -1
 		}
 		return r
@@ -514,24 +546,9 @@ func textColor(open []string) string {
 	return ""
 }
 
-// barDiv is the innermost open div that draws a bar: color divs draw none
-// and are passed over. "" when none, or a code or math block is innermost.
-func barDiv(open []string) string {
-	for i := len(open) - 1; i >= 0; i-- {
-		top := strings.TrimSpace(open[i])
-		if !strings.HasPrefix(top, ":::") {
-			return ""
-		}
-		if divHex(top) == "" {
-			return top
-		}
-	}
-	return ""
-}
-
 var (
-	leadIndent = regexp.MustCompile(`^\s*(>\s*)*`) // a quote's > stays first, so it is still drawn as a quote
-	ownDrawing = regexp.MustCompile(`^\s*(#{1,6}\s|\||[-+]{3,}|=+\s*$)`) // headings and tables draw themselves
+	leadIndent = regexp.MustCompile(`^\s*\x{E013}?(>\s*)*`) // a quote's > stays first, so it is still drawn as a quote
+	ownDrawing = regexp.MustCompile(`^\s*(#{1,6}\s|\||[-+─]{3,}|=+\s*$)`) // headings and tables draw themselves
 )
 
 // divColorLine colors a prose line of a color div: from after its indent,

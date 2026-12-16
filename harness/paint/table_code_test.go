@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -79,6 +80,18 @@ const narrowTable = "| ID     | Pri | Due        | Tags                 |\n" +
 	"| ------ | --- | ---------- | -------------------- |\n" +
 	"| `r1wb` | C   | 2026-12-03 | web, raveenkumar_com |\n"
 
+// paintHome is a sandbox home the tests share, so bat's cache is built once.
+var paintHome = sync.OnceValue(func() string {
+	dir, _ := os.MkdirTemp("", "paint")
+	return dir
+})
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	os.RemoveAll(paintHome())
+	os.Exit(code)
+}
+
 // paintedTable runs a table through the whole pipeline, painted by bat in a
 // sandbox home, and returns the lines a user sees: colors taken out, and the
 // backslashes escape adds dropped, as Claude Code's renderer drops them, with the hair space after a
@@ -87,7 +100,7 @@ func paintedTable(t *testing.T, in string) []string {
 	if _, err := exec.LookPath("bat"); err != nil {
 		t.Skip("bat not found")
 	}
-	t.Setenv("HOME", t.TempDir())
+	t.Setenv("HOME", paintHome())
 	text, _ := process(in)
 	out := ansi.ReplaceAllString(colored(text), "")
 	out = regexp.MustCompile(`\\(.)`).ReplaceAllString(out, "$1")
@@ -226,9 +239,9 @@ func TestTableTextInOwnCell(t *testing.T) {
 	for name, c := range map[string]struct{ in, bar, want string }{
 		"escaped pipe in a grid": {top + "| a \\| b | one |\n| " + filler + " | two |\n", "", "a | b ¦ one\n" + filler + " ¦ two"},
 		"code pipe in a grid":    {top + "| `a | b` | one |\n| " + filler + " | two |\n", "", "a | b ¦ one\n" + filler + " ¦ two"},
-		"dollars":                {top + "| $5 | 6$ |\n", "", "$5 ¦ 6$"},
-		"dollars in a grid":      {top + "| $5 | 6$ |\n| " + filler + " | two |\n", "", "$5 ¦ 6$\n" + filler + " ¦ two"},
-		"backticks":              {top + "| one ` tick | ``a`b`` |\n", "", "one ` tick ¦ a`b"},
+		"dollars":                {top + "| $5 | $6 |\n", "", "$5 ¦ $6"},
+		"dollars in a grid":      {top + "| $5 | $6 |\n| " + filler + " | two |\n", "", "$5 ¦ $6\n" + filler + " ¦ two"},
+		"backticks":              {top + "| one ` tick | ``a`b`` |\n", "", "one tick | ``ab`` ¦"},
 		"stars":                  {top + "| 2 *3 | 4* 5 |\n", "", "2 *3 ¦ 4* 5"},
 		"empty cell":             {top + "| `a | b` |  |\n", "", "a | b ¦"},
 		"wrapped color":          {top + "| one | some words [" + red + "]{.red} here |\n", "", "one ¦ some words " + red + " here"},
@@ -277,6 +290,191 @@ func TestQuoteAroundTable(t *testing.T) {
 	}
 }
 
+// inBars is the lines of text with a quote's bar in front.
+func inBars(lines []string) string {
+	return "│ " + strings.Join(lines, "\n│ ")
+}
+
+// TestQuoteDrawsMarkup checks every kind of block looks in a quote, a nested
+// one and one in a div as it does outside, behind the bars.
+func TestQuoteDrawsMarkup(t *testing.T) {
+	for name, in := range map[string]string{
+		"heading":    "# Top\n\n## Two *it*\n\nText.",
+		"lists":      "- one\n- two\n    - three\n\nText.\n\n1. a\n2. b\n\nText.\n\nA.  c\n    - d",
+		"tasks":      "- [ ] todo\n- [x] done",
+		"div":        "::: {.warning}\nCareful.\n\n- one\n:::\n\nAfter.",
+		"math":       "$$\nE = mc^2\n$$",
+		"rule":       "Above.\n\n---\n\nBelow.",
+		"rule first": "---\n\nBelow.",
+		"definition": "Term\n:   Meaning.",
+		"code":       "```sh\nls\n\n  > x | y\n```",
+		"table":      "| A | B |\n| --- | --: |\n| `a\\|b` | 1 |",
+		"item code":  "- ```sh\n  ls\n  ```\n- two",
+	} {
+		t.Run(name, func(t *testing.T) {
+			plain := paintedTable(t, in)
+			quote := "> " + strings.ReplaceAll(in, "\n", "\n> ")
+			if got, want := strings.Join(paintedTable(t, quote), "\n"), inBars(plain); got != want {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
+			}
+			nested := "> " + strings.ReplaceAll(quote, "\n", "\n> ")
+			if got, want := strings.Join(paintedTable(t, nested), "\n"), inBars(strings.Split(inBars(plain), "\n")); got != want {
+				t.Errorf("nested: got\n%s\nwant\n%s", got, want)
+			}
+			if got, want := strings.Join(paintedTable(t, "::: {.note}\n"+quote+"\n:::"), "\n"), inBars(strings.Split(inBars(plain), "\n")); got != want {
+				t.Errorf("in a div: got\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// TestBarsWithinLimit checks long text behind bars, and a long heading, wrap
+// within the limit.
+func TestBarsWithinLimit(t *testing.T) {
+	for _, in := range []string{
+		"> ::: {.note}\n> " + words(40) + "\n>\n> - " + words(40) + "\n>\n> > # " + words(40) + "\n> :::",
+		"::: {.note}\n" + words(40) + "\n:::\n\n## " + words(19) + " **" + words(9) + "** `a b`",
+		"Text.[^1]^[" + words(40) + "]\n\n[^1]: " + words(40),
+	} {
+		for _, line := range paintedTable(t, in) {
+			if cols(line) > limit || strings.Contains(line, "*") {
+				t.Errorf("%d columns: %s", cols(line), line)
+			}
+		}
+	}
+}
+
+// TestItemStartsWithBlock checks a list item that starts with code or a quote
+// has its marker in front of the bar.
+func TestItemStartsWithBlock(t *testing.T) {
+	for in, want := range map[string]string{
+		"- ```sh\n  ls\n    -l\n  ```\n- two":           "• ┃ ls\n  ┃   -l\n\n• two",
+		"1. ~~~\n   ls\n   ~~~":                         "1. ┃ ls",
+		"> - ```sh\n>   ls\n>   ```":                   "│ • ┃ ls",
+		"- > a\n  > b\n- two":                          "• │ a b\n\n• two",
+		"- text\n\n  ```sh\n  ls\n  ```\n\n  > quote": "• text\n\n  ┃ ls\n\n  │ quote",
+		"- ```\n  ```\n- two":                          "•\n\n• two",
+	} {
+		got := strings.Join(paintedTable(t, in), "\n")
+		if strings.ReplaceAll(got, "• \n", "•\n") != want {
+			t.Errorf("%q: got\n%s\nwant\n%s", in, got, want)
+		}
+	}
+}
+
+// TestTableAlignment checks :--, --: and :-: are honoured, on each line of a
+// cell that wraps too.
+func TestTableAlignment(t *testing.T) {
+	got := strings.Join(paintedTable(t, "| Left | Right | Middle | None |\n|:--|--:|:-:|---|\n| a | b | c | d |\n"), "\n")
+	if !strings.Contains(got, "│ Left │ Right │ Middle │ None │") || !strings.Contains(got, "│ a    │     b │   c    │ d    │") {
+		t.Errorf("not aligned:\n%s", got)
+	}
+	lines := paintedTable(t, "| R | M |\n|--:|:-:|\n| "+words(12)+" | "+words(13)+" |\n")
+	straight(t, lines)
+	for _, line := range lines[3 : len(lines)-1] {
+		cells := strings.Split(line, "│")
+		if !strings.HasSuffix(cells[1], "word ") || strings.HasSuffix(cells[1], "  ") {
+			t.Errorf("not at the right: %s", line)
+		}
+		left, right := len(cells[2])-len(strings.TrimLeft(cells[2], " ")), len(cells[2])-len(strings.TrimRight(cells[2], " "))
+		if right-left > 1 || left > right {
+			t.Errorf("not in the middle: %s", line)
+		}
+	}
+}
+
+// TestMarkupStaysInCell checks markup never pairs across a border, and a row
+// is split where pandoc's pipe_tables splits it.
+func TestMarkupStaysInCell(t *testing.T) {
+	const top = "| A | B |\n| --- | --- |\n"
+	for in, want := range map[string]string{
+		"| **✅{.red} >_[ | ]{.red}$>#`` |":              "**✅{.red} >_[ ¦ ]{.red}$>#``",
+		"| **b c***x{.red}\\` | ✅ |\n| {.red}{.red} | |^2^[http://a.b==]a |": "b c*x{.red}` ¦ ✅\n{.red}{.red} ¦ |^2a",
+		"| [a | b]{.red} |":    "[a ¦ b]{.red}",
+		"| ~~a | b~~ ==c |":    "~~a ¦ b~~ ==c",
+		"| a ` b | c ` d |":    "a b | c d ¦",
+		"| `` | `x` |":         "`|x` ¦",
+		"| `x|y` | ` |":        "x|y ¦ `",
+		"| \\` | ` |":          "` ¦ `",
+		"| $a | b$ | c |":      "a|b ¦ c",
+		"| $5 | US$6 |":        "$5 ¦ US$6",
+		"| \\a | C:\\x\\y.z |": "\\a ¦ C:\\x\\y.z",
+	} {
+		lines := paintedTable(t, top+in+"\n")
+		for k, line := range lines {
+			if strings.HasPrefix(line, "└") { // notes follow
+				lines = lines[:k+1]
+				break
+			}
+		}
+		straight(t, lines)
+		got := strings.NewReplacer("¹", "").Replace(cellsShown(lines, ""))
+		if strings.TrimSpace(got) != strings.TrimSpace("A ¦ B\n"+want) {
+			t.Errorf("%s: cells\n%s\nwant\n%s", in, got, want)
+		}
+	}
+}
+
+// TestTableWithMarkersShown checks a narrow and a wrapped table keep every
+// marker as written, in straight rows within the limit.
+func TestTableWithMarkersShown(t *testing.T) {
+	cell := "``a`b`` [red]{.red} **bold** c \\| d `x|y` ⚠️ " + words(20)
+	for _, in := range []string{
+		"| A | B |\n| --- | --: |\n| ``a`b`` ⚠️ | c \\| d |\n",
+		"| A | B |\n| --- | --: |\n| " + cell + " | $x^2$ |\n",
+		"> | A | B |\n> | --- | --: |\n> | " + cell + " | $x^2$ |\n",
+	} {
+		need(t, "bat")
+		t.Setenv("HOME", t.TempDir())
+		if err := writeSettings(settings{Markers: "show"}); err != nil {
+			t.Fatal(err)
+		}
+		text, _ := process(in)
+		out := ansi.ReplaceAllString(colored(text), "")
+		out = regexp.MustCompile(`\\(.)`).ReplaceAllString(out, "$1")
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		for _, line := range lines {
+			if cols(line) != cols(lines[0]) || cols(line) > limit {
+				t.Errorf("row is %d columns, the first %d: %s", cols(line), cols(lines[0]), line)
+			}
+		}
+		if !strings.Contains(out, "``a`b``") || !strings.Contains(out, `c \| d`) {
+			t.Errorf("not as written:\n%s", out)
+		}
+	}
+}
+
+// TestCellBreaks checks a formula breaks between its tokens, and a path after
+// a / - _ or . near the edge.
+func TestCellBreaks(t *testing.T) {
+	formula := "$" + strings.Repeat(`\alpha+x^{12}\cdot`, 12) + "$"
+	for _, line := range wrapCell(formula, 11, false) {
+		if got := math(strings.Trim(line, "$")); strings.ContainsAny(got, `\{}^`) || cols(got) > 11 {
+			t.Errorf("broken inside a token: %q", line)
+		}
+	}
+	path := "/home/demo/some_project/source-files/file.name.txt"
+	if got, want := strings.Join(wrapCell(path, 16, false), "\n"), "/home/demo/some_\nproject/source-\nfiles/file.name.\ntxt"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if got := wrapCell(strings.Repeat("a", 5)+"/"+strings.Repeat("b", 30), 16, false)[0]; len(got) != 16 {
+		t.Errorf("broke far from the edge: %q", got)
+	}
+}
+
+// TestTableInListKeepsIndent checks a table in a list item stands under its
+// text, and a table without outer borders is drawn as any other.
+func TestTableInListKeepsIndent(t *testing.T) {
+	lines := paintedTable(t, "- a\n\n  | A | B |\n  | --- | --- |\n  | 1 | 2 |\n")
+	straight(t, lines[2:])
+	if !strings.HasPrefix(lines[2], "  ┌") {
+		t.Errorf("indent lost: %s", lines[2])
+	}
+	if got := cellsShown(paintedTable(t, "a | b\n--|--:\n1 | `x|y`\n"), ""); got != "a ¦ b\n1 ¦ x|y" {
+		t.Errorf("cells:\n%s", got)
+	}
+}
+
 // TestTableURLNotes checks a URL too long for its column goes whole under the
 // table, with its number in the cell, in a quote and a div too, and that the
 // notes of the reply count on.
@@ -318,7 +516,7 @@ func TestCodeBlockAsWritten(t *testing.T) {
 		{"nested quote", "> > ```text\n", "> > ", "> > ```\n", "│ │ ┃ "},
 		{"quote in a div", "::: {.note}\n> ```text\n", "> ", "> ```\n:::\n", "│ │ ┃ "},
 		{"div", "::: {.note}\n```text\n", "", "```\n:::\n", "│ ┃ "},
-		{"list item", "- ```text\n", "  ", "  ```\n", "┃   "},
+		{"list item", "- ```text\n", "  ", "  ```\n", "  ┃ "},
 	} {
 		lines := append([]string{}, code...)
 		if c.name == "tildes" {
@@ -326,7 +524,7 @@ func TestCodeBlockAsWritten(t *testing.T) {
 		}
 		text, _ := process("Before.\n\n" + c.before + c.lead + strings.Join(lines, "\n"+c.lead) + "\n" + c.after + "\nAfter **it**.\n")
 		got := regexp.MustCompile(`\\([\\`+"`"+`*_#>|~\[\]<])`).ReplaceAllString(ansi.ReplaceAllString(colored(text), ""), "$1")
-		got = strings.ReplaceAll(got, "┃ \n", c.bar[strings.Index(c.bar, "┃"):]+"\n") // a blank line has no indent
+		got = strings.Replace(got, "• ┃", "  ┃", 1)
 		if want := c.bar + strings.Join(lines, "\n"+c.bar) + "\n"; !strings.Contains(got, want) {
 			t.Errorf("%s: got\n%s\nwant\n%s", c.name, got, want)
 		}
@@ -371,5 +569,15 @@ func TestCodeKeepsBackslash(t *testing.T) {
 		if !strings.Contains(out, `a\\`) || strings.Contains(out, `3 \\`) {
 			t.Errorf("%q painted as %q", in, out)
 		}
+	}
+}
+
+// TestPrivateCharactersInReply checks a reply that holds the painter's own
+// marks neither breaks it nor shows them.
+func TestPrivateCharactersInReply(t *testing.T) {
+	in := "a \ue014 [b\U00100001]{.red} \ue018\n\n::: \ue018\n:::\ue019\n\n```\n\ue014\ue113\n```\n\nicon \ue0a0\n"
+	out := strings.Join(paintedTable(t, in), "\n")
+	if !strings.Contains(out, "icon \ue0a0") || ours.MatchString(out) {
+		t.Errorf("got %q", out)
 	}
 }

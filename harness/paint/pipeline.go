@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // The rules of rumdl that clash with the reply rules: a first line that must
@@ -60,28 +61,14 @@ func tool(input, name string, args ...string) (string, bool) {
 
 var lettered = regexp.MustCompile(`^(\s*(?:>\s*)*[A-Z]\.) (\S)`)
 
-// outsideCode applies change to each line that is not in a fenced code block.
-func outsideCode(text string, change func(string) string) string {
-	lines := strings.Split(text, "\n")
-	var open []string
-	for i, line := range lines {
-		after := stillOpen([]string{line}, open)
-		if len(open) == 0 && len(after) == 0 {
-			lines[i] = change(line)
-		}
-		open = after
-	}
-	return strings.Join(lines, "\n")
-}
-
 // fixLettered gives a lettered list marker its second space: `A. x` is not a
 // list in Pandoc Markdown, `A.  x` is.
 func fixLettered(text string) string {
-	return outsideCode(text, func(line string) string { return lettered.ReplaceAllString(line, "$1  $2") })
+	return outsideFences(text, func(line string) string { return lettered.ReplaceAllString(line, "$1  $2") })
 }
 
 func fix(text string) string {
-	text = fixLettered(holdCells(sealCode(text)))
+	text = lowerQuotes(fixLettered(holdCells(sealCode(text))))
 	if fixed, ok := tool(text, "rumdl", append([]string{"fmt", "--quiet"}, rumdlArgs...)...); ok && strings.TrimSpace(fixed) != "" {
 		return fixed
 	}
@@ -101,7 +88,7 @@ func lint(text string) []finding {
 	add := func(tool, rule string, line int, message string) {
 		at := ""
 		if line >= 1 && line <= len(lines) {
-			at = strings.TrimSpace(restoreCells(lines[line-1]))
+			at = strings.TrimSpace(unseal(lines[line-1]))
 		}
 		found = append(found, finding{tool, rule, line, message, at})
 	}
@@ -134,37 +121,100 @@ func lint(text string) []finding {
 			}
 		}
 	}
-	badSpanColors(text, add)
-	return found
+	lifted := liftQuotes(text)
+	colors := badSpanColors(lifted)
+	relocate(colors, lifted, text)
+	return append(found, colors...)
 }
 
 // format lays the reply out within the limit: Panache when it is installed,
-// this program's own wrap when it is not.
+// this program's own wrap when it is not, or where a bar takes room.
 func format(text string) (string, []finding) {
-	urls := refURLs(strings.Split(text, "\n"))
-	text = outsideFences(text, func(line string) string {
-		if strings.HasPrefix(line[len(lead.FindString(line)):], "|") {
+	lifted := liftQuotes(text)
+	urls := refURLs(strings.Split(lifted, "\n"))
+	lifted = outsideFences(lifted, func(line string) string {
+		if strings.HasPrefix(strings.TrimSpace(line), "|") {
 			return inlineRefs(line, urls) // a table is sized by the URL it will show
 		}
 		return line
 	})
-	text = holdLinks(joinSpanLines(text))
-	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
 	// spans go to panache as tokens of their visible width: see holdSpans
-	held, words := holdSpans(text)
-	if out, ok := tool(held, "panache", args...); ok && strings.TrimSpace(out) != "" {
-		text = restoreSpans(out, words)
-	} else {
-		text = strings.Join(wrap(strings.Split(text, "\n"), nil), "\n")
+	held, words := holdSpans(holdLinks(joinSpanLines(lifted)))
+	args := append([]string{"format", "-o", fmt.Sprintf("line-width=%d", limit), "-o", "wrap=reflow"}, panacheArgs...)
+	if out, ok := tool(lowerQuotes(held), "panache", args...); ok && strings.TrimSpace(out) != "" {
+		held = liftQuotes(out)
 	}
-	return fitTables(closeWraps(restoreLinks(text)))
+	laid := closeWraps(restoreLinks(restoreSpans(narrow(held), words)))
+	shown, found := fitTables(laid)
+	relocate(found, laid, text)
+	return joinItems(lowerQuotes(shown)), found
 }
 
 // process runs the whole pipeline: the text to show, and what a program could
-// not fix.
+// not fix, at its line of text.
 func process(text string) (string, []finding) {
 	fixed := fix(text)
 	found := lint(fixed)
 	shown, tables := format(fixed)
-	return shown, append(found, tables...)
+	found = append(found, tables...)
+	relocate(found, fixed, text)
+	return shown, found
+}
+
+// relocate moves findings from the lines of now to those of before, the text it
+// was made from. Lines with the same letters and digits, in the same order, are
+// the same; one that changed stands after the last such line before it.
+func relocate(found []finding, now, before string) {
+	a, b := lineKeys(now), lineKeys(before)
+	if len(found) == 0 || now == before || len(a)*len(b) > 5e7 { // too long to compare
+		return
+	}
+	same := make([][]int32, len(a)+1) // the most lines a[i:] and b[j:] share
+	for i := range same {
+		same[i] = make([]int32, len(b)+1)
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if same[i][j] = max(same[i+1][j], same[i][j+1]); a[i] == b[j] {
+				same[i][j] = same[i+1][j+1] + 1
+			}
+		}
+	}
+	at := make([]int, len(a))
+	for i, j := 0, 0; i < len(a); {
+		switch {
+		case j < len(b) && a[i] == b[j]:
+			at[i] = j + 1
+			i, j = i+1, j+1
+		case j < len(b) && same[i][j+1] > same[i+1][j]:
+			j++
+		default:
+			at[i] = min(j+1, len(b))
+			i++
+		}
+	}
+	for k, f := range found {
+		if f.Line >= 1 && f.Line <= len(at) {
+			found[k].Line = at[f.Line-1]
+		}
+	}
+}
+
+// lineKeys is what each line of text keeps whatever a tool does to its layout.
+func lineKeys(text string) []string {
+	lines := strings.Split(unseal(text), "\n")
+	for i, line := range lines {
+		line = strings.TrimSpace(line[len(quoteLeads.FindString(line)):])
+		line = line[len(item.FindString(line)):] // a list may be numbered again
+		lines[i] = strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return r
+			}
+			return -1
+		}, line)
+		if lines[i] == "" && strings.TrimSpace(line) != "" {
+			lines[i] = "-"
+		}
+	}
+	return lines
 }

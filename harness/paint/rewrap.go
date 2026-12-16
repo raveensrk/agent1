@@ -74,6 +74,7 @@ type emphasis struct {
 // isMark reports whether r is punctuation to the flanking rules; prose's own
 // marks count as it too.
 func isMark(r rune) bool {
+	r = unsealed(r)
 	return unicode.IsPunct(r) || unicode.IsSymbol(r) || r >= 0xE000 && r <= 0xE0FF
 }
 
@@ -140,31 +141,43 @@ func emphases(lines []string) []emphasis {
 // closeWraps closes each emphasis that wraps at the end of its line, and
 // opens it again on the next, so every line stands alone.
 func closeWraps(text string) string {
-	lines := strings.Split(text, "\n")
-	var open []string
-	start := 0
-	flush := func(end int) {
-		if end-start > 1 {
-			closeParagraph(lines[start:end])
-		}
-		start = end
+	if asWritten() {
+		return text
 	}
-	for i, line := range lines {
+	return eachParagraph(text, func(lines, _ []string) []string {
+		closeParagraph(lines)
+		return lines
+	})
+}
+
+// eachParagraph applies change to the lines of each paragraph or list item of
+// text. change is also given the blocks open around them.
+func eachParagraph(text string, change func(lines, open []string) []string) string {
+	var out, open, paragraph []string
+	flush := func() {
+		if len(paragraph) > 0 {
+			out = append(out, change(paragraph, open)...)
+		}
+		paragraph = nil
+	}
+	for _, line := range strings.Split(text, "\n") {
 		after := stillOpen([]string{line}, open)
 		rest := line[len(lead.FindString(line)):]
+		starts := item.MatchString(rest)
 		switch {
-		case codeOpen(open) || codeOpen(after) || paraEnd.MatchString(rest) || ownDrawing.MatchString(line):
-			flush(i)
-			if !item.MatchString(rest) || codeOpen(open) {
-				start = i + 1 // not prose: no paragraph starts here
-			}
-		case item.MatchString(rest) || defLine.MatchString(rest):
-			flush(i)
+		case codeOpen(open) || codeOpen(after) || ownDrawing.MatchString(line) || refDef.MatchString(line) || paraEnd.MatchString(rest) && !starts:
+			flush()
+			out = append(out, line) // not prose
+		case starts:
+			flush()
+			fallthrough
+		default:
+			paragraph = append(paragraph, line)
 		}
 		open = after
 	}
-	flush(len(lines))
-	return strings.Join(lines, "\n")
+	flush()
+	return strings.Join(out, "\n")
 }
 
 func closeParagraph(lines []string) {
@@ -206,20 +219,26 @@ func closeParagraph(lines []string) {
 // read as one run; styled takes it out.
 const joint = "\ue00e"
 
+// scripts is a note's number, math, a superscript or a subscript.
+var scripts = regexp.MustCompile(footRef.String() + `|` + inlineMath.String() + `|\^[^\s^\[]+\^|~[^\s~]+~`)
+
 // segmentEdge is what stays outside a run's markers at each end: spaces.
 var segmentEdge = regexp.MustCompile(`^(\s*)(.*?)(\s*)$`)
 
 // flatEmphasis rewrites bold and italic that nest as runs side by side, since
-// bat reads no emphasis inside emphasis: **a *b* c** becomes
-// **a** ***b*** **c**. Inline code and links are left out of the runs too, as
-// each has its own look. A line with none of these stays as it is.
+// bat reads no markup inside emphasis: **a *b* c** becomes
+// **a** ***b*** **c**. Inline code, links, math, scripts, strikeout and
+// highlights are left out of the runs too, as each has its own look. A line with none of these stays as it is.
 func flatEmphasis(line string) string {
 	line = plainLinkText(line)
 	holes := append(inlineCode.FindAllStringIndex(line, -1), linksOutsideCode(line)...)
+	holes = append(holes, scripts.FindAllStringIndex(line, -1)...)
 	var pairs []emphasis
 	for _, e := range emphases([]string{line}) {
 		if e.mark[0] == '*' || e.mark[0] == '_' {
 			pairs = append(pairs, e)
+		} else {
+			holes = append(holes, []int{e.fromCol, e.toCol + len(e.mark)})
 		}
 	}
 	nested := false
@@ -350,16 +369,23 @@ func headingMarks(text string) string {
 	var b strings.Builder
 	last := 0
 	for _, e := range emphases([]string{text}) {
-		if e.mark[0] != '*' && e.mark[0] != '_' || e.fromCol < last {
+		if e.fromCol < last {
 			continue
 		}
 		on := []string{italicOn, boldOn, bothOn}[len(e.mark)-1]
+		switch e.mark {
+		case "~~":
+			on = strikeOn
+		case "==":
+			on = highOn
+		}
 		b.WriteString(text[last:e.fromCol] + on + text[e.fromCol+len(e.mark):e.toCol] + dimOff)
 		last = e.toCol + len(e.mark)
 	}
 	text = b.String() + text[last:]
 	text = outside(inlineCode, text, func(t string) string {
-		return headingLink.ReplaceAllString(t, linkOn+"$1"+linkOff+dimOn+" ($2)"+dimOff)
+		t = headingLink.ReplaceAllString(t, linkOn+"$1"+linkOff+dimOn+" ($2)"+dimOff)
+		return escaped.ReplaceAllString(t, "$1")
 	})
 	return inlineCode.ReplaceAllStringFunc(text, func(c string) string {
 		return codeOn + strings.Trim(c, "`") + dimOff

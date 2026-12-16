@@ -40,6 +40,7 @@ import (
 	"strings"
 	"os/signal"
 	"syscall"
+	"unicode"
 	"time"
 )
 
@@ -152,6 +153,13 @@ func setEnabled(on bool) error {
 // markersHidden: the reply is rendered, its Markdown markers left out.
 func markersHidden() bool { return readSettings().Markers != "show" }
 
+// asWritten: the reply is shown with its markers, as the switch says or because
+// there is no bat to paint it.
+func asWritten() bool {
+	_, err := exec.LookPath("bat")
+	return err != nil || !markersHidden()
+}
+
 // batEnv writes the carried syntax and theme under the cache folder and has
 // bat compile them, once per version of this program's copy. It returns the
 // environment that points bat at that private setup, so the user's own bat
@@ -215,10 +223,14 @@ var (
 func stillOpen(lines []string, open []string) []string {
 	open = append([]string{}, open...)
 	for _, line := range lines {
-		text, mark, top := strings.TrimSpace(line), fence.FindStringSubmatch(line), ""
+		top := ""
 		if len(open) > 0 {
 			top = strings.TrimSpace(open[len(open)-1])
 		}
+		if !codeOpen(open) {
+			_, line = splitItem(line)
+		}
+		text, mark := strings.TrimSpace(line), fence.FindStringSubmatch(line)
 		switch {
 		case top == "$$":
 			if text == "$$" {
@@ -229,9 +241,15 @@ func stillOpen(lines []string, open []string) []string {
 			if mark != nil && text == mark[1] && mark[1][0] == top[0] && len(mark[1]) >= len(fence.FindStringSubmatch(top)[1]) {
 				open = open[:len(open)-1]
 			}
+		case text == quoteEnd: // a div left open in the quote ends too
+			for top != quoteOpen && len(open) > 1 {
+				open = open[:len(open)-1]
+				top = strings.TrimSpace(open[len(open)-1])
+			}
+			open = open[:max(len(open)-1, 0)]
 		case mark != nil || text == "$$" || divOpen.MatchString(line):
 			open = append(open, line)
-		case top != "" && divEnd.MatchString(line):
+		case top != "" && top != quoteOpen && divEnd.MatchString(line):
 			open = open[:len(open)-1]
 		}
 	}
@@ -270,7 +288,7 @@ func paint(lines []string, open []string, env []string) ([]string, bool) {
 
 var (
 	ansi    = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-	url     = regexp.MustCompile(`https?://[^\s<>)\]]+`)
+	url     = regexp.MustCompile(`https?://[^\s<>)\]\\]+`)
 	marker  = regexp.MustCompile("[\\\\`*_#>|~\\[\\]<]")
 	urlEdge = regexp.MustCompile(`(https?://[^\s\x1b]+)(\x1b)`)
 )
@@ -392,7 +410,7 @@ func show(out io.Writer, text string) {
 
 // colored has bat paint the whole reply. Unpainted text comes back as it is.
 func colored(text string) string {
-	raw := restoreCells(text)
+	raw := unseal(text)
 	if _, err := exec.LookPath("bat"); err != nil {
 		return raw
 	}
@@ -402,88 +420,127 @@ func colored(text string) string {
 	}
 	hide := markersHidden()
 	if hide {
-		text = prose(markTables(liftCode(text)))
+		text = prose(markTables(fitHeadings(bareCode(lift(text, true)))))
 	} else {
-		text = raw
+		text = fitHeadings(raw)
 	}
 	lines := strings.Split(text, "\n")
-	painted, ok := paint(strings.Split(strings.ReplaceAll(text, quoteHeld, ""), "\n"), nil, env)
+	painted, ok := paint(lines, nil, env)
 	if !ok {
 		return raw // never the half rendered text, whose added ** would show
 	}
-	for i := range painted {
-		painted[i] = restoreCells(painted[i])
-	}
 	if hide {
-		drawBoxes(painted)
+		lines, painted = drawBoxes(lines, painted)
 	}
-	var out []string
-	var open []string
-	for i := 0; i < len(painted); i++ {
+	var out, open []string
+	item, depth := "", 0 // a list marker whose block starts on the next line, and how many blocks are around it
+	for i := 0; i < len(lines); i++ {
 		line := painted[i]
-		if len(open) == 0 {
-			if level, text := headingOf(lines, i); level > 0 {
-				if hide {
-					text = attrsAtEnd.ReplaceAllString(text, "") // {#id .class} is a marker
-					text = headingMarks(text)
-				}
-				out = append(out, headingBox(level, text)...)
-				if level <= 2 && !heading.MatchString(lines[i]) {
-					open = stillOpen(lines[i:i+2], open)
+		if !codeOpen(open) {
+			if level, title := headingOf(lines, i); level > 0 {
+				if !heading.MatchString(lines[i]) {
 					i++ // the setext underline is drawn by the box
-					continue
 				}
-				open = stillOpen(lines[i:i+1], open)
+				parts := []string{title}
+				for ; i+1 < len(lines) && strings.Contains(lines[i+1], goesOn); i++ {
+					_, title = headingOf(lines, i+1)
+					parts = append(parts, strings.TrimPrefix(title, goesOn))
+				}
+				for k := range parts {
+					if hide {
+						parts[k] = unseal(headingMarks(parts[k]))
+					}
+				}
+				for _, row := range headingBox(level, parts...) {
+					if hide {
+						row = bars(open, false) + row
+					}
+					out = append(out, row)
+				}
 				continue
 			}
 		}
-		if hide && fence.MatchString(lines[i]) {
-			was := len(open)
-			if now := stillOpen(lines[i:i+1], open); len(now) != was {
-				open = now // a code block's fence is a marker, hidden with its language, as pandoc does
-				continue
+		before := open
+		open = stillOpen(lines[i:i+1], open)
+		if !hide {
+			if strings.TrimSpace(line) != "" {
+				line = escape(line)
 			}
+			out = append(out, line)
+			continue
 		}
-		if hide && divFence.MatchString(line) {
-			open = stillOpen(lines[i:i+1], open)
-			continue // a div's ::: lines are markers too
-		}
-		if hide {
-			line = hideMarkers(line, inCode(open))
-			if strings.TrimSpace(ansi.ReplaceAllString(line, "")) == "" && strings.TrimSpace(lines[i]) != "" {
-				open = stillOpen(lines[i:i+1], open)
-				continue // a line that held only markers, such as $$
+		if len(open) != len(before) { // fences are markers, hidden with their language, as pandoc does
+			if len(open) < len(before) && item != "" { // the block was empty
+				out = append(out, bars(open, false)+item)
+				item = ""
 			}
+			continue
 		}
-		if strings.TrimSpace(line) != "" {
+		code := inCode(open)
+		line = unseal(hideMarkers(line, code))
+		blank := strings.TrimSpace(ansi.ReplaceAllString(line, "")) == ""
+		if !code && (blank && strings.TrimSpace(lines[i]) != "" || divEnd.MatchString(lines[i])) {
+			continue // it held only markers, or a ::: that closes nothing
+		}
+		if !blank {
 			line = escape(line)
 		}
-		if hide {
-			line = styled(line)
-			around, shown := open, strings.TrimSpace(lines[i]) != ""
-			if top := len(open) - 1; inCode(open) {
-				line = "\x1b[38;2;95;135;95m┃\x1b[0m " + line // the fences are hidden: a green bar marks the code
-				if n := strings.Count(open[top], quoteHeld); n > 0 {
-					line = quoteBars(n) + line
-				}
-				around, shown = open[:top], true
-			} else if top >= 0 && strings.TrimSpace(open[top]) == "$$" {
-				line = "\x1b[38;2;215;135;255m┋\x1b[0m " + line // display math: a dotted magenta bar, unlike code's
-				around, shown = open[:top], true
-			}
-			if div := barDiv(around); div != "" && shown { // a color div colors its text, with no bar of its own
-				bar := "│" // thin, as a quote's, in the status color
-				if divColor(div) == divGrey {
-					bar = "┆" // a div of any other class: dashed, unlike a quote's solid │
-				}
-				line = "\x1b[38;2;" + divColor(div) + "m" + bar + "\x1b[0m " + line // the div's ::: are hidden: a bar shows where it is
-			}
+		line = styled(line)
+		if !code && drawnItem.MatchString(unmarked(lines[i])) && i+1 < len(lines) &&
+			len(stillOpen(lines[i+1:i+2], open)) > len(open) && indentOf(lines[i+1]) != "" {
+			item, depth = line, len(open)
+			continue
 		}
-		out = append(out, line)
-		open = stillOpen(lines[i:i+1], open)
+		front := bars(open, blank)
+		if item != "" { // in place of the block's indent
+			around, indent := bars(open[:depth], false), indentOf(open[depth])
+			item += strings.Repeat(" ", max(len(indent)-cols(ansi.ReplaceAllString(item, "")), 0))
+			front = around + item + strings.TrimPrefix(front, around+indent)
+			item = ""
+		}
+		out = append(out, front+line)
 	}
 	return strings.Join(out, "\n")
 }
+
+// drawnItem is a list marker alone on its line, as prose draws it.
+var drawnItem = regexp.MustCompile(`^\s*(?:[•◦]|\d+[.)]|[A-Z][.)])\s*$`)
+
+// bars is what stands in front of a line inside the open blocks, outermost
+// first: one bar for each quote and each code or math block, after its indent.
+// A div's fences are hidden, so it gets one too, the innermost div's only, and
+// none on a blank line; a color div colors its text instead.
+func bars(open []string, blank bool) string {
+	var b strings.Builder
+	div := ""
+	for _, line := range open {
+		bar := ""
+		switch top := strings.TrimSpace(line); {
+		case top == quoteOpen:
+			bar = "\x1b[38;2;135;175;255m│\x1b[0m "
+		case top == "$$":
+			bar = "\x1b[38;2;215;135;255m┋\x1b[0m " // dotted, unlike code's
+		case !strings.HasPrefix(top, ":"):
+			bar = "\x1b[38;2;95;135;95m┃\x1b[0m "
+		case divHex(top) == "":
+			div = "\x1b[38;2;" + divColor(top) + "m│\x1b[0m "
+			if divColor(top) == divGrey { // a div of no status: dashed, unlike a quote's
+				div = strings.Replace(div, "│", "┆", 1)
+			}
+		}
+		if bar != "" {
+			b.WriteString(div + indentOf(line) + bar)
+			div = ""
+		}
+	}
+	if !blank {
+		b.WriteString(div)
+	}
+	return b.String()
+}
+
+// roomIn is the columns the bars of the open blocks leave a line.
+func roomIn(open []string) int { return limit - cols(ansi.ReplaceAllString(bars(open, false), "")) }
 
 var setextLine = regexp.MustCompile(`^(=+|-+)\s*$`)
 
@@ -528,18 +585,26 @@ var boxStyles = []boxStyle{
 	{"175;175;215", "", false, 0, "╭", "╮", "╰", "╯", "┄", "┆"},
 }
 
-// cols is how many terminal columns text takes: emoji take 2, a variation
-// selector none.
+// cols is how many terminal columns text takes. A combining mark takes none,
+// and neither does what an emoji is made of after its first part: a variation
+// selector, which widens a narrow sign such as ⚠, a skin tone, or a joined one.
 func cols(text string) int {
-	n := 0
+	n, last := 0, 0 // last is the columns of the sign before
+	joined := false
 	for _, r := range text {
 		switch {
-		case r == 0xFE0F:
-		case r >= 0x1F000 && r < tokenBase, r == 0x2B50, r >= 0x2600 && r <= 0x27BF, wide(r):
-			n += 2
+		case r == 0xFE0F && last == 1:
+			n, last = n+1, 2
+		case r == 0x200D:
+			joined = true
+			continue
+		case joined, r >= 0x1F3FB && r <= 0x1F3FF && last == 2, unicode.In(r, unicode.Mn, unicode.Me):
+		case wide(r):
+			n, last = n+2, 2
 		default:
-			n++
+			n, last = n+1, 1
 		}
+		joined = false
 	}
 	return n
 }
@@ -547,12 +612,14 @@ func cols(text string) int {
 // attrsAtEnd finds a heading's {#id .class} attributes, drawn dim.
 var attrsAtEnd = regexp.MustCompile(`\s\{[^}]*\}$`)
 
-// headingBox is the three lines that draw a heading of level in its box.
-func headingBox(level int, text string) []string {
+// headingBox is the lines that draw a heading of level in its box, parts being
+// the lines of its text.
+func headingBox(level int, parts ...string) []string {
 	st := boxStyles[min(level, len(boxStyles))-1]
-	marked := text
-	text = unmarked(text) // a span's marks take no columns
-	w := max(st.width, cols(text)+2) // each box fits its text
+	w := st.width
+	for _, text := range parts {
+		w = max(w, cols(unmarked(text))+2) // a span's marks take no columns
+	}
 	lead := " "
 	if st.fill != "" {
 		w += 2 // a filled box gets a little more room, on both sides
@@ -568,26 +635,23 @@ func headingBox(level int, text string) []string {
 		body = strings.TrimSuffix(body, "m") + ";48;2;" + st.fill + "m"
 	}
 	end := "\x1b[0m"
-	// the padding is no-break spaces: the mod trims a run's trailing spaces,
-	// and the fill would stop short of the right border
-	title, attrs := marked, ""
-	if m := attrsAtEnd.FindStringSubmatchIndex(marked); m != nil {
-		title, attrs = marked[:m[0]], marked[m[0]:]
-	}
-	title = headingStyle(title, st.color, st.bold)
-	// a span's reset gives the heading its own style back
-	title = styled(strings.ReplaceAll(strings.ReplaceAll(title, dimOff, end+body), linkOff, end+body))
 	dim := "\x1b[38;2;108;108;108m"
 	if st.fill != "" {
 		dim = "\x1b[38;2;108;108;108;48;2;" + st.fill + "m"
 	}
-	mid := escape(fg + st.v + end + body + lead + title + end + dim + attrs +
-		strings.Repeat("\u00a0", w-cols(text)-cols(lead)) + end + fg + st.v + end)
-	return []string{
-		fg + st.tl + strings.Repeat(st.h, w) + st.tr + end,
-		mid,
-		fg + st.bl + strings.Repeat(st.h, w) + st.br + end,
+	rows := []string{fg + st.tl + strings.Repeat(st.h, w) + st.tr + end}
+	for _, title := range parts {
+		room := w - cols(unmarked(title)) - cols(lead)
+		attrs := attrsAtEnd.FindString(title)
+		title = headingStyle(strings.TrimSuffix(title, attrs), st.color, st.bold)
+		// a span's reset gives the heading its own style back
+		title = styled(strings.ReplaceAll(strings.ReplaceAll(title, dimOff, end+body), linkOff, end+body))
+		// the padding is no-break spaces: the mod trims a run's trailing spaces,
+		// and the fill would stop short of the right border
+		rows = append(rows, escape(fg+st.v+end+body+lead+title+end+dim+attrs+
+			strings.Repeat("\u00a0", room)+end+fg+st.v+end))
 	}
+	return append(rows, fg+st.bl+strings.Repeat(st.h, w)+st.br+end)
 }
 
 // hook holds a reply back until its last batch, then runs the pipeline on the
@@ -794,16 +858,14 @@ func selfTestRun() int {
 }
 
 // The theme paints each hideable marker in a color of its own, a step off
-// its look, so the painter can find it in bat's output.
+// its look, so the painter can find it in bat's output, bold or not.
 var (
-	markerRun = regexp.MustCompile(`\x1b\[38;2;88;88;89m[^\x1b]*\x1b\[0m`)
-	escapeRun = regexp.MustCompile(`\x1b\[38;2;88;88;90m\\([^\x1b]*)\x1b\[0m`)
-	strikeRun = regexp.MustCompile(`\x1b\[38;2;128;128;129m`)
-	linkURL   = regexp.MustCompile(`\x1b\[38;2;128;128;130m([^\x1b]*)\x1b\[0m`)
-	divFence  = regexp.MustCompile(`^\x1b\[38;2;135;175;176m[^\x1b]*\x1b\[0m$`)
-	codeRun   = regexp.MustCompile(`\x1b\[38;2;255;175;135m`) // inline code: bat drops a theme's background
-	codeText  = regexp.MustCompile(`\x1b\[38;2;255;175;135m[^\x1b]*\x1b\[0m`)
-	quoteMark = regexp.MustCompile(`\x1b\[38;2;128;128;131m(?:>\s*)+\x1b\[0m`)
+	markerRun = regexp.MustCompile(`\x1b\[(?:\d;)*38;2;88;88;89m[^\x1b]*\x1b\[0m`)
+	escapeRun = regexp.MustCompile(`\x1b\[(?:\d;)*38;2;88;88;90m\\([^\x1b]*)\x1b\[0m`)
+	strikeRun = regexp.MustCompile(`\x1b\[(?:\d;)*38;2;128;128;129m`)
+	linkURL   = regexp.MustCompile(`\x1b\[(?:\d;)*38;2;128;128;130m([^\x1b]*)\x1b\[0m`)
+	codeRun   = regexp.MustCompile(`\x1b\[(?:\d;)*38;2;255;175;135m`) // inline code: bat drops a theme's background
+	codeText  = regexp.MustCompile(`\x1b\[(?:\d;)*38;2;255;175;135m[^\x1b]*\x1b\[0m`)
 	escaped   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|~^=:<>@$])")
 )
 
@@ -821,14 +883,7 @@ func hideMarkers(line string, code bool) string {
 		return outside(ansi, part, func(text string) string { return escaped.ReplaceAllString(text, "$1") })
 	})
 	line = codeRun.ReplaceAllString(line, "\x1b[38;2;255;175;135;48;2;58;58;58m")
-	line = strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
-	return quoteMark.ReplaceAllStringFunc(line, func(marks string) string { // a bar for each level
-		return quoteBars(strings.Count(marks, ">"))
-	})
-}
-
-func quoteBars(levels int) string {
-	return "\x1b[38;2;135;175;255m" + strings.Repeat("│ ", levels) + "\x1b[0m"
+	return strikeRun.ReplaceAllString(line, "\x1b[9;38;2;188;188;188m") // struck, still easy to read
 }
 
 // divColor is the bar color of a div, by its class: the status colors for
@@ -869,6 +924,11 @@ const (
 	edgeHead = "\ue015" // under the header
 	edgeRow  = "\ue016"
 	edgeEnd  = "\ue017"
+	// after edgeTop, one for each column: how its cells align
+	alignNone  = "\ue01d"
+	alignLeft  = "\ue01a"
+	alignMid   = "\ue01b"
+	alignRight = "\ue01c"
 )
 
 // edges are the left, fill, middle and right of each line of a box.
@@ -880,9 +940,9 @@ var edges = map[string][4]string{
 }
 
 // markTables puts the marks in place of the borders of each pipe table, and
-// of each grid table fit.go drew.
+// of each grid table fit.go drew, with each cell on a line of its own: prose
+// and bat read a line at a time, so no markup pairs across a border.
 func markTables(text string) string {
-	text = inQuotes(text, func(quoted string, _ int, _ []string) string { return markTables(quoted) })
 	lines := strings.Split(text, "\n")
 	var out, open []string
 	for i := 0; i < len(lines); {
@@ -916,13 +976,11 @@ func markTable(rows []string, grid bool) []string {
 	if rule < 0 && !grid {
 		return rows // no table without its rule
 	}
-	var out []string
-	edge := edgeTop
+	edge := rows[max(rule, 0)]
+	columns := len(strings.FieldsFunc(edge, func(r rune) bool { return strings.ContainsRune("|+ ", r) }))
+	out := []string{indentOf(rows[0]) + edgeTop + strings.Join(alignsOf(edge, columns), "")}
 	for r := 0; r < len(rows); {
 		if r == rule || grid && gridEdge.MatchString(rows[r]) {
-			if r == rule {
-				edge = edgeHead
-			}
 			r++
 			continue
 		}
@@ -930,76 +988,101 @@ func markTable(rows []string, grid bool) []string {
 		for grid && end < len(rows) && !gridEdge.MatchString(rows[end]) {
 			end++ // a grid's row may take several lines
 		}
-		out = append(append(out, edge), markRow(rows[r:end], r < rule)...)
-		edge = edgeRow
+		if len(out) > 1 && r == rule+1 {
+			out = append(out, edgeHead)
+		} else if len(out) > 1 {
+			out = append(out, edgeRow)
+		}
+		out = append(out, markRow(rows[r:end], columns, r < rule)...)
 		r = end
 	}
 	return append(out, edgeEnd)
 }
 
-// markRow marks the lines of one table row. Emphasis that wraps inside a cell
-// is closed and opened again on each line; a header cell is bold.
-func markRow(lines []string, header bool) []string {
-	out := make([]string, len(lines))
-	var cells [][]string // by column, then line
-	for n, line := range lines {
-		out[n] = cellBar
-		row := strings.Split(strings.TrimSpace(line), "|") // a | in a cell is held: see holdCells
-		for k, c := range row[1 : len(row)-1] {
-			if k == len(cells) {
-				cells = append(cells, make([]string, n))
+// markRow is the cells of the lines of one table row, line by line. Emphasis
+// that wraps inside a cell is closed and opened again on each line; a header
+// cell is bold.
+func markRow(lines []string, columns int, header bool) []string {
+	out := make([]string, len(lines)*columns)
+	for k := range columns {
+		cell := make([]string, len(lines))
+		for n, line := range lines {
+			line = strings.TrimSpace(line) // a | in a cell is held: see holdCells
+			if row := strings.Split(line[1:len(line)-1], "|"); k < len(row) {
+				cell[n] = strings.TrimSpace(row[k])
 			}
-			cells[k] = append(cells[k], strings.TrimSpace(c))
 		}
-	}
-	for _, cell := range cells {
 		closeParagraph(cell)
 		for n, c := range cell {
 			if header && c != "" && !strings.HasPrefix(c, "**") {
 				c = "**" + c + "**"
 			}
-			out[n] += " " + c + " " + cellBar
+			out[n*columns+k] = cellBar + " " + c + " "
+		}
+		if k == columns-1 {
+			for n := range lines {
+				out[n*columns+k] += cellBar
+			}
 		}
 	}
 	return out
 }
 
 // drawBoxes draws the box of each marked table in bat's output, each column as
-// wide as its widest cell shows once the markers are hidden.
-func drawBoxes(painted []string) {
-	for i := 0; i < len(painted); i++ {
-		if !strings.Contains(painted[i], edgeTop) {
+// wide as its widest cell shows once the markers are hidden. It returns the
+// lines of both, for the cells of a row are one line again.
+func drawBoxes(lines, painted []string) (text, drawn []string) {
+	for i := 0; i < len(lines); i++ {
+		_, marks, top := strings.Cut(lines[i], edgeTop)
+		if !top {
+			text, drawn = append(text, lines[i]), append(drawn, painted[i])
 			continue
 		}
-		first, pads := i, [][]int{}
-		var widths []int
-		for ; i < len(painted) && !strings.Contains(painted[i], edgeEnd); i++ {
-			shown := strings.Split(unmarked(ansi.ReplaceAllString(hideMarkers(painted[i], false), "")), cellBar)
-			var row []int
-			for k := 1; k < len(shown)-1; k++ { // the first and last are outside the box
-				row = append(row, cols(shown[k]))
-				if k > len(widths) {
-					widths = append(widths, 5)
-				}
-				widths[k-1] = max(widths[k-1], row[k-1])
+		aligns := strings.Split(marks, "")
+		widths, shows := make([]int, len(aligns)), []int{} // a cell's columns, with a space on each side
+		end := i + 1
+		for ; !strings.Contains(lines[end], edgeEnd); end++ {
+			if strings.Contains(lines[end], cellBar) {
+				shown := unmarked(ansi.ReplaceAllString(hideMarkers(painted[end], false), ""))
+				k := len(shows) % len(aligns)
+				shows = append(shows, cols(strings.ReplaceAll(shown, cellBar, "")))
+				widths[k] = max(widths[k], shows[len(shows)-1], leastCell+2)
 			}
-			pads = append(pads, row)
 		}
-		for n := first; n <= i && n < len(painted); n++ {
-			for mark, e := range edges {
-				if strings.Contains(painted[n], mark) {
-					var fills []string
-					for _, w := range widths {
-						fills = append(fills, strings.Repeat(e[1], w))
-					}
-					painted[n] = strings.Replace(painted[n], mark, e[0]+strings.Join(fills, e[2])+e[3], 1)
+		indent, row, n := indentOf(lines[i]), "", 0
+		for ; i <= end; i++ {
+			if parts := strings.Split(painted[i], cellBar); len(parts) > 1 {
+				k := n % len(aligns)
+				before, after := padding(widths[k]-shows[n], aligns[k])
+				parts[1] = before + parts[1] + after
+				row += strings.Join(parts, "│")
+				if n++; k < len(aligns)-1 {
+					continue
 				}
+			} else {
+				row = drawEdge(painted[i], widths)
 			}
-			cells := strings.Split(painted[n], cellBar)
-			for k := 1; k < len(cells)-1; k++ {
-				cells[k] += strings.Repeat(" ", widths[k-1]-pads[n-first][k-1])
-			}
-			painted[n] = strings.Join(cells, "│")
+			text, drawn = append(text, "│"), append(drawn, indent+row)
+			row = ""
 		}
+		i = end
 	}
+	return text, drawn
+}
+
+// drawEdge draws the line between two rows that painted marks.
+func drawEdge(painted string, widths []int) string {
+	for mark, e := range edges {
+		before, after, found := strings.Cut(painted, mark)
+		if !found {
+			continue
+		}
+		var fills []string
+		for _, w := range widths {
+			fills = append(fills, strings.Repeat(e[1], w))
+		}
+		after = strings.NewReplacer(alignNone, "", alignLeft, "", alignMid, "", alignRight, "").Replace(after)
+		return strings.ReplaceAll(before, " ", "") + e[0] + strings.Join(fills, e[2]) + e[3] + after
+	}
+	return painted
 }

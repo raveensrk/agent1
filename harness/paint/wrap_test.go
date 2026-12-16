@@ -32,30 +32,28 @@ func TestWrapLine(t *testing.T) {
 		{"counts characters, not bytes", strings.Repeat("é", 80), []string{strings.Repeat("é", 80)}},
 	}
 	for _, c := range cases {
-		if got := wrapLine(c.in); !reflect.DeepEqual(got, c.want) {
+		if got := wrapLine(c.in, limit); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}
 	}
-	for _, piece := range wrapLine("1. " + strings.Repeat("a bb ccc dddd ", 40)) {
+	for _, piece := range wrapLine("1. " + strings.Repeat("a bb ccc dddd ", 40), limit) {
 		if n := utf8.RuneCountInString(piece); n > limit {
 			t.Errorf("piece is %d characters: %q", n, piece)
 		}
 	}
 }
 
-func TestWrapLeavesBlocksAlone(t *testing.T) {
+func TestNarrowLeavesBlocksAlone(t *testing.T) {
 	long := words(20)
-	got := wrap([]string{long, "```text", long, "```", long}, nil)
-	want := []string{words(16), words(4), "```text", long, "```", words(16), words(4)}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %q\nwant %q", got, want)
-	}
-	// a block opened in an earlier call is still open here
-	if got := wrap([]string{long, "```", long}, []string{"```sh"}); !reflect.DeepEqual(got, []string{long, "```", words(16), words(4)}) {
-		t.Errorf("open block: got %q", got)
-	}
-	// inside a div, prose is still prose
-	if got := wrap([]string{"::: {.note}", long, ":::"}, nil); len(got) != 4 {
-		t.Errorf("div: got %q", got)
+	for name, c := range map[string]struct{ in, want []string }{
+		"code stays": {[]string{long, "```text", long, "```", long}, []string{words(16), words(4), "```text", long, "```", words(16), words(4)}},
+		"a bar takes room": {[]string{"::: {.note}", words(16), words(3), ":::"}, []string{"::: {.note}", words(15), words(4), ":::"}},
+		"a color div has none": {[]string{"::: {.red}", words(16), words(3), ":::"}, []string{"::: {.red}", words(16), words(3), ":::"}},
+		"a line break stays": {[]string{long + `\`, "end"}, []string{words(16), words(4) + `\`, "end"}},
+		"definitions stay apart": {[]string{"[a]: http://a.b/" + strings.Repeat("x", 90), "[b]: http://a.b"}, []string{"[a]: http://a.b/" + strings.Repeat("x", 90), "[b]: http://a.b"}},
+	} {
+		if got := strings.Split(narrow(strings.Join(c.in, "\n")), "\n"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %q\nwant %q", name, got, c.want)
+		}
 	}
 }

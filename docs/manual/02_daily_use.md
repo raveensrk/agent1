@@ -62,7 +62,9 @@ The painter renders a reply rather than only coloring it:
 3. A pipe table is padded by its rendered width, so its columns still line up
     once the markers are gone. One wider than 80 columns has its cells
     wrapped, and a URL too long for its cell moves to a numbered line under
-    the table.
+    the table. Column alignment such as `--:` is kept.
+4. A quote shows its inside, such as a list, a table or code, as it looks
+    outside one, behind one bar for each level of quoting.
 
 `/paint markers show` puts the markers back, and `/paint markers hide`
 hides them again; `/paint status` says which is on.

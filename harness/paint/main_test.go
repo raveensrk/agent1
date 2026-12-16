@@ -87,14 +87,10 @@ func TestHideMarkers(t *testing.T) {
 	}
 }
 
-func TestHideEscapesAndQuote(t *testing.T) {
+func TestHideEscapes(t *testing.T) {
 	got := ansi.ReplaceAllString(hideMarkers("\x1b[38;2;208;208;208m\\*s\\*\x1b[0m", false), "")
 	if got != "*s*" {
 		t.Fatalf("escape: %q", got)
-	}
-	got = ansi.ReplaceAllString(hideMarkers("\x1b[38;2;128;128;131m> \x1b[0mA", false), "")
-	if got != "│ A" {
-		t.Fatalf("quote: %q", got)
 	}
 	if got := hideMarkers("\\*s\\*", true); got != "\\*s\\*" {
 		t.Fatalf("code: %q", got)
@@ -236,5 +232,22 @@ func TestEmojiLineStaysPlain(t *testing.T) {
 	}
 	if got := colored("[❌ x]{.red}"); !strings.Contains(got, "\x1b[38;2;255;95;95m❌ x") {
 		t.Errorf("span did not color the line: %q", got)
+	}
+}
+
+func TestColsOfSigns(t *testing.T) {
+	for text, want := range map[string]int{"✓": 1, "⚠": 1, "⚠️": 2, "✅": 2, "漢": 2, "e\u0301": 1, "👍🏽": 2, "👩\u200d💻": 2, "🟡": 2} {
+		if got := cols(text); got != want {
+			t.Errorf("cols(%q) = %d, want %d", text, got, want)
+		}
+	}
+}
+
+func TestHeadingMarkup(t *testing.T) {
+	need(t, "bat")
+	t.Setenv("HOME", t.TempDir())
+	text, _ := process("# A ~~s~~ ==h== b\\|c ``d`e``\n")
+	if got := strings.ReplaceAll(ansi.ReplaceAllString(colored(text), ""), "\\", ""); !strings.Contains(got, "║ A s h b|c d`e\u00a0║") {
+		t.Errorf("got\n%s", got)
 	}
 }

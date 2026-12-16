@@ -30,7 +30,7 @@ func TestFixAndLint(t *testing.T) {
 	need(t, "rumdl", "panache")
 	fixed := fix("Steps:\n- one\n- two\n\n```\ncode\n```\n")
 	for _, want := range []string{"Steps:\n\n- one", "```text\ncode"} {
-		if !strings.Contains(restoreCells(fixed), want) {
+		if !strings.Contains(unseal(fixed), want) {
 			t.Errorf("fix left %q out of %q", want, fixed)
 		}
 	}
@@ -357,5 +357,25 @@ func TestSpanAcrossLinesRenders(t *testing.T) {
 	shown := colored(out)
 	if strings.Contains(shown, "{.red}") || strings.Contains(shown, "{.yellow}") || strings.Contains(shown, `\[`) {
 		t.Errorf("span markup shown raw:\n%s", out)
+	}
+}
+
+// TestFindingLines checks a finding names its line of the reply, whatever the
+// tools added or redrew before it.
+func TestFindingLines(t *testing.T) {
+	wide := "| " + strings.Repeat("c | ", 60) + "\n> |" + strings.Repeat(" - |", 60) + "\n> | " + strings.Repeat("1 | ", 60)
+	in := "Text:\n- ```sh\n  ls\n  ```\n- two\n\n> | a | b |\n> |---|---|\n> | " + words(40) + " | x |\n>\n> [x]{.teal}\n>\n> " + wide + "\n\n2. [y]{.navy}\n"
+	_, found := process(in)
+	want := map[int]bool{11: true, 13: true, 17: true}
+	for _, f := range found {
+		if f.Tool == "agent1-paint" && !want[f.Line] {
+			t.Errorf("wrong line: %+v", f)
+		}
+		if f.Tool == "agent1-paint" {
+			delete(want, f.Line)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("lines with no finding: %v in %+v", want, found)
 	}
 }

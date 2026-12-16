@@ -114,14 +114,14 @@ func rendered(text string) (string, []finding) {
 	shown, found := process(text)
 	env, err := batEnv()
 	if _, missing := exec.LookPath("bat"); missing != nil || err != nil {
-		return restoreCells(shown), found
+		return unseal(shown), found
 	}
 	lines := strings.Split(shown, "\n")
 	painted, ok := paint(lines, nil, env)
 	if !ok {
-		return restoreCells(shown), found
+		return unseal(shown), found
 	}
-	return restoreCells(strings.Join(painted, "\n")), found
+	return unseal(strings.Join(painted, "\n")), found
 }
 
 const pageHead = `<!DOCTYPE html>
