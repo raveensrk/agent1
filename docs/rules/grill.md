@@ -88,8 +88,9 @@ before starting it. Grilling is the same as interviewing me until you have
 every detail. Grilling ends only when no open questions are left.
 
 1. Each question in a grilling session carries a status,
-   [`<questions_answered>`/`<total_questions>`], to keep track.
-2. `Total questions = questions answered + questions left`.
+   [`<current_question>`/`<total_questions>`], to keep track: `[2/5]` is
+   on the 2nd question of 5, and the first one is `[1/5]`.
+2. `Total questions = current question number + questions left after it`.
 3. In a design grilling, ask for the hard requirements first: which
    devices, which accounts, what kinds of data, and whether it must work
    offline. Ask about design choices only after those are answered.

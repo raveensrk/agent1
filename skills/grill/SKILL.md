@@ -23,7 +23,7 @@ doubt about that goal is left.
 ## 2. Grill
 
 Read [grill.md](../../docs/rules/grill.md) and follow it for every
-question: the format, the `[answered/total]` status, one question at a
+question: the format, the `[current/total]` status, one question at a
 time, hard requirements first, and the question judge before printing.
 
 - Before each question, check what the repo, its docs and this chat already

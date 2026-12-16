@@ -75,7 +75,7 @@ func fix(text string) string {
 	return text
 }
 
-// statusLabel is a grill question's [answered/total] status, such as [2/6]:
+// statusLabel is a grill question's [current/total] status, such as [2/6]:
 // plain text, not a reference link, so panache's undefined-reference-label
 // finding on it is dropped.
 var statusLabel = regexp.MustCompile(`'\[\d+/\d+\]'`)
