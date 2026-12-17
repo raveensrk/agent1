@@ -1277,6 +1277,52 @@ def test_markdown_table_align_flags_ragged_tables_only():
         assert "fix:" in out, out
 
 
+MEMORY_DESCRIPTOR = """%rec: Entry
+%key: Id
+%mandatory: Title Type Date Tag Memory
+%allowed: Id Title Type Date Tag Memory Machine Path
+%unique: Title Type Date Memory
+%type: Id regexp /^[a-z0-9_]+$/
+%type: Tag regexp /^[a-z0-9_-]+$/
+%type: Type enum fact fix decision preference
+%type: Date date
+"""
+
+
+def run_memory_rec(*records):
+    """Findings, through the dispatcher, for a memory.rec with these records."""
+    base = "Id: r{}\nTitle: t\nType: fact\nDate: 2026-12-17\nTag: {}\n{}Memory: m\n+ Path: /gone/in/text\n"
+    with tempfile.TemporaryDirectory() as root:
+        path = os.path.join(root, "memory.rec")
+        with open(path, "w") as fh:
+            fh.write("\n".join([MEMORY_DESCRIPTOR] + [base.format(i, *r) for i, r in enumerate(records)]))
+        run = subprocess.run([sys.executable, LINT, "--check", "memory_rec", "--json", path],
+                             capture_output=True, text=True)
+        assert run.returncode in (0, 1), run.stdout + run.stderr
+        return run.returncode, run.stdout
+
+
+def test_memory_rec_is_quiet_on_good_records():
+    other = "Machine: demo-box\nPath: /gone/on/another/machine\n"
+    code, out = run_memory_rec(("demo", ""), ("task-demo-2", "Path: /\nPath: ~\n"), ("demo", other))
+    assert code == 0, out
+    assert run_memory_rec()[0] == 0  # no records yet
+
+
+def test_memory_rec_flags_a_bad_tag_a_gone_path_and_a_trailing_slash():
+    here = os.uname().nodename.split(".")[0]
+    for record, want in (
+        (("Bad Tag", ""), "regexp"),
+        (("demo", "Path: /gone/file\n"), "Path is gone: /gone/file"),
+        (("demo", f"Machine: demo-box\nMachine: {here}\nPath: /gone/file\n"), "Path is gone"),
+        (("demo", "Path: /usr/\n"), "fix: write Path: /usr"),
+        (("demo", "Colour: red\n"), "Colour"),
+    ):
+        code, out = run_memory_rec(record)
+        assert code == 1 and want in out, (record, out)
+        assert "/gone/in/text" not in out, out
+
+
 def test_app_install_dir_flags_installs_outside_my_apps_and_the_dock():
     check = os.path.join(CHECKS, "app_install_dir.py")
     bad = {
