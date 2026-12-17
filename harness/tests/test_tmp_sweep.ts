@@ -162,6 +162,9 @@ assert.match(notice("new", nlog, shown) ?? "", /moved 1 to the Trash: a \(/);
 assert.equal(notice("new2", nlog, shown), null);
 writeFileSync(nlog, `${JSON.stringify({ date: "d2", session: "x", decisions: [{ name: "b", p: 0.1, trashed: false }] })}\n`);
 assert.equal(notice("new3", nlog, shown), null);
+const twelve = Array.from({ length: 12 }, (_, i) => ({ name: `f${i}`, p: 0.95, trashed: true }));
+writeFileSync(nlog, `${JSON.stringify({ date: "d3", session: "y", decisions: twelve })}\n`);
+assert.match(notice("new4", nlog, shown) ?? "", /moved 12 to the Trash: f0, f1, f2, f3, f4, and 7 more \(/);
 
 // nothing new: no log line
 const lines = readFileSync(log, "utf8").trim().split("\n").length;

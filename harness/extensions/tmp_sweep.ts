@@ -47,6 +47,8 @@ export const CHUNK = 50;
 export const TRASH_AT = 0.9;
 /** Never touched: backups go in keep/; the job timing log is a rule's file. */
 export const KEEP = new Set(["keep", "job_timings.jsonl"]);
+/** Names the SessionStart notice shows before "and N more". */
+export const NOTICE_NAMES = 5;
 /** Tool-call text Jev sees per candidate, from the end. */
 export const CONTEXT_CAP = 4000;
 
@@ -261,7 +263,8 @@ export function notice(session: string, log = LOG_PATH, shown = SHOWN_PATH): str
 		if (gone.length === 0) return null;
 		mkdirSync(dirname(shown), { recursive: true });
 		writeFileSync(shown, `${key}\n`);
-		return `Last session's tmp sweep moved ${gone.length} to the Trash: ${gone.join(", ")} (\`hook.ts tmp-list\` shows all).`;
+		const named = gone.slice(0, NOTICE_NAMES).join(", ") + (gone.length > NOTICE_NAMES ? `, and ${gone.length - NOTICE_NAMES} more` : "");
+		return `Last session's tmp sweep moved ${gone.length} to the Trash: ${named} (\`hook.ts tmp-list\` shows all).`;
 	} catch {
 		return null;
 	}
