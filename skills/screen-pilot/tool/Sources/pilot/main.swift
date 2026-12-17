@@ -180,12 +180,14 @@ let commands: [Cmd] = [
         let name = try args.text(0, "APP")
         let window = try frontWindow(try axApp(name), name)
         let needle = args.opt["find"]
+        let filter = needle.map { ElementQuery($0, indexed: false) }
         var shown = 0
         walk(window, maxDepth: try args.whole("depth", 40)) { found, _ in
-            if needle == nil || matches(found, needle!) {
-                print(describe(found))
-                shown += 1
+            if let filter, filter.match(id: found.id, role: role(found.element), label: label(found.element)) == .none {
+                return true
             }
+            print(describe(found))
+            shown += 1
             return true
         }
         if shown == 0 { throw PilotError("no element\(needle.map { " '\($0)'" } ?? "") in the front window of \(name)") }
@@ -416,12 +418,22 @@ let commands: [Cmd] = [
         }
         print("pixel \(show(point)) \(seen.hex) ok")
     },
-    Cmd(name: "shot", usage: "[APP] [--rect X,Y,W,H] --out FILE",
-        summary: "Save a PNG of an app's front window, or of a rectangle, at one pixel per screen point.",
-        example: "pilot shot Freeform --out ~/tmp/board.png", values: ["rect", "out"]) { args in
+    Cmd(name: "shot", usage: "[APP [--el QUERY] | --rect X,Y,W,H] --out FILE",
+        summary: "Save a window, element or screen rectangle as PNG at one pixel per screen point.",
+        example: "pilot shot Freeform --out ~/tmp/board.png", values: ["rect", "out", "el"]) { args in
         guard let out = args.opt["out"] else { throw PilotError("missing --out FILE") }
         var rect = CGRect.zero
-        if let raw = args.opt["rect"] {
+        if let query = args.opt["el"] {
+            guard args.opt["rect"] == nil else { throw PilotError("choose --el or --rect") }
+            let name = try args.text(0, "APP")
+            let window = try frontWindow(try axApp(name), name)
+            guard try runningApp(name).isActive, let bounds = frame(window),
+                  let found = find(query, in: window), let area = frame(found.element),
+                  bounds.contains(area), area.width >= 1, area.height >= 1 else {
+                throw PilotError("need a visible element inside the window for --el")
+            }
+            rect = area
+        } else if let raw = args.opt["rect"] {
             let n = try parseNumbers(raw, count: 4, name: "--rect")
             rect = CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
         } else {
@@ -473,8 +485,8 @@ let commands: [Cmd] = [
             print("wait \(ms) ms")
         }
     },
-    Cmd(name: "run", usage: "FILE [--settle MS]",
-        summary: "Run a file of pilot commands, one per line, in one process. Stops at the first that fails.",
+    Cmd(name: "run", usage: "FILE [--settle MS] [-- TEXT ...]",
+        summary: "Run one command per line until failure. In the file, type-param 1 types the first TEXT argument.",
         example: "pilot run ~/tmp/house.steps", values: ["settle"]) { args in
         let path = (try args.text(0, "FILE") as NSString).expandingTildeInPath
         guard let body = try? String(contentsOfFile: path, encoding: .utf8) else { throw PilotError("cannot read \(path)") }
@@ -482,9 +494,13 @@ let commands: [Cmd] = [
         let started = Date()
         var steps = 0
         var placed = false
-        for (n, line) in body.components(separatedBy: "\n").enumerated() {
+        let values = Array(args.pos.dropFirst())
+        let stepsFile = try body.components(separatedBy: "\n").enumerated().map { n, line in
+            do { return try bindStep(splitLine(line), values: values) }
+            catch { throw PilotError("\(path):\(n + 1): \(error)") }
+        }
+        for (n, tokens) in stepsFile.enumerated() {
             do {
-                let tokens = try splitLine(line)
                 if tokens.isEmpty { continue }
                 if tokens[0] == "run" { throw PilotError("a steps file cannot run another steps file") }
                 // The person at the terminal must be able to watch: nothing

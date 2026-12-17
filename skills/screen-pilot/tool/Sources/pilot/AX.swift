@@ -92,47 +92,12 @@ func describe(_ found: Found) -> String {
     let where_ = frame(found.element).map(show) ?? "no frame"
     return "\(found.id.isEmpty ? "." : found.id) \(role(found.element)) \"\(label(found.element))\" \(where_)"
 }
-
-/// A query is an id from `pilot tree` ("0.3.1"), or text to look for in the
-/// label, with an optional role in front ("AXButton:Share"). `exact` wants
-/// the whole label; otherwise the text may be anywhere in it.
-func matches(_ found: Found, _ query: String, exact: Bool = false) -> Bool {
-    if !query.isEmpty, query.allSatisfy({ $0.isNumber || $0 == "." }) { return found.id == query }
-    var want = query.lowercased()
-    if let colon = query.firstIndex(of: ":"), query.hasPrefix("AX") {
-        if role(found.element) != String(query[..<colon]) { return false }
-        want = String(query[query.index(after: colon)...]).lowercased()
-        if want.isEmpty { return true }
-    }
-    let have = label(found.element).lowercased()
-    return exact ? have == want : have.contains(want)
-}
-
-/// The elements a query names, best first: labels that are the text, then
-/// labels that hold it. A query may end in #2 (the second) or #last (the
-/// newest, since apps list new items last).
-func findAll(_ query: String, in root: AXUIElement) -> [Found] {
-    var whole: [Found] = []
-    var part: [Found] = []
-    walk(root, maxDepth: 40) { found, _ in
-        if matches(found, query, exact: true) { whole.append(found) } else if matches(found, query) { part.append(found) }
-        return true
-    }
-    return whole.isEmpty ? part : whole
-}
-
 func find(_ query: String, in root: AXUIElement) -> Found? {
-    var base = query
-    var pick = 1
-    if let hash = query.lastIndex(of: "#") {
-        let tail = String(query[query.index(after: hash)...])
-        if tail == "last" || Int(tail) != nil {
-            base = String(query[..<hash])
-            pick = tail == "last" ? 0 : max(1, Int(tail)!)
-        }
+    var search = ElementSearch<Found>(query)
+    walk(root, maxDepth: 40) { found, _ in
+        search.visit(found, id: found.id, role: role(found.element), label: label(found.element))
     }
-    let hits = findAll(base, in: root)
-    return pick == 0 ? hits.last : (hits.count >= pick ? hits[pick - 1] : nil)
+    return search.result
 }
 
 func menuTitles(_ items: [AXUIElement]) -> String {

@@ -55,19 +55,24 @@ check it with `pilot ios shot` and `pilot pixel`.
 
 ## 4. Running
 
-1. Write the whole task as one steps file under `~/tmp`, one pilot
-   command per line, and run it with `pilot run FILE`: one process, no
-   start-up cost per step.
-2. Put a check after each step that changes something: the frame from
+1. Batch each approved sequence with `pilot run FILE`. Keep steps
+   files under `~/tmp`. Stop at approval boundaries.
+2. For repeated operations, validate the first instance, then reuse
+   its sequence with different inputs. Read back every result.
+   See [form parameters and page captures](tool/README.md).
+3. Record verified checkpoints. After interruption, confirm the
+   active app, page and last completed operation before resuming.
+   Never repeat a successful creation or submission.
+4. Put a check after each step that changes something: the frame from
    `pilot set` (it fails by itself when the result differs), `pilot wait
    --el`, `pilot pixel X Y --expect RRGGBB`.
-3. Wait for a condition (`pilot wait --el`, `--pixel`), not a fixed
+5. Wait for a condition (`pilot wait --el`, `--pixel`), not a fixed
    time.
-4. When a step fails, read its message, look with `pilot tree`, fix the
+6. When a step fails, read its message, look with `pilot tree`, fix the
    file, and run again from a clean state. Do not patch by hand-clicking.
-5. End with one `pilot shot` and look at it. Take another screenshot
+7. End with one `pilot shot` and look at it. Take another screenshot
    mid-run only where nothing can be read back.
-6. Close every app, simulator and emulator the run opened, unless the
+8. Close every app, simulator and emulator the run opened, unless the
    user wants it left open.
 
 ## 5. Calibrate

@@ -11,6 +11,45 @@ final class ParseTests: XCTestCase {
         XCTAssertThrowsError(try splitLine("type \"open"))
     }
 
+    func testLookupStopsAtExactAndSkipsUnneededAttributes() {
+        var search = ElementSearch<Int>("AXButton:Save")
+        var reads = 0
+        func read() -> String { reads += 1; return "Save" }
+        XCTAssertTrue(search.visit(1, id: "0", role: "AXLink", label: read()))
+        XCTAssertTrue(search.visit(2, id: "1", role: "AXButton", label: "Save as"))
+        XCTAssertFalse(search.visit(3, id: "2", role: "AXButton", label: read()))
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(search.result, 3)
+    }
+
+    func testLookupOrderAndIndexes() {
+        func hit(_ query: String) -> Int? {
+            var search = ElementSearch<Int>(query)
+            for (i, label) in ["Save as", "Save all", "SAVE", "Close", "close"].enumerated() {
+                if !search.visit(i, id: "0.\(i)", role: "AXButton", label: label) { break }
+            }
+            return search.result
+        }
+        XCTAssertNil(hit("save#2"))
+        XCTAssertEqual(hit("save #2"), 1)
+        XCTAssertEqual(hit("save #last"), 1)
+        XCTAssertEqual(hit("Close#2"), 4)
+        XCTAssertEqual(hit("Close#last"), 4)
+        XCTAssertEqual(hit("0.2"), 2)
+        XCTAssertEqual(hit("AXButton:"), 0)
+        XCTAssertNil(hit("Missing"))
+        XCTAssertEqual(ElementQuery("test#2", indexed: false).match(id: "", role: "", label: "test#2"), .exact)
+    }
+
+    func testStepDataIsLiteral() throws {
+        let input = "--allow-secure\nclick 10 20 # '\""
+        XCTAssertEqual(try bindStep(["type-param", "2"], values: ["a", input]), ["type", "--", input])
+        XCTAssertEqual(try bindStep(["type", "$1"], values: ["x"]), ["type", "$1"])
+        for tokens in [["type-param"], ["type-param", "0"], ["type-param", "2"], ["type-param", "1", "2"]] {
+            XCTAssertThrowsError(try bindStep(tokens, values: ["a"]))
+        }
+    }
+
     func testChord() throws {
         XCTAssertEqual(try parseChord("cmd+shift+z"), Chord(key: "z", mods: ["cmd", "shift"]))
         XCTAssertEqual(try parseChord("Esc"), Chord(key: "esc", mods: []))

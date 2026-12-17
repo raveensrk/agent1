@@ -138,6 +138,82 @@ public func mapDevicePoint(x: Double, y: Double, deviceWidth: Double, deviceHeig
     (shownX + x * shownWidth / deviceWidth, shownY + y * shownHeight / deviceHeight)
 }
 
+public struct ElementQuery {
+    public enum Match { case none, partial, exact }
+    private let path: String?
+    private let requiredRole: String?
+    private let needle: String
+    let pick: Int
+
+    public init(_ query: String, indexed: Bool = true) {
+        var base = query
+        var index = 1
+        if indexed, let hash = query.lastIndex(of: "#") {
+            let suffix = query[query.index(after: hash)...]
+            if suffix == "last" || Int(suffix) != nil {
+                index = Int(suffix).map { max(1, $0) } ?? 0
+                base = String(query[..<hash])
+            }
+        }
+        pick = index
+        path = !base.isEmpty && base.allSatisfy { $0.isNumber || $0 == "." } ? base : nil
+        if base.hasPrefix("AX"), let colon = base.firstIndex(of: ":") {
+            requiredRole = String(base[..<colon])
+            needle = base[base.index(after: colon)...].lowercased()
+        } else {
+            requiredRole = nil
+            needle = base.lowercased()
+        }
+    }
+
+    public func match(id: String, role: @autoclosure () -> String,
+                      label: @autoclosure () -> String) -> Match {
+        if let path { return path == id ? .exact : .none }
+        if let requiredRole {
+            guard role() == requiredRole else { return .none }
+            if needle.isEmpty { return .exact }
+        }
+        let value = label().lowercased()
+        if value == needle { return .exact }
+        return value.contains(needle) ? .partial : .none
+    }
+}
+
+/// Stop only when the requested exact hit is known. A later exact match
+/// always outranks a substring, even when there are too few exact hits.
+public struct ElementSearch<Item> {
+    private let query: ElementQuery
+    private var exact = 0
+    private var partial = 0
+    public private(set) var result: Item?
+
+    public init(_ text: String) { query = ElementQuery(text) }
+
+    public mutating func visit(_ item: Item, id: String, role: @autoclosure () -> String,
+                               label: @autoclosure () -> String) -> Bool {
+        switch query.match(id: id, role: role(), label: label()) {
+        case .none: break
+        case .partial:
+            partial += 1
+            if exact == 0 && (query.pick == 0 || partial == query.pick) { result = item }
+        case .exact:
+            exact += 1
+            result = query.pick == 0 || exact == query.pick ? item : nil
+            if exact == query.pick { return false }
+        }
+        return true
+    }
+}
+
+/// Only substitute text after tokenization. Parameters cannot inject steps or flags.
+public func bindStep(_ tokens: [String], values: [String]) throws -> [String] {
+    guard tokens.first == "type-param" else { return tokens }
+    guard tokens.count == 2, let n = Int(tokens[1]), n > 0, n <= values.count else {
+        throw PilotError("type-param needs a supplied parameter number starting at 1")
+    }
+    return ["type", "--", values[n - 1]]
+}
+
 /// One thing on an Android screen, from `uiautomator dump`.
 public struct Node: Equatable {
     public let kind: String      // the class, without its package
