@@ -20,6 +20,21 @@ Read before every run. Rules for writing here are in
   frame of a row that should now be on screen.
 - 2026-12-06: a tree read during a page transition shows frames
   mid-slide; wait about 600 ms before reading positions.
+- 2026-12-17: a text colour judged from a whole-window shot was wrong
+  (black read as white). Read it with `pilot pixel X Y --expect RRGGBB`
+  on a glyph, or crop and enlarge first (`sips -c H W --cropOffset Y X`,
+  then `sips -Z 1000`).
+- 2026-12-17: `pilot shot APP --rect X,Y,W,H` takes screen points, not
+  window points: add the window's x and y from `pilot place`. A window on
+  the other display has a negative or large x.
+
+## Terminal (Rex, Claude Code)
+
+- 2026-12-17: the output of a `!` command in Claude Code shows colour
+  codes as raw text. Show coloured output in a Rex pane instead:
+  `rex split -b "$REX_BLOCK" --split=right -- CMD`.
+- 2026-12-17: Rex's Improve Text Contrast setting changes a text colour
+  that is close to its background; turn it off to judge colours exactly.
 
 ## Freeform
 
