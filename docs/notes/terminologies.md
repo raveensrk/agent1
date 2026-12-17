@@ -15,6 +15,8 @@ Personal notes. Copy terms into prompts. Agents do not treat this file as rules.
 
 ## Shared Vocabulary
 
+- Guide
+- visual guide
 - redaction
 - Emulate
 - Simulate

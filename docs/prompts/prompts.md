@@ -59,6 +59,8 @@ Create a presentation and draw an animated diagram and visually explain. Use <ht
 
 Dark theme
 
+Visual Guide
+
 ### Design Workflow
 
 - Prompt -> Design mockup with SVG (Animated if needed) -> Review and Approve -> Design mockup with code -> Review and Approve -> Next
