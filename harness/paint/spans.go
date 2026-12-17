@@ -223,7 +223,7 @@ func spanMarks(line, on string) string {
 			own = colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
 		}
 		if bg := spanBg(attrs); bg != "" {
-			own += bgOn + bg + bgOn
+			own = dimOff + own + bgOn + bg + bgOn // a reset first: Claude Code keeps the old text color otherwise
 		}
 		switch {
 		case body == "":

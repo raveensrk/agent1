@@ -177,7 +177,7 @@ func TestGoSpanIsBlackOnGreen(t *testing.T) {
 func TestBgSpan(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	got := colored("Say [ready]{color=#000 bg=#1e8c3a} and [warm]{bg=#f80} now.\n")
-	for _, want := range []string{"38;2;0;0;0m", "48;2;30;140;58m", "48;2;255;136;0m"} {
+	for _, want := range []string{"38;2;0;0;0;48;2;30;140;58m", "48;2;255;136;0m"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("bg span misses %s: %q", want, got)
 		}

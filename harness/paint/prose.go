@@ -328,6 +328,11 @@ var colorMark = regexp.MustCompile("\ue00c([0-9a-f]{6})\ue00c?")
 
 var bgMark = regexp.MustCompile("\ue022([0-9a-f]{6})\ue022?")
 
+// colorBgMark is a text color right before a background. They are drawn as
+// one code: Claude Code drops the text color when the background comes in a
+// code of its own.
+var colorBgMark = regexp.MustCompile("\ue00c([0-9a-f]{6})\ue00c?\ue022([0-9a-f]{6})\ue022?")
+
 var marks = strings.NewReplacer(
 	linkOn, "\x1b[4;38;2;95;175;255m", linkOff, "\x1b[0m",
 	dimOn, "\x1b[38;2;128;128;128m", dimOff, "\x1b[0m",
@@ -340,7 +345,7 @@ var marks = strings.NewReplacer(
 	okOn, "\x1b[38;2;95;215;95m",
 	strikeOn, "\x1b[9;38;2;188;188;188m",
 	highOn, "\x1b["+highlightOn,
-	goOn, "\x1b[1;38;2;0;0;0;48;2;30;140;58m",
+	goOn, "\x1b[0m\x1b[1;38;2;0;0;0;48;2;30;140;58m", // a reset first: Claude Code drops a text color set before a background otherwise
 	termOn, "\x1b[1;38;2;238;238;238m",
 	joint, "",
 	codeOn, "\x1b[38;2;255;175;135;48;2;58;58;58m", // as inline code in the body
@@ -354,6 +359,10 @@ func styled(line string) string {
 	if ansi.ReplaceAllString(line, "") == strings.Repeat("─", 40) {
 		return "\x1b[38;2;88;88;88m" + strings.Repeat("─", 40) + "\x1b[0m"
 	}
+	line = colorBgMark.ReplaceAllStringFunc(line, func(s string) string {
+		m := colorBgMark.FindStringSubmatch(s)
+		return "\x1b[38;2;" + rgb(m[1]) + ";48;2;" + rgb(m[2]) + "m"
+	})
 	line = colorMark.ReplaceAllStringFunc(line, func(s string) string {
 		return "\x1b[38;2;" + rgb(colorMark.FindStringSubmatch(s)[1]) + "m"
 	})
