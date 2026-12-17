@@ -128,9 +128,12 @@ to a subagent, and bring back only its conclusion. Show the user results
 and decisions, not the steps it took to reach them.
 
 When you start an agent in a new terminal tab or window, end its prompt
-with how to reach you: your session name, your session id, your AI agent
+with how to reach you: your address as `ListAgents` prints it on its
+first line ("This session is NAME [ref]"), your session id, your AI agent
 harness's name (Claude Code, pi, Codex) and the line "Message me when you
 are finished or stuck. When finished, send your report, then exit."
+If that address fails, run `ListAgents` and send to the one row that
+matches the brief, then name the dead address in the report.
 A subagent needs no such line; it reports back on its own.
 
 Docs go in their own lane. A project's docs are `docs/`, `README.md` and
