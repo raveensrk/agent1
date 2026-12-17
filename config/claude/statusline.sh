@@ -4,7 +4,7 @@
 # Mirrors the PS1 in config/prompt:
 # [user@host|path|branch*↑N|model|effort|C:NN%|$cost|S:+a/-r|U:+a/-r|ideas N],
 # blue user, green host, yellow path, home shown as ~.
-# Input: Claude Code's status JSON on stdin. Needs jq.
+# Input: Claude Code's status JSON on stdin. Needs jq; the ideas need sqlite3.
 input=$(cat)
 cwd=$(jq -r '.workspace.current_dir // .cwd' <<<"$input")
 model=$(jq -r '.model.display_name // empty' <<<"$input")
@@ -61,13 +61,14 @@ printf '[\033[34m%s\033[0m@\033[32m%s\033[0m|\033[33m%s\033[0m' \
 [ -n "$added" ] && printf '|S:\033[32m+%s\033[0m/\033[31m-%s\033[0m' "$added" "${removed:-0}"
 # U: uncommitted lines in this repo; left out when there are none.
 [ -n "$u_add$u_del" ] && printf '|U:\033[32m+%s\033[0m/\033[31m-%s\033[0m' "${u_add:-0}" "${u_del:-0}"
-# ideas: the agents' improvement ideas still open, counted from the task
-# file task-router-2 keeps for them: records in state todo with the tag
-# ai_agent_self_improvement_idea. Left out when there are none. List them:
-# task-router-2 list --tag ai_agent_self_improvement_idea
-ideas_file=${AGENT_IDEAS_FILE:-$HOME/repos/agent2/tasks.rec}
-ideas=$(awk 'BEGIN { RS = ""; FS = "\n" }
-  /(^|\n)State: todo(\n|$)/ && /(^|\n)Tag: ai_agent_self_improvement_idea(\n|$)/ { n++ }
-  END { print n + 0 }' "$ideas_file" 2>/dev/null)
+# ideas: the agents' improvement ideas still open: tasks in state todo with the
+# tag ai_agent_self_improvement_idea in task-router-2's shared database. Read
+# with sqlite3 -readonly, since task-router-2 opens it for writing. Left out
+# when there are none, or when sqlite3 or the database is missing. List them:
+# task-router-2 --db shared list --tag ai_agent_self_improvement_idea
+ideas_file=${AGENT_IDEAS_FILE:-$HOME/.local/share/task-router-2/shared/tasks.db}
+ideas=$(sqlite3 -readonly "$ideas_file" "SELECT count(*) FROM task
+  WHERE state = 'todo' AND instr(char(10) || tag || char(10),
+    char(10) || 'ai_agent_self_improvement_idea' || char(10))" 2>/dev/null)
 [ "${ideas:-0}" -gt 0 ] && printf '|\033[36mideas %s\033[0m' "$ideas"
 printf ']'
