@@ -111,7 +111,8 @@ exit" only when every item is fixed, or the user said to drop it.
    otherwise", is not a yes: it stays open.
 3. Work not tried for real is "not tried", in the same list.
 4. "Committed" means saved, not finished. Never use one for the other.
-5. "Safe to exit" belongs to the all-done skill, after its checks.
+5. "Safe to exit" belongs to the all-done skill, after its checks, and to
+   learn-from-session's closing line once every finding has its outcome.
 
 Use subagents where the harness has them and the work fits: a long build,
 independent parts that can run in parallel, or a wide search whose

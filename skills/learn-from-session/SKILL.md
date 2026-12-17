@@ -301,6 +301,15 @@ Every item found on the way gets an outcome before the session ends: fixed,
 saved as a task with `task-router-2`, or dropped with a reason. Nothing is left
 only in chat.
 
+When every item has its outcome, end the reply with this line, alone:
+
+```markdown
+[Learned from session - safe to exit]{.go}
+```
+
+An item still open: no such line; name what is open instead. With no
+painter (pi, Codex, painter off), write the words plain.
+
 ## Improve this skill
 
 When: after section 12, or after the short pass. Judge this skill, not the
