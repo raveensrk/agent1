@@ -24,3 +24,4 @@ Before creating a file, check [~/dot](~/dot) and the matching repo under
 copy.
 
 Temporary files go in `~/tmp`. Do not write them under `/tmp` or into a repo.
+A backup the user may still need goes in `~/tmp/keep/`.

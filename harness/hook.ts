@@ -70,6 +70,14 @@
  *                                 is sent back
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
+ *   tmp-start  SessionStart       tmp_sweep: record the names in ~/tmp, once
+ *                                 per session, in <session_id>.tmp.json
+ *   tmp-sweep  SessionEnd         tmp_sweep: entries new since tmp-start and
+ *                                 named by this session's tool calls are
+ *                                 asked of Jev; scratch at TRASH_AT or more
+ *                                 goes to the Trash, the rest is kept; logged
+ *                                 in ~/.local/state/agent1/tmp_sweep.jsonl
+ *   tmp-list [N]                  the last N sweeps, for the all-done skill
  *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
  *                                 with VOICE_MIN_WORDS words or more, and not
  *                                 a command, adds VOICE_REMINDER as
@@ -133,6 +141,7 @@ import { step as widthStep } from "./extensions/reply_width.ts";
 import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 import * as squash from "./extensions/git_squash.ts";
+import * as tmpSweep from "./extensions/tmp_sweep.ts";
 import {
 	type Answers as PromptAnswers,
 	type Ask as PromptAsk,
@@ -748,9 +757,38 @@ function replyLint(event: Event): number {
 	return 0;
 }
 
+function tmpStatePath(event: Event): string {
+	return statePath(event).replace(/\.json$/, ".tmp.json");
+}
+
+/** SessionStart: the names in ~/tmp, kept from the first start (resume and compact start again). */
+function tmpStart(event: Event): number {
+	if (!event.session_id) return 0;
+	const path = tmpStatePath(event);
+	if (existsSync(path)) return 0;
+	mkdirSync(STATE_DIR, { recursive: true });
+	writeFileSync(path, `${JSON.stringify({ before: tmpSweep.snapshot() })}\n`);
+	return 0;
+}
+
+/** SessionEnd: move this session's scratch in ~/tmp to the Trash; never fails the exit. */
+async function tmpSweepEnd(event: Event): Promise<number> {
+	if (!event.session_id || !event.transcript_path) return 0;
+	try {
+		const { before } = JSON.parse(readFileSync(tmpStatePath(event), "utf8")) as { before: string[] };
+		const transcript = readFileSync(event.transcript_path, "utf8");
+		const decisions = await tmpSweep.sweep(event.session_id, before, transcript);
+		const gone = decisions.filter((d) => d.trashed).map((d) => d.name);
+		if (gone.length) process.stderr.write(`tmp sweep: moved to the Trash: ${gone.join(", ")}\n`);
+	} catch {
+		// no snapshot or transcript: nothing is known to be this session's
+	}
+	return 0;
+}
+
 const USAGE =
 	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash|question-judge on|off|status\n       hook.ts jev on|off|status\n" +
-	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts -h|--help|help\n";
+	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts tmp-start|tmp-sweep < event.json\n       hook.ts tmp-list [N]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
 function header(): string {
@@ -789,6 +827,12 @@ async function main(argv: string[]): Promise<number> {
 	}
 	if (command === "error-list") return errorList(arg.trim());
 	if (command === "errors") return errors(readStdin());
+	if (command === "tmp-start") return tmpStart(readStdin());
+	if (command === "tmp-sweep") return tmpSweepEnd(readStdin());
+	if (command === "tmp-list") {
+		process.stdout.write(tmpSweep.list(Number.parseInt(arg, 10) || 5));
+		return 0;
+	}
 	if (command === "rules") return rules();
 	if (command === "startup") return startup(readStdin());
 	if (command === "guard") return guard(readStdin());

@@ -85,6 +85,12 @@ where = ["hook:Stop:errors"]
 [error-scan.pi]
 where = ["ext:harness/extensions/error_scan.ts"]
 
+[tmp-sweep]
+kind = "behaviour"
+about = "Moves this session's scratch in ~/tmp to the Trash at session end"
+[tmp-sweep.claude]
+where = ["hook:SessionStart:tmp-start", "hook:SessionEnd:tmp-sweep"]
+
 [startup-read]
 kind = "behaviour"
 about = "Checks the startup rule files were all read"

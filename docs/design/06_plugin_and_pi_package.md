@@ -62,6 +62,13 @@ not a hit; the guard already named the fix. The all-done skill reviews them:
 `error-list` scans the whole session again and prints the hits, and the model
 judges each one real, harmless or unclear.
 
+`tmp-start` and `tmp-sweep` clear a session's scratch, Claude Code only.
+At `SessionStart` the names in `~/tmp` are recorded. At `SessionEnd` an entry
+is the session's when it is new since then and one of the session's tool calls
+names it; `keep/` and anything holding a `.git` never are. Jev judges each one
+scratch or not, and at 0.9 or more it goes to the Trash; with no answer it is
+kept. `tmp-list` prints the last sweeps for the all-done skill.
+
 Two more commands run from a shell: `telegraph on|off|status` flips the shared
 voice switch, and `error-list [SESSION_ID]` prints a session's errors. The rule
 lives in the extension; the entry point only translates the

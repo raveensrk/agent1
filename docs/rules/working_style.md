@@ -30,6 +30,9 @@ A Vim mapping, picker or popup is driven once in a Rex pane with the real vimrc 
 A bulk or destructive change prints a per-file plan first, then applies, and a formatter or rewriter is proven on copies before it sweeps: run it on one or two representative files in `~/tmp`, diff the result, then apply it across the tree. The sweep that skipped that step rewrote 15 `SKILL.md` frontmatter blocks on 04 Oct 2026.
 
 Temporary files go in `~/tmp`. Do not write them under `/tmp` or into a repo.
+A backup the user may still need goes in `~/tmp/keep/`. In Claude Code the
+tmp_sweep hook moves this session's other scratch in `~/tmp` to the Trash at
+session end ([tmp_sweep.ts](../../harness/extensions/tmp_sweep.ts)).
 
 For operational tasks, prefer native CLI commands and short shell sequences over ad-hoc Python/JavaScript wrappers when existing tools can perform the task safely. Before writing a wrapper, explain the specific capability the native CLI lacks.
 
