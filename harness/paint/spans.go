@@ -70,6 +70,10 @@ func spanColor(attrs string) (hex, bad string) {
 			if hex == "" {
 				hex = h
 			}
+		case strings.HasPrefix(strings.ToLower(a), "bg="):
+			if hexOf(a[len("bg="):]) == "" {
+				bad = a
+			}
 		case strings.HasPrefix(a, "."):
 			name := strings.ToLower(a[1:])
 			if h, ok := colorNames[name]; ok {
@@ -82,6 +86,31 @@ func spanColor(attrs string) (hex, bad string) {
 		}
 	}
 	return hex, bad
+}
+
+// hexOf is a #rgb or #rrggbb value as six lower hex digits, "" when not one.
+func hexOf(v string) string {
+	m := hexColor.FindStringSubmatch(strings.Trim(v, `"'`))
+	if m == nil {
+		return ""
+	}
+	h := strings.ToLower(m[1])
+	if len(h) == 3 {
+		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+	}
+	return h
+}
+
+// spanBg reads the bg=#rrggbb of an attribute list, "" for none.
+func spanBg(attrs string) string {
+	for _, a := range strings.Fields(attrs) {
+		if strings.HasPrefix(strings.ToLower(a), "bg=") {
+			if h := hexOf(a[len("bg="):]); h != "" {
+				return h
+			}
+		}
+	}
+	return ""
 }
 
 // allSpans returns every span of line, nested ones too, sorted by start,
@@ -192,6 +221,9 @@ func spanMarks(line, on string) string {
 		own := statusOn[strings.ToLower(strings.TrimPrefix(attrs, "."))]
 		if hex, _ := spanColor(attrs); hex != "" {
 			own = colorOn + hex + colorOn // the closing mark keeps the hex from touching a * after it
+		}
+		if bg := spanBg(attrs); bg != "" {
+			own += bgOn + bg + bgOn
 		}
 		switch {
 		case body == "":
@@ -405,7 +437,7 @@ func badSpanColors(text string) []finding {
 		report := func(kind, attrs string) {
 			if _, bad := spanColor(attrs); bad != "" {
 				found = append(found, finding{"agent1-paint", "unknown-span-color", i + 1, fmt.Sprintf(
-					"unknown %s color %s: use a class of %s, or color=#rrggbb or color=#rgb", kind, bad, colorWords()),
+					"unknown %s color %s: use a class of %s, or color=#rrggbb or color=#rgb, and bg=#rrggbb for a background", kind, bad, colorWords()),
 					strings.TrimSpace(unseal(line))})
 			}
 		}
@@ -473,8 +505,9 @@ func wide(r rune) bool {
 // unmarked is text with prose's marks taken out: what a heading shows.
 func unmarked(text string) string {
 	text = colorMark.ReplaceAllString(text, "")
+	text = bgMark.ReplaceAllString(text, "")
 	return strings.Map(func(r rune) rune {
-		if r >= 0xE000 && r <= 0xE012 || r == 0xE01F || r == 0xE020 {
+		if r >= 0xE000 && r <= 0xE012 || r == 0xE01F || r == 0xE020 || r == 0xE021 {
 			return -1
 		}
 		return r

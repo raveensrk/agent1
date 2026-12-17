@@ -35,6 +35,11 @@ wheel so no two look alike.
 Color does not show on inline code, which keeps its own look: color a plain
 word next to it, as in ``[added]{.green} `x` ``.
 
+A span takes a background with `bg=#rrggbb`, alone or beside a color:
+`[text]{color=#000 bg=#1e8c3a}`. Spans only, not divs. Pick text and
+background with strong contrast: a terminal with a minimum contrast setting
+swaps a text color that is too close to its background.
+
 `[text]{.go}` is bold black on a green bar. It is kept for the line that
 tells the user to exit: the all-done verdict. Use it nowhere else.
 

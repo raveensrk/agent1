@@ -318,12 +318,15 @@ const (
 	strikeOn = "\ue01f"
 	highOn   = "\ue020"
 	goOn     = "\ue021" // bold black on green: the all-clear line
+	bgOn     = "\ue022" // then six hex digits and bgOn again: a span background
 	goesOn   = "\ue01e" // starts a line of a heading that goes on from the one before
 
 	colorOn = "\ue00c" // then six hex digits and colorOn again: a true color span
 )
 
 var colorMark = regexp.MustCompile("\ue00c([0-9a-f]{6})\ue00c?")
+
+var bgMark = regexp.MustCompile("\ue022([0-9a-f]{6})\ue022?")
 
 var marks = strings.NewReplacer(
 	linkOn, "\x1b[4;38;2;95;175;255m", linkOff, "\x1b[0m",
@@ -353,6 +356,9 @@ func styled(line string) string {
 	}
 	line = colorMark.ReplaceAllStringFunc(line, func(s string) string {
 		return "\x1b[38;2;" + rgb(colorMark.FindStringSubmatch(s)[1]) + "m"
+	})
+	line = bgMark.ReplaceAllStringFunc(line, func(s string) string {
+		return "\x1b[48;2;" + rgb(bgMark.FindStringSubmatch(s)[1]) + "m"
 	})
 	return marks.Replace(line)
 }

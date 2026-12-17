@@ -174,6 +174,22 @@ func TestGoSpanIsBlackOnGreen(t *testing.T) {
 	}
 }
 
+func TestBgSpan(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	got := colored("Say [ready]{color=#000 bg=#1e8c3a} and [warm]{bg=#f80} now.\n")
+	for _, want := range []string{"38;2;0;0;0m", "48;2;30;140;58m", "48;2;255;136;0m"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("bg span misses %s: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "bg=") {
+		t.Errorf("bg attrs shown: %q", got)
+	}
+	if _, bad := spanColor("bg=#zz"); bad != "bg=#zz" {
+		t.Errorf("bad bg not reported, got %q", bad)
+	}
+}
+
 func TestColorDivNoBar(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	raw := colored("::: {.red}\nInside.\n:::\n\n::: warning\nWarn.\n:::\n")
