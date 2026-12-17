@@ -78,7 +78,7 @@ Print the table again, then one line:
 - `[Safe to exit - N saved as tasks.]{.go}` - the rest is in the task list.
 - `Not safe to exit - N left open.` - then name each one.
 
-`{.go}` draws bold white on green; with no painter, write the line plain.
+`{.go}` draws bold black on green; with no painter, write the line plain.
 Offer nothing more. Then go to step 7.
 
 ## 7. Improve this skill

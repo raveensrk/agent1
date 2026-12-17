@@ -56,7 +56,7 @@ words in true color: [text]{.red} by name, one of
 %s,
 or [text]{color=#ff8800} by hex. Color divs, ::: {.red} or
 ::: {color=#ff8800}, paint all the text inside them, with no bar.
-[text]{.go} is bold white on green: the all-clear line.
+[text]{.go} is bold black on green: the all-clear line.
 
   hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
   lint     print what no program could fix in the reply on stdin, as JSON

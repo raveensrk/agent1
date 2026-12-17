@@ -35,7 +35,7 @@ wheel so no two look alike.
 Color does not show on inline code, which keeps its own look: color a plain
 word next to it, as in ``[added]{.green} `x` ``.
 
-`[text]{.go}` is bold white on a green bar. It is kept for the line that
+`[text]{.go}` is bold black on a green bar. It is kept for the line that
 tells the user to exit: the all-done verdict. Use it nowhere else.
 
 ## When to color
