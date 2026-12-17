@@ -56,9 +56,9 @@ words in true color: [text]{.red} by name, one of
 %s,
 or [text]{color=#ff8800} by hex. Color divs, ::: {.red} or
 ::: {color=#ff8800}, paint all the text inside them, with no bar.
-[text]{bg=#1e8c3a} adds a background, alone or with a color:
-[text]{color=#000 bg=#1e8c3a}. [text]{.go} is bold black on green:
-the all-clear line.
+[text]{bg=#1e8c3a} adds a background, alone or with a text color:
+[text]{fg=#000 bg=#1e8c3a}. fg= and color= are the same.
+[text]{.go} is bold black on green: the all-clear line.
 
   hook     handle one MessageDisplay event: JSON on stdin, JSON on stdout
   lint     print what no program could fix in the reply on stdin, as JSON

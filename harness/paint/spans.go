@@ -57,8 +57,8 @@ var guessedColors = map[string]bool{
 func spanColor(attrs string) (hex, bad string) {
 	for _, a := range strings.Fields(attrs) {
 		switch {
-		case strings.HasPrefix(strings.ToLower(a), "color="):
-			m := hexColor.FindStringSubmatch(strings.Trim(a[len("color="):], `"'`))
+		case strings.HasPrefix(strings.ToLower(a), "color="), strings.HasPrefix(strings.ToLower(a), "fg="):
+			m := hexColor.FindStringSubmatch(strings.Trim(a[strings.Index(a, "=")+1:], `"'`))
 			if m == nil {
 				bad = a
 				continue
@@ -437,7 +437,7 @@ func badSpanColors(text string) []finding {
 		report := func(kind, attrs string) {
 			if _, bad := spanColor(attrs); bad != "" {
 				found = append(found, finding{"agent1-paint", "unknown-span-color", i + 1, fmt.Sprintf(
-					"unknown %s color %s: use a class of %s, or color=#rrggbb or color=#rgb, and bg=#rrggbb for a background", kind, bad, colorWords()),
+					"unknown %s color %s: use a class of %s, or fg=#rrggbb (color= also works), and bg=#rrggbb for a background", kind, bad, colorWords()),
 					strings.TrimSpace(unseal(line))})
 			}
 		}

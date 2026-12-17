@@ -185,6 +185,9 @@ func TestBgSpan(t *testing.T) {
 	if strings.Contains(got, "bg=") {
 		t.Errorf("bg attrs shown: %q", got)
 	}
+	if hex, _ := spanColor("fg=#F80 bg=#000"); hex != "ff8800" {
+		t.Errorf("fg= not read as the text color, got %q", hex)
+	}
 	if _, bad := spanColor("bg=#zz"); bad != "bg=#zz" {
 		t.Errorf("bad bg not reported, got %q", bad)
 	}
