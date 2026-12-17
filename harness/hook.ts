@@ -71,7 +71,10 @@
  *   error-list [SESSION_ID]       print a session's errors, scanned from its
  *                                 transcript now, for the all-done skill
  *   tmp-start  SessionStart       tmp_sweep: record the names in ~/tmp, once
- *                                 per session, in <session_id>.tmp.json
+ *                                 per session, in <session_id>.tmp.json; when
+ *                                 another session's last sweep trashed some,
+ *                                 add one line naming them as
+ *                                 additionalContext, once
  *   tmp-sweep  SessionEnd         tmp_sweep: entries new since tmp-start and
  *                                 named by this session's tool calls are
  *                                 asked of Jev; scratch at TRASH_AT or more
@@ -764,6 +767,11 @@ function tmpStatePath(event: Event): string {
 /** SessionStart: the names in ~/tmp, kept from the first start (resume and compact start again). */
 function tmpStart(event: Event): number {
 	if (!event.session_id) return 0;
+	const note = tmpSweep.notice(event.session_id);
+	if (note) {
+		const out = { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: note } };
+		process.stdout.write(`${JSON.stringify(out)}\n`);
+	}
 	const path = tmpStatePath(event);
 	if (existsSync(path)) return 0;
 	mkdirSync(STATE_DIR, { recursive: true });
