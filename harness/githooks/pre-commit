@@ -1,14 +1,72 @@
-#!/usr/bin/env bash
-# pre-commit - run the repo's own hook.
-#
-# Runs the repo's own .git/hooks/pre-commit, which the global core.hooksPath hides.
-#
-# usage: pre-commit [-h|--help|help]   (git passes no arguments)
-# Bypass once, deliberately: git commit --no-verify
-set -uo pipefail
-case "${1:-}" in -h|--help|help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0" | sed '/^set /d'; exit 0;; esac
-own="$(git rev-parse --git-dir)/hooks/pre-commit"
-if [ -x "$own" ] && [ "$(readlink -f "$own")" != "$(readlink -f "$0")" ]; then
-	exec "$own" "$@"
-fi
-exit 0
+#!/usr/bin/env python3
+"""pre-commit: lint the staged files, then run the repo's own hook.
+
+Runs harness/lint.py on the files the commit adds or changes and refuses the
+commit when one of them has a finding, printing each finding with its fix.
+Findings in other files (a repo-wide check such as repo_purpose) are not
+counted: they belong to the repo, not to this commit. Hooks only lint
+(docs/rules/git.md: Git hooks lint only).
+
+Runs for every repo through the global core.hooksPath, which points here:
+  git config --global core.hooksPath ~/repos/agent1/harness/githooks
+A global hooksPath hides each repo's .git/hooks, so a repo's own
+.git/hooks/pre-commit, when there is one, is run after the lint.
+
+  pre-commit            (git passes no arguments)
+  pre-commit -h | --help | help
+Bypass once, deliberately: git commit --no-verify
+"""
+import json
+import os
+import subprocess
+import sys
+
+LINT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lint.py")
+
+
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True).stdout
+
+
+def staged():
+    names = git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").split("\0")
+    return [n for n in names if n and os.path.isfile(n)]
+
+
+def lint(files):
+    """Findings in files; none when lint could not run."""
+    if not files or not os.path.isfile(LINT):
+        return []
+    run = subprocess.run([sys.executable, LINT, "--json", *files], capture_output=True, text=True)
+    try:
+        found = json.loads(run.stdout).get("findings", [])
+    except ValueError:
+        sys.stderr.write("pre-commit: lint did not run, commit not checked\n" + run.stderr[-400:])
+        return []
+    wanted = set(files)
+    return [f for f in found if f.get("path") in wanted]
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"], ["help"]):
+        print(__doc__.strip() if argv[0] == "help" else __doc__.split("\n\n")[0])
+        return 0
+    top = git("rev-parse", "--show-toplevel").strip()
+    if top:
+        os.chdir(top)
+    found = lint(staged())
+    if found:
+        for f in found:
+            sys.stderr.write(f"{f['path']}:{f.get('line', 1)}: {f['check']}: {f['message']}\n")
+        sys.stderr.write(f"pre-commit: {len(found)} lint findings in staged files; fix them, "
+                         "git add, and commit again\n")
+        return 1
+    git_dir = git("rev-parse", "--git-dir").strip()
+    local = os.path.join(git_dir, "hooks", "pre-commit") if git_dir else ""
+    if local and os.access(local, os.X_OK) and os.path.realpath(local) != os.path.realpath(__file__):
+        return subprocess.run([local, *argv]).returncode
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
