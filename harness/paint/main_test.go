@@ -193,6 +193,24 @@ func TestBgSpan(t *testing.T) {
 	}
 }
 
+// TestNoSplitTextAndBackground guards what Claude Code can draw: a text color
+// and a background must come in one code, after a reset. Sent as two codes,
+// or on top of another color, Claude Code keeps the old text color.
+func TestNoSplitTextAndBackground(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	got := colored("A `code`, [a]{fg=#ff0000 bg=#303030}, [b]{color=#000 bg=#1e8c3a}, [c]{bg=#f80}, ==hi== and\n\n[All done - safe to exit.]{.go}\n")
+	split := regexp.MustCompile(`\x1b\[[0-9;]*38;2;\d+;\d+;\d+m\x1b\[48;2;`)
+	if m := split.FindString(got); m != "" {
+		t.Errorf("text color and background sent as two codes: %q", m)
+	}
+	both := regexp.MustCompile(`(.{0,4})\x1b\[(?:1;)?38;2;\d+;\d+;\d+;48;2;`)
+	for _, m := range both.FindAllStringSubmatch(got, -1) {
+		if !strings.HasSuffix(m[1], "\x1b[0m") {
+			t.Errorf("text color and background without a reset before: %q", m[0])
+		}
+	}
+}
+
 func TestColorDivNoBar(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	raw := colored("::: {.red}\nInside.\n:::\n\n::: warning\nWarn.\n:::\n")
