@@ -48,7 +48,7 @@ Print one table, a row for each check: check, `ok` or the count, one line of
 detail. Then the loose ends, numbered, worst first: lost work, then things
 still running, then the rest.
 
-Nothing loose: say `All done - safe to exit.` Go to step 6.
+Nothing loose: say `[All done - safe to exit.]{.go}` Go to step 6.
 
 Otherwise ask in plain text: the fixes as a numbered list, and the user
 replies with the numbers to fix. Each line:
@@ -74,10 +74,11 @@ that is its rule, not a loose end. On a no, they stay listed as `left open`.
 
 Print the table again, then one line:
 
-- `All done - safe to exit.` - nothing loose.
-- `Safe to exit - N saved as tasks.` - the rest is in the task list.
+- `[All done - safe to exit.]{.go}` - nothing loose.
+- `[Safe to exit - N saved as tasks.]{.go}` - the rest is in the task list.
 - `Not safe to exit - N left open.` - then name each one.
 
+`{.go}` draws bold white on green; with no painter, write the line plain.
 Offer nothing more. Then go to step 7.
 
 ## 7. Improve this skill

@@ -167,6 +167,13 @@ func TestInlineCodeHasBackground(t *testing.T) {
 	}
 }
 
+func TestGoSpanIsWhiteOnGreen(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if got := colored("[All done - safe to exit.]{.go}\n"); !strings.Contains(got, "1;38;2;255;255;255;48;2;30;140;58m") || strings.Contains(got, "{.go}") {
+		t.Errorf("go span not bold white on green: %q", got)
+	}
+}
+
 func TestColorDivNoBar(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	raw := colored("::: {.red}\nInside.\n:::\n\n::: warning\nWarn.\n:::\n")

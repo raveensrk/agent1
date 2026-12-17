@@ -317,6 +317,7 @@ const (
 	codeOn   = "\ue012"
 	strikeOn = "\ue01f"
 	highOn   = "\ue020"
+	goOn     = "\ue021" // bold white on green: the all-clear line
 	goesOn   = "\ue01e" // starts a line of a heading that goes on from the one before
 
 	colorOn = "\ue00c" // then six hex digits and colorOn again: a true color span
@@ -336,13 +337,14 @@ var marks = strings.NewReplacer(
 	okOn, "\x1b[38;2;95;215;95m",
 	strikeOn, "\x1b[9;38;2;188;188;188m",
 	highOn, "\x1b["+highlightOn,
+	goOn, "\x1b[1;38;2;255;255;255;48;2;30;140;58m",
 	termOn, "\x1b[1;38;2;238;238;238m",
 	joint, "",
 	codeOn, "\x1b[38;2;255;175;135;48;2;58;58;58m", // as inline code in the body
 )
 
 // statusOn is the mark that colors a span of a status class like its div.
-var statusOn = map[string]string{"note": noteOn, "warning": warnOn, "error": errorOn, "danger": errorOn, "success": okOn}
+var statusOn = map[string]string{"note": noteOn, "warning": warnOn, "error": errorOn, "danger": errorOn, "success": okOn, "go": goOn}
 
 // styled turns prose's marks into colors, and draws a rule dim.
 func styled(line string) string {
