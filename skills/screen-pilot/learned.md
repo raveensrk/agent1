@@ -91,9 +91,15 @@ Read before every run. Rules for writing here are in
 
 ## Firefox
 
-- 2026-12-15: `pilot tree` shows only the window's three buttons, nothing
-  of the page; find things with `pilot shot`. The shot starts at the
-  window's corner, so add the window's y from `pilot place` to a click.
+- 2026-12-17: after `pilot place Firefox`, check `pilot tree Firefox` for
+  `AXWebArea` and page controls. If only window buttons appear, retry
+  after loading before falling back to a screenshot.
+- 2026-12-17: tabs appear as `AXRadioButton`. After switching tabs or
+  resuming, verify the address and `AXWebArea` before acting. A tab title
+  alone can match the wrong project.
+- 2026-12-17: `pilot shot Firefox` starts at the window corner. Subtract
+  the window origin and any crop offset from screen coordinates when
+  positioning redactions. Check the result before publishing.
 - 2026-12-15: `firefox -new-tab URL` opens a page in the running window
   with no clicks.
 - 2026-12-15: a site menu that opens on hover can close on the first
