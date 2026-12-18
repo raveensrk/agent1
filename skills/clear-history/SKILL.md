@@ -125,8 +125,11 @@ Report each step per profile.
    synced history from other devices may come back.
 3. Firefox's session store and Chrome's Sessions folder stay, so open tabs
    come back. Those tabs are a trace of history.
-4. Finder's recent searches are not cleared: no reliable, documented key
-   or file for them was found.
+4. Finder keeps no search history to clear. Tested on macOS 26 (Darwin
+   25): after a Finder search for an invented word, the word was in no
+   setting (`defaults`) and in no file under ~/Library/Preferences, Group
+   Containers, Application Support or Saved Searches. A saved search
+   (Save in the search bar) is a file the user made, so it stays.
 5. A browser that will not quit is skipped, and the run exits 1.
 6. The Web Data autofill rows and the history rows are deleted for good;
    every file goes to the Trash. Empty the Trash to finish the job.
