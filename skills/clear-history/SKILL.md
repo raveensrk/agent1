@@ -130,6 +130,12 @@ Report each step per profile.
    setting (`defaults`) and in no file under ~/Library/Preferences, Group
    Containers, Application Support or Saved Searches. A saved search
    (Save in the search bar) is a file the user made, so it stays.
+   Finder's Recents cannot be cleared either. It is a live Spotlight
+   query on each file's last-opened date. Removing the
+   `com.apple.lastuseddate#PS` attribute, then `sudo mdutil -E /`, left
+   Recents unchanged after 70 minutes, and Finder has no "Remove from
+   Recents". The workaround: Finder Settings, Sidebar, untick Recents. Do
+   not try these again.
 5. A browser that will not quit is skipped, and the run exits 1.
 6. The Web Data autofill rows and the history rows are deleted for good;
    every file goes to the Trash. Empty the Trash to finish the job.
