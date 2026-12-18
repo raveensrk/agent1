@@ -34,17 +34,14 @@ for what it touches and where.
     2. Show more, then tick every box, Site settings included.
     3. Shoot the dialog, check every box is ticked and All time is picked,
        then click Delete data. Check that Chrome shows "Deleted".
-6. Open `chrome://password-manager/passwords`. Count the entries and tell
-   the user. Stop there: Chrome asks for the Mac login password to show or
-   delete them, and the user types it and deletes them. Never type a
-   password.
-7. Firefox opens about:logins. Sync may have brought logins back after
-   the script removed them, so always do this. Look-and-click as in
-   step 5: ⋯ (top right) > Remove All Passwords…; the dialog names the
-   count ("Remove all N passwords from all devices?"). Tick "Yes, remove
-   passwords", click Remove All, and check it shows 0 passwords. This
-   removes them on every synced device. Stop and hand over at any
-   password prompt.
+6. Saved passwords are the user's job, never the agent's. Open
+   `chrome://password-manager/passwords`, count the entries, tell the
+   user, and stop there. Never click Remove or Delete on a password page.
+7. Firefox opens about:logins. Count the logins shown, tell the user,
+   and stop there too: the user removes them (⋯ > Remove All Passwords…,
+   tick "Yes, remove passwords", Remove All; it removes them on every
+   synced device). Sync may have brought logins back after the script
+   removed them, so always open the page.
 8. Ask the user whenever a screen does not look like these steps say:
    show the screenshot path and what differs. Never guess a click.
 9. Report each step's result. A failed step is named, never called done.
