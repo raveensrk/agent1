@@ -60,16 +60,16 @@ order, asking what to do with it (do it, skip it, or change it).
 
 ## 6. Improve this skill
 
-When: after the picked item is done, or when the user picked nothing. Not
+When: after the chosen items are done, or when the user skipped all. Not
 after `Nothing next`. Judge this skill, not the work.
 
 Signals, from this run only. No signal: say nothing. One suggestion a run.
 
 1. The user asked for a step not on the list - the list missed it.
-2. The user picked item 3 or lower - the ranking was off.
+2. The user skipped item 1 - the ranking was off.
 3. A listed item was already done or not real.
 4. The size label was off by a full step, e.g. `small` that ran `large`.
-5. The user corrected an item, or picked nothing.
+5. The user changed an item, or skipped every item.
 
 Every suggestion follows
 [skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
