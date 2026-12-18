@@ -46,13 +46,15 @@ Report each step per profile.
    Every screenshot: look for a scroll bar or a list cut off at an edge.
    If there is one, scroll it vertically and horizontally to the end and
    shoot each part, so nothing is missed: the Delete browsing data list
-   scrolls, and its last box (Skills) is below the fold. Scroll with the
-   wheel over the list or arrow keys, never with extra clicks, which tick
-   or untick a box. A box is checked only once seen in a picture.
+   scrolls, and its last box (Skills) is below the fold. Scroll with
+   [wheel](scripts/wheel) `X Y N` over the list (pilot cannot scroll),
+   never with extra clicks, which tick or untick a box. A box is checked
+   only once seen in a picture.
     1. Time range: More, then All time.
     2. Show more, then tick every box, Site settings and Skills included.
        Scroll the list to its end ("Manage other Google data" shows
-       below it) and tick any box that was hidden.
+       below it) and tick any box that was hidden. A second Show more
+       can appear only after scrolling: open it and scroll again.
     3. Shoot the dialog, check every box is ticked and All time is picked,
        then click Delete data. Check that Chrome shows "Deleted".
 6. Chrome saved tab groups: delete every one. They sit at the left of the

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# wheel - scroll the mouse wheel over a screen point, with no click.
+# pilot has no scroll command; a click to focus a list ticks boxes.
+# Moves the pointer to X,Y (screen points), then posts N wheel steps:
+# N > 0 scrolls down, N < 0 up. Uses CoreGraphics through JXA.
+set -euo pipefail
+case "${1:-}" in
+-h | --help | help)
+	echo "usage: wheel X Y N"
+	echo "Scroll N steps (down if positive) over screen point X,Y; no click."
+	echo "example: wheel 960 680 10"
+	exit 0 ;;
+esac
+[ $# -eq 3 ] || { echo "wheel: missing X Y N, see 'wheel --help'" >&2; exit 1; }
+osascript -l JavaScript - "$@" <<'JS'
+ObjC.import('CoreGraphics');
+function run(a){ var x=+a[0], y=+a[1], n=+a[2];
+ $.CGEventPost($.kCGHIDEventTap,
+  $.CGEventCreateMouseEvent(null,$.kCGEventMouseMoved,{x:x,y:y},0));
+ delay(0.2);
+ for (var i=0;i<Math.abs(n);i++){
+  $.CGEventPost($.kCGHIDEventTap,
+   $.CGEventCreateScrollWheelEvent(null,0,1,n>0?-3:3));
+  delay(0.05); } }
+JS
