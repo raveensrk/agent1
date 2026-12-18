@@ -9,6 +9,7 @@ description: "Clear everything except bookmarks on this Mac - Safari, Chrome and
 
 Clears everything in the browsers except bookmarks, and the recent lists
 in Finder and the Apple menu. Site settings (per-site permissions) go too.
+Chrome saved tab groups go too.
 Bookmarks, extensions, other browser settings, open tabs and iCloud
 Keychain stay. Saved browser logins go: the user
 keeps passwords in Bitwarden.
@@ -34,17 +35,24 @@ for what it touches and where.
     2. Show more, then tick every box, Site settings included.
     3. Shoot the dialog, check every box is ticked and All time is picked,
        then click Delete data. Check that Chrome shows "Deleted".
-6. Saved passwords are the user's job, never the agent's. Open
+6. Chrome saved tab groups: delete every one. They sit at the left of the
+   bookmarks bar; `pilot tree "Google Chrome"` lists each as an AXButton
+   "NAME group – Closed". For each: right-click it, Delete group (4th menu
+   item), then Delete group in the "Delete tab group?" dialog, which
+   deletes it on every signed-in device. Leave "Don't ask again"
+   unticked. Re-read the tree after each one. Last, open the "Tab groups"
+   button: it must show only "Create new tab group".
+7. Saved passwords are the user's job, never the agent's. Open
    `chrome://password-manager/passwords`, count the entries, tell the
    user, and stop there. Never click Remove or Delete on a password page.
-7. Firefox opens about:logins. Count the logins shown, tell the user,
+8. Firefox opens about:logins. Count the logins shown, tell the user,
    and stop there too: the user removes them (⋯ > Remove All Passwords…,
    tick "Yes, remove passwords", Remove All; it removes them on every
    synced device). Sync may have brought logins back after the script
    removed them, so always open the page.
-8. Ask the user whenever a screen does not look like these steps say:
+9. Ask the user whenever a screen does not look like these steps say:
    show the screenshot path and what differs. Never guess a click.
-9. Report each step's result. A failed step is named, never called done.
+10. Report each step's result. A failed step is named, never called done.
 
 ## Known limits
 
