@@ -35,8 +35,8 @@ for what it touches and where.
 
 1. Safari is cleared through its menu, so the terminal needs Accessibility
    permission. The script reads no English labels: it takes the 6th menu
-   (History), its last item ending in "…", the last pop-up choice, then
-   Return. A Safari update that reorders that menu breaks the step.
+   (History), the first "…" item of its last group, the last pop-up
+   choice, then button 2. A Safari update that reorders them breaks it.
 2. Firefox Sync is told nothing about history, cookies or form history;
    synced history from other devices may come back.
 3. Firefox's session store and Chrome's Sessions folder stay, so open tabs

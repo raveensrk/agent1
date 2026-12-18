@@ -186,9 +186,11 @@ trash_contents() {
 
 # ---- 1 Safari (the menu needs the app open; the files need it closed)
 if [ "$no_apps" = 0 ]; then
-	# No English labels: the last item of the History menu that ends in an
-	# ellipsis is Clear History; the last pop-up choice is all history;
-	# Return presses the default button. Sheet or separate window both work.
+	# No English labels. The History menu ends with a group of two items
+	# ending in an ellipsis: Clear History, then Clear History and Keep
+	# Website Data. Take the first of the last group. The last pop-up choice
+	# is all history. The dialog has no default button, so Return does
+	# nothing: click button 2 (button 1 is Cancel), then check it closed.
 	osascript <<'OSA' || { echo "$prog: Safari menu failed (Accessibility?)" >&2; fail=1; }
 tell application "Safari" to activate
 delay 1
@@ -196,10 +198,15 @@ tell application "System Events" to tell process "Safari"
 	set m to menu 1 of menu bar item 6 of menu bar 1
 	set target to missing value
 	repeat with i in (menu items of m)
+		set n to missing value
 		try
 			set n to name of i
-			if n is not missing value and n ends with "…" then set target to i
 		end try
+		if n is missing value then
+			set target to missing value
+		else if target is missing value and n ends with "…" then
+			set target to i
+		end if
 	end repeat
 	click target
 	delay 1
@@ -211,7 +218,9 @@ tell application "System Events" to tell process "Safari"
 		click last menu item of menu 1
 	end tell
 	delay 0.3
-	key code 36
+	click button 2 of w
+	delay 1
+	if exists sheet 1 of window 1 then error "Clear History dialog still open"
 end tell
 OSA
 	sleep 2
