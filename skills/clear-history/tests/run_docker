@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# run_docker - test clear_history in a Linux container on invented data.
+# Builds the image from the skill folder, runs the tests as a normal user
+# with no network. The macOS-only steps are skipped (CLEAR_HISTORY_NO_APPS).
+set -euo pipefail
+case "${1:-}" in
+-h | --help | help)
+	echo "usage: run_docker"
+	echo "Build and run the clear_history tests in Docker. Example: run_docker"
+	exit 0 ;;
+"") ;;
+*) echo "run_docker: '$1' is not an option, see 'run_docker --help'" >&2; exit 1 ;;
+esac
+dir=$(cd "$(dirname "$0")/.." && pwd)
+docker build -q -t clear-history-test -f "$dir/tests/Dockerfile" "$dir" >/dev/null
+timeout 120 docker run --rm --user 1000:1000 --network none clear-history-test
