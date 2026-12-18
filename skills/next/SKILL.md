@@ -45,15 +45,14 @@ they bring it up again.
 
 If nothing is left, say one line: `Nothing next - task complete.` Stop.
 
-Otherwise ask in plain text: the steps as a numbered list, and the user
-replies with the numbers to do. Each line:
-
-- the action, imperative, in one line.
-- then why it matters, and size - `small`, `medium` or `large`.
+Otherwise show the steps as a numbered list, each line the action, why it
+matters, and size - `small`, `medium` or `large`. Then follow the
+[ask-simple skill](../ask-simple/SKILL.md): one question per item, in
+order, asking what to do with it (do it, skip it, or change it).
 
 ## 5. Do
 
-- Do the picked items in this session, in the order that avoids rework.
+- Do the items the user chose in this session, in the order that avoids rework.
 - When done, go to step 6. Do not offer another list; the user runs `/next`
   again.
 - A pick that changes something outside the repo (post, send) still
