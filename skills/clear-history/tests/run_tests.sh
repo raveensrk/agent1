@@ -111,4 +111,12 @@ ok "dry run lists missing trash, exit 0" '[ $rc = 0 ] && grep -q "Missing: trash
 err=$(PATH="$nod" $S -y 2>&1 >/dev/null); rc=$?
 ok "--yes refuses on missing trash" '[ $rc = 1 ] && grep -q "missing trash (brew install trash)" <<<"$err"'
 ok "missing dep: nothing written" '[ "$(q "$ff/places.sqlite" "select count(*) from moz_historyvisits")" = 2 ]'
+
+echo "== --profiles"
+mkhome; mkdir -p "$L/Google/Chrome/Profile 10" "$L/Firefox/Profiles/b.Profile 1"
+before=$(sum); out=$($S --profiles); rc=$?
+ok "--profiles exit 0, changes nothing" '[ $rc = 0 ] && [ "$before" = "$(sum)" ]'
+ok "--profiles lists 3 chrome profiles" '[ "$(grep -c "^chrome" <<<"$out")" = 3 ]'
+ok "--profiles lists 2 firefox profiles" '[ "$(grep -c "^firefox" <<<"$out")" = 2 ]'
+ok "--profiles quotes folders with spaces" 'grep -q -- "--profile-directory=\"Profile 10\"" <<<"$out"'
 echo "== $pass passed, $failn failed"; [ $failn = 0 ]

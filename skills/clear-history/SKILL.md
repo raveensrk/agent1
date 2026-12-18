@@ -26,6 +26,16 @@ for what it touches and where.
    and reopen.
 3. Ask "Are you sure?" and wait for a yes.
 4. On a yes, run `scripts/clear_history --yes`.
+Steps 5 to 8 run once for every browser profile, not only the one that
+is open. `scripts/clear_history --profiles` prints one line per profile:
+browser, profile folder, and the command that opens that profile's window
+on the right page. For each line: run the command, do the steps for that
+browser in the new window, close that window (`pilot key cmd+shift+w`),
+then go to the next line. Two Chrome profiles can share a name: tell them
+apart by the folder, never by the window title. A Firefox profile that
+is already open refuses `--new-instance`: use its open window instead.
+Report each step per profile.
+
 5. Chrome opens its Delete browsing data page. Do it yourself with
    look-and-click: Chrome hides its pages from accessibility, so `pilot
    tree` sees only the toolbar. Take `pilot shot "Google Chrome" --out

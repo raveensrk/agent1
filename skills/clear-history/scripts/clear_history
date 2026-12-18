@@ -48,6 +48,9 @@ iCloud Keychain stay. Prints the plan and changes nothing without --yes.
 options:
   -y, --yes      clear, without asking
   -n, --dry-run  print the plan only (default)
+  -p, --profiles print one line per browser profile: browser, profile
+                 folder, and the command that opens its window on the
+                 page the skill works on; changes nothing
   -h, --help     this help; 'help' prints the long help
 
 example:
@@ -56,6 +59,7 @@ USAGE
 }
 
 apply=0
+profiles=0
 case "${1:-}" in
 -h | --help) usage; exit 0 ;;
 help) sed -n '2,/^set -e/p' "$0" | sed '$d; s/^# \{0,1\}//'; echo; usage; exit 0 ;;
@@ -64,6 +68,7 @@ for a in "$@"; do
 	case "$a" in
 	-y | --yes) apply=1 ;;
 	-n | --dry-run) apply=0 ;;
+	-p | --profiles) profiles=1 ;;
 	*) echo "$prog: '$a' is not an option, see '$prog --help'" >&2; exit 1 ;;
 	esac
 done
@@ -99,6 +104,20 @@ while IFS= read -r -d '' f; do chrome_prof+=("$f"); done < <(
 ff_prof=()
 while IFS= read -r -d '' f; do ff_prof+=("$f"); done < <(
 	find "$firefox" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+
+if [ "$profiles" = 1 ]; then
+	ffbin=/Applications/Firefox.app/Contents/MacOS/firefox
+	for d in "${chrome_prof[@]-}"; do
+		[ -n "$d" ] || continue
+		b=$(basename "$d")
+		printf 'chrome\t%s\topen -na "Google Chrome" --args --profile-directory="%s" chrome://settings/clearBrowserData\n' "$b" "$b"
+	done
+	for d in "${ff_prof[@]-}"; do
+		[ -n "$d" ] || continue
+		printf 'firefox\t%s\t%s --profile "%s" --new-instance about:logins\n' "$(basename "$d")" "$ffbin" "$d"
+	done
+	exit 0
+fi
 
 reopen=()
 for app in Safari "Google Chrome" firefox; do
