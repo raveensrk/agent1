@@ -7,8 +7,8 @@
 #   Safari   History > Clear History, all history, through the menu, so
 #            iCloud syncs the clear to other devices. Needs Accessibility
 #            permission for the terminal (System Settings > Privacy).
-#   Chrome   urls and visits in each profile's History file, with Chrome
-#            closed. Then opens chrome://settings/clearBrowserData so one
+#   Chrome   urls, visits, segments, search terms in each profile's History file, with Chrome
+#            closed; Shortcuts and Top Sites go to the Trash. Then opens chrome://settings/clearBrowserData so one
 #            click clears the history synced to the Google account.
 #   Firefox  visits in each profile's places.sqlite, with Firefox closed.
 #            Bookmarked pages stay. Firefox Sync is not told.
@@ -79,6 +79,11 @@ for app in Safari "Google Chrome" firefox; do
 	running "$app" && reopen+=("$app")
 done
 
+# ---- dependencies
+need=(sqlite3 trash); [ "$no_apps" = 1 ] || need+=(osascript)
+missing=()
+for c in "${need[@]}"; do command -v "$c" >/dev/null || missing+=("$c"); done
+
 echo "Plan:"
 echo "  1. Safari: Clear History (all history), synced to iCloud"
 echo "  2. Chrome: ${#chrome_db[@]} History file(s), then the sync dialog"
@@ -88,10 +93,20 @@ echo "  5. Recent items: ${#recents[@]} .sfl file(s) to the Trash"
 [ ${#reopen[@]} -gt 0 ] && echo "  Will quit and reopen: ${reopen[*]}"
 echo "  Permanent: the history rows deleted in 2 and 3."
 
+for c in "${missing[@]-}"; do
+	[ -n "$c" ] && echo "  Missing: $c"
+done
+
 if [ "$apply" = 0 ]; then
 	echo "Dry run: nothing changed. Run '$prog --yes' to clear."
 	exit 0
 fi
+
+for c in "${missing[@]-}"; do
+	[ -z "$c" ] && continue
+	hint=""; [ "$c" = trash ] && hint=" (brew install trash)"
+	echo "$prog: missing $c$hint" >&2; exit 1
+done
 
 fail=0
 quit() {
@@ -103,44 +118,73 @@ quit() {
 
 # ---- 1 Safari (needs the app open)
 if [ "$no_apps" = 0 ]; then
+	# No English labels: the last item of the History menu that ends in an
+	# ellipsis is Clear History; the last pop-up choice is all history;
+	# Return presses the default button. Sheet or separate window both work.
 	osascript <<'OSA' || { echo "$prog: Safari menu failed (Accessibility?)" >&2; fail=1; }
 tell application "Safari" to activate
 delay 1
 tell application "System Events" to tell process "Safari"
-	click menu item "Clear History…" of menu "History" of menu bar 1
+	set m to menu 1 of menu bar item 6 of menu bar 1
+	set target to missing value
+	repeat with i in (menu items of m)
+		try
+			set n to name of i
+			if n is not missing value and n ends with "…" then set target to i
+		end try
+	end repeat
+	click target
 	delay 1
 	set w to window 1
 	if exists sheet 1 of w then set w to sheet 1 of w
 	tell pop up button 1 of w
 		click
 		delay 0.3
-		click menu item "all history" of menu 1
+		click last menu item of menu 1
 	end tell
-	click button "Clear History" of w
+	delay 0.3
+	key code 36
 end tell
 OSA
-	running Safari && [[ ! " ${reopen[*]-} " == *" Safari "* ]] && quit Safari
+	if running Safari && [[ ! " ${reopen[*]-} " == *" Safari "* ]]; then
+		quit Safari || fail=1
+	fi
 fi
 
 # ---- 2 Chrome
 if [ ${#chrome_db[@]} -gt 0 ]; then
-	quit "Google Chrome" || fail=1
-	for db in "${chrome_db[@]}"; do
-		sqlite3 "$db" 'DELETE FROM visits; DELETE FROM urls;
-			DELETE FROM keyword_search_terms; VACUUM;' || fail=1
-	done
+	if quit "Google Chrome"; then
+		for db in "${chrome_db[@]}"; do
+			sqlite3 "$db" 'DELETE FROM visits; DELETE FROM urls;
+				DELETE FROM keyword_search_terms; DELETE FROM segments;
+				DELETE FROM visit_source; VACUUM;' || fail=1
+			d=$(dirname "$db"); extra=()
+			for f in Shortcuts Shortcuts-journal "Top Sites" "Top Sites-journal"; do
+				[ -f "$d/$f" ] && extra+=("$d/$f")
+			done
+			[ ${#extra[@]} -gt 0 ] && { trash "${extra[@]}" || fail=1; }
+		done
+	else
+		echo "$prog: Chrome skipped, it is still open" >&2; fail=1
+	fi
 fi
 
 # ---- 3 Firefox
 if [ ${#ff_db[@]} -gt 0 ]; then
-	quit firefox || fail=1
-	for db in "${ff_db[@]}"; do
-		sqlite3 "$db" 'DELETE FROM moz_historyvisits;
-			DELETE FROM moz_inputhistory;
-			DELETE FROM moz_places WHERE id NOT IN
-			  (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);
-			VACUUM;' || fail=1
-	done
+	if quit firefox; then
+		for db in "${ff_db[@]}"; do
+			sqlite3 "$db" 'DELETE FROM moz_historyvisits;
+				DELETE FROM moz_inputhistory;
+				DELETE FROM moz_places WHERE id NOT IN
+				  (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);
+				DELETE FROM moz_origins WHERE id NOT IN
+				  (SELECT origin_id FROM moz_places
+				   WHERE origin_id IS NOT NULL);
+				VACUUM;' || fail=1
+		done
+	else
+		echo "$prog: Firefox skipped, it is still open" >&2; fail=1
+	fi
 fi
 
 # ---- 4 Finder

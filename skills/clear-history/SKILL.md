@@ -28,10 +28,15 @@ for what it touches and where.
 ## Known limits
 
 1. Safari is cleared through its menu, so the terminal needs Accessibility
-   permission. A Safari update that renames the menu breaks the step.
+   permission. The script reads no English labels: it takes the 6th menu
+   (History), its last item ending in "…", the last pop-up choice, then
+   Return. A Safari update that reorders that menu breaks the step.
 2. Firefox Sync is not told; history synced from other devices may come
    back.
-3. After a clear, `/search-all` finds no Safari history.
+3. Finder's recent searches are not cleared: no reliable, documented key
+   or file for them was found.
+4. A browser that will not quit is skipped, and the run exits 1.
+5. After a clear, `/search-all` finds no Safari history.
 
 ## Improve this skill
 
