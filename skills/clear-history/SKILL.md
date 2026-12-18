@@ -34,15 +34,25 @@ browser in the new window, close that window (`pilot key cmd+shift+w`),
 then go to the next line. Two Chrome profiles can share a name: tell them
 apart by the folder, never by the window title. A Firefox profile that
 is already open refuses `--new-instance`: use its open window instead.
+Chrome opens a new profile on a new tab and ignores a `chrome://` address
+given on the command line: press cmd+L, type the address, press Return.
 Report each step per profile.
 
 5. Chrome opens its Delete browsing data page. Do it yourself with
    look-and-click: Chrome hides its pages from accessibility, so `pilot
    tree` sees only the toolbar. Take `pilot shot "Google Chrome" --out
    ~/tmp/FILE.png`, read it, `pilot click X Y` (screen y = picture y + the
-   window's top, 31 on the main display), then shoot again to check:
+   window's top, 31 on the main display), then shoot again to check.
+   Every screenshot: look for a scroll bar or a list cut off at an edge.
+   If there is one, scroll it vertically and horizontally to the end and
+   shoot each part, so nothing is missed: the Delete browsing data list
+   scrolls, and its last box (Skills) is below the fold. Scroll with the
+   wheel over the list or arrow keys, never with extra clicks, which tick
+   or untick a box. A box is checked only once seen in a picture.
     1. Time range: More, then All time.
-    2. Show more, then tick every box, Site settings included.
+    2. Show more, then tick every box, Site settings and Skills included.
+       Scroll the list to its end ("Manage other Google data" shows
+       below it) and tick any box that was hidden.
     3. Shoot the dialog, check every box is ticked and All time is picked,
        then click Delete data. Check that Chrome shows "Deleted".
 6. Chrome saved tab groups: delete every one. They sit at the left of the
