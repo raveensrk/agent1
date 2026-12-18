@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# clear_history - clear visible history on this Mac: browsers and Finder.
+#
+# Dry run by default: prints the plan and changes nothing. --yes clears.
+#
+# What it clears (logins, cookies, bookmarks and caches stay):
+#   Safari   History > Clear History, all history, through the menu, so
+#            iCloud syncs the clear to other devices. Needs Accessibility
+#            permission for the terminal (System Settings > Privacy).
+#   Chrome   urls and visits in each profile's History file, with Chrome
+#            closed. Then opens chrome://settings/clearBrowserData so one
+#            click clears the history synced to the Google account.
+#   Firefox  visits in each profile's places.sqlite, with Firefox closed.
+#            Bookmarked pages stay. Firefox Sync is not told.
+#   Finder   Go to Folder history and Recent Folders (com.apple.finder).
+#   Recents  Apple menu > Recent Items (apps, documents, servers) and every
+#            app's File > Open Recent list: the .sfl files go to the Trash.
+#
+# Open browsers are quit first and reopened after; they restore their tabs.
+#
+# Env: HOME (all paths), CLEAR_HISTORY_NO_APPS=1 skips quitting apps,
+# the Safari menu, defaults and killall (for tests in a sandbox home).
+# Exit: 0 done or dry run, 1 refused or failed.
+set -euo pipefail
+
+prog=clear_history
+usage() {
+	cat <<EOF
+usage: $prog [--yes|-y] [--dry-run|-n]
+
+Clear browser history (Safari, Chrome, Firefox) and Finder and recent-items
+history on this Mac. Prints the plan and changes nothing without --yes.
+
+options:
+  -y, --yes      clear, without asking
+  -n, --dry-run  print the plan only (default)
+  -h, --help     this help; 'help' prints the long help
+
+example:
+  $prog --yes
+EOF
+}
+
+apply=0
+case "${1:-}" in
+-h | --help) usage; exit 0 ;;
+help) sed -n '2,/^set -e/p' "$0" | sed '$d; s/^# \{0,1\}//'; echo; usage; exit 0 ;;
+esac
+for a in "$@"; do
+	case "$a" in
+	-y | --yes) apply=1 ;;
+	-n | --dry-run) apply=0 ;;
+	*) echo "$prog: '$a' is not an option, see '$prog --help'" >&2; exit 1 ;;
+	esac
+done
+
+no_apps=${CLEAR_HISTORY_NO_APPS:-0}
+sfl="$HOME/Library/Application Support/com.apple.sharedfilelist"
+chrome="$HOME/Library/Application Support/Google/Chrome"
+firefox="$HOME/Library/Application Support/Firefox/Profiles"
+
+running() { [ "$no_apps" = 1 ] && return 1; pgrep -xq "$1"; }
+
+# ---- plan
+recents=()
+while IFS= read -r -d '' f; do recents+=("$f"); done < <(
+	find "$sfl" \( -name 'com.apple.LSSharedFileList.Recent*.sfl*' \
+		-o -path '*ApplicationRecentDocuments*' -name '*.sfl*' \) \
+		-type f -print0 2>/dev/null)
+chrome_db=()
+while IFS= read -r -d '' f; do chrome_db+=("$f"); done < <(
+	find "$chrome" -maxdepth 2 -name History -type f -print0 2>/dev/null)
+ff_db=()
+while IFS= read -r -d '' f; do ff_db+=("$f"); done < <(
+	find "$firefox" -maxdepth 2 -name places.sqlite -type f -print0 2>/dev/null)
+
+reopen=()
+for app in Safari "Google Chrome" firefox; do
+	running "$app" && reopen+=("$app")
+done
+
+echo "Plan:"
+echo "  1. Safari: Clear History (all history), synced to iCloud"
+echo "  2. Chrome: ${#chrome_db[@]} History file(s), then the sync dialog"
+echo "  3. Firefox: ${#ff_db[@]} places.sqlite file(s), bookmarks kept"
+echo "  4. Finder: Go to Folder history and Recent Folders"
+echo "  5. Recent items: ${#recents[@]} .sfl file(s) to the Trash"
+[ ${#reopen[@]} -gt 0 ] && echo "  Will quit and reopen: ${reopen[*]}"
+echo "  Permanent: the history rows deleted in 2 and 3."
+
+if [ "$apply" = 0 ]; then
+	echo "Dry run: nothing changed. Run '$prog --yes' to clear."
+	exit 0
+fi
+
+fail=0
+quit() {
+	running "$1" || return 0
+	osascript -e "tell application \"$1\" to quit"
+	for _ in $(seq 20); do running "$1" || return 0; sleep 0.5; done
+	echo "$prog: $1 did not quit" >&2; return 1
+}
+
+# ---- 1 Safari (needs the app open)
+if [ "$no_apps" = 0 ]; then
+	osascript <<'OSA' || { echo "$prog: Safari menu failed (Accessibility?)" >&2; fail=1; }
+tell application "Safari" to activate
+delay 1
+tell application "System Events" to tell process "Safari"
+	click menu item "Clear History…" of menu "History" of menu bar 1
+	delay 1
+	set w to window 1
+	if exists sheet 1 of w then set w to sheet 1 of w
+	tell pop up button 1 of w
+		click
+		delay 0.3
+		click menu item "all history" of menu 1
+	end tell
+	click button "Clear History" of w
+end tell
+OSA
+	running Safari && [[ ! " ${reopen[*]-} " == *" Safari "* ]] && quit Safari
+fi
+
+# ---- 2 Chrome
+if [ ${#chrome_db[@]} -gt 0 ]; then
+	quit "Google Chrome" || fail=1
+	for db in "${chrome_db[@]}"; do
+		sqlite3 "$db" 'DELETE FROM visits; DELETE FROM urls;
+			DELETE FROM keyword_search_terms; VACUUM;' || fail=1
+	done
+fi
+
+# ---- 3 Firefox
+if [ ${#ff_db[@]} -gt 0 ]; then
+	quit firefox || fail=1
+	for db in "${ff_db[@]}"; do
+		sqlite3 "$db" 'DELETE FROM moz_historyvisits;
+			DELETE FROM moz_inputhistory;
+			DELETE FROM moz_places WHERE id NOT IN
+			  (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);
+			VACUUM;' || fail=1
+	done
+fi
+
+# ---- 4 Finder
+if [ "$no_apps" = 0 ]; then
+	for k in GoToField GoToFieldHistory FXRecentFolders; do
+		defaults delete com.apple.finder "$k" 2>/dev/null || true
+	done
+	killall Finder 2>/dev/null || true
+fi
+
+# ---- 5 Recent items
+if [ ${#recents[@]} -gt 0 ]; then
+	trash "${recents[@]}" || fail=1
+	[ "$no_apps" = 0 ] && { killall sharedfilelistd 2>/dev/null || true; }
+fi
+
+# ---- reopen
+for app in "${reopen[@]-}"; do
+	[ -n "$app" ] && open -a "$app"
+done
+if [ "$no_apps" = 0 ] && [ ${#chrome_db[@]} -gt 0 ]; then
+	open -a "Google Chrome" "chrome://settings/clearBrowserData"
+	echo "Chrome: click 'Delete data' to clear the synced history too."
+fi
+
+[ "$fail" = 0 ] && echo "Done." || { echo "$prog: some steps failed" >&2; exit 1; }
