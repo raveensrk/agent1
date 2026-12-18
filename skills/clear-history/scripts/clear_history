@@ -300,7 +300,7 @@ for app in "${reopen[@]-}"; do
 done
 if [ "$no_apps" = 0 ] && [ ${#chrome_prof[@]} -gt 0 ]; then
 	open -a "Google Chrome" "chrome://settings/clearBrowserData"
-	echo "Chrome: time range All time, tick every box except 'Site settings',"
+	echo "Chrome: time range All time, Show more, tick every box (Site settings too),"
 	echo "then Delete data. This deletes from the Google account on every device."
 fi
 if [ "$no_apps" = 0 ] && [ ${#ff_prof[@]} -gt 0 ]; then

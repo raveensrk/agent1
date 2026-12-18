@@ -8,8 +8,9 @@ description: "Clear everything except bookmarks on this Mac - Safari, Chrome and
 # Clear history
 
 Clears everything in the browsers except bookmarks, and the recent lists
-in Finder and the Apple menu. Bookmarks, extensions, browser settings,
-open tabs and iCloud Keychain stay. Saved browser logins go: the user
+in Finder and the Apple menu. Site settings (per-site permissions) go too.
+Bookmarks, extensions, other browser settings, open tabs and iCloud
+Keychain stay. Saved browser logins go: the user
 keeps passwords in Bitwarden.
 
 The work is in [clear_history](scripts/clear_history); run it with `help`
@@ -24,12 +25,25 @@ for what it touches and where.
    and reopen.
 3. Ask "Are you sure?" and wait for a yes.
 4. On a yes, run `scripts/clear_history --yes`.
-5. Chrome opens its Delete browsing data page at the end: tell the user to
-   pick All time, tick every box except Site settings, then click Delete
-   data. This deletes from the Google account on every device.
-6. Firefox opens about:logins: tell the user to pick menu ⋯ > Remove All
-   Logins, so Firefox Sync deletes them on every device.
-7. Report each step's result. A failed step is named, never called done.
+5. Chrome opens its Delete browsing data page. Do it yourself with
+   look-and-click: Chrome hides its pages from accessibility, so `pilot
+   tree` sees only the toolbar. Take `pilot shot "Google Chrome" --out
+   ~/tmp/FILE.png`, read it, `pilot click X Y` (screen y = picture y + the
+   window's top, 31 on the main display), then shoot again to check:
+    1. Time range: More, then All time.
+    2. Show more, then tick every box, Site settings included.
+    3. Shoot the dialog, check every box is ticked and All time is picked,
+       then click Delete data. Check that Chrome shows "Deleted".
+6. Open `chrome://password-manager/passwords`. Count the entries and tell
+   the user. Stop there: Chrome asks for the Mac login password to show or
+   delete them, and the user types it and deletes them. Never type a
+   password.
+7. Firefox opens about:logins: menu ⋯ > Remove All Logins, by look-and-
+   click as in step 5, so Firefox Sync deletes them on every device. Stop
+   and hand over at any password prompt.
+8. Ask the user whenever a screen does not look like these steps say:
+   show the screenshot path and what differs. Never guess a click.
+9. Report each step's result. A failed step is named, never called done.
 
 ## Known limits
 
@@ -49,7 +63,12 @@ for what it touches and where.
 
 ## Improve this skill
 
-When: after the clear. Signals, from this run only. No signal: say nothing.
+Update this file during the run, without asking: when a step works but
+the screen differed from what it says, or the user corrects a step, fix
+the step at once, commit it in agent1 as
+`fix(skills): clear-history WHAT CHANGED`, and say so in one line.
+
+Also after the clear. Signals, from this run only. No signal: say nothing.
 
 1. A step failed: a menu, file or key moved in a macOS or browser update.
 2. History the user expected gone was still visible.
