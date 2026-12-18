@@ -1,35 +1,49 @@
 #!/usr/bin/env bash
-# clear_history - clear visible history on this Mac: browsers and Finder.
+# clear_history - clear everything except bookmarks on this Mac: browsers
+# and Finder.
 #
 # Dry run by default: prints the plan and changes nothing. --yes clears.
 #
-# What it clears (logins, cookies, bookmarks and caches stay):
-#   Safari   History > Clear History, all history, through the menu, so
-#            iCloud syncs the clear to other devices. Needs Accessibility
-#            permission for the terminal (System Settings > Privacy).
-#   Chrome   urls, visits, segments, search terms in each profile's History file, with Chrome
-#            closed; Shortcuts and Top Sites go to the Trash. Then opens chrome://settings/clearBrowserData so one
-#            click clears the history synced to the Google account.
-#   Firefox  visits in each profile's places.sqlite, with Firefox closed.
-#            Bookmarked pages stay. Firefox Sync is not told.
+# What it clears (bookmarks, extensions, browser settings and iCloud
+# Keychain stay):
+#   Safari   History > Clear History, all history, through the menu: history,
+#            cookies and website data, synced by iCloud to other devices.
+#            Needs Accessibility permission for the terminal. Then, with
+#            Safari closed, ~/Library/Caches/com.apple.Safari contents and
+#            ~/Library/Safari/Downloads.plist go to the Trash.
+#   Chrome   in each profile (Default, Profile N), with Chrome closed: the
+#            History rows (urls, visits, segments, search terms); the
+#            autofill, credit_cards and autofill_profiles rows in Web Data
+#            (the file stays: it holds the search engines); cookies, saved
+#            logins, site storage, service workers, visited links, favicons,
+#            Shortcuts and Top Sites go to the Trash. Cache contents too.
+#            Bookmarks, Preferences, Extensions and Sessions stay. Then opens
+#            chrome://settings/clearBrowserData to clear the Google account.
+#   Firefox  in each profile, with Firefox closed: history in places.sqlite
+#            (bookmarked pages stay); cookies, form history, saved logins,
+#            site storage and favicons go to the Trash. Cache contents too.
+#            key4.db, prefs.js, extensions and the session store stay. Then
+#            opens about:logins to remove the logins Firefox Sync holds.
 #   Finder   Go to Folder history and Recent Folders (com.apple.finder).
 #   Recents  Apple menu > Recent Items (apps, documents, servers) and every
 #            app's File > Open Recent list: the .sfl files go to the Trash.
 #
 # Open browsers are quit first and reopened after; they restore their tabs.
+# The plan prints the saved-login counts (numbers only) before anything.
 #
 # Env: HOME (all paths), CLEAR_HISTORY_NO_APPS=1 skips quitting apps,
-# the Safari menu, defaults and killall (for tests in a sandbox home).
+# the Safari menu, defaults, open and killall (for tests in a sandbox home).
 # Exit: 0 done or dry run, 1 refused or failed.
 set -euo pipefail
 
 prog=clear_history
 usage() {
-	cat <<EOF
+	cat <<USAGE
 usage: $prog [--yes|-y] [--dry-run|-n]
 
-Clear browser history (Safari, Chrome, Firefox) and Finder and recent-items
-history on this Mac. Prints the plan and changes nothing without --yes.
+Clear everything except bookmarks in Safari, Chrome and Firefox, plus Finder
+and recent-items history on this Mac. Extensions, browser settings and
+iCloud Keychain stay. Prints the plan and changes nothing without --yes.
 
 options:
   -y, --yes      clear, without asking
@@ -38,7 +52,7 @@ options:
 
 example:
   $prog --yes
-EOF
+USAGE
 }
 
 apply=0
@@ -58,6 +72,17 @@ no_apps=${CLEAR_HISTORY_NO_APPS:-0}
 sfl="$HOME/Library/Application Support/com.apple.sharedfilelist"
 chrome="$HOME/Library/Application Support/Google/Chrome"
 firefox="$HOME/Library/Application Support/Firefox/Profiles"
+chrome_files=(Cookies Cookies-journal "Login Data" "Login Data-journal"
+	"Login Data For Account" "Login Data For Account-journal"
+	"Local Storage" "Session Storage" IndexedDB "Service Worker"
+	"Visited Links" Favicons Favicons-journal Network/Cookies
+	Network/Cookies-journal Shortcuts Shortcuts-journal "Top Sites"
+	"Top Sites-journal")
+ff_files=(cookies.sqlite cookies.sqlite-wal cookies.sqlite-shm
+	formhistory.sqlite formhistory.sqlite-wal formhistory.sqlite-shm
+	logins.json logins-backup.json webappsstore.sqlite
+	webappsstore.sqlite-wal webappsstore.sqlite-shm storage/default
+	favicons.sqlite favicons.sqlite-wal favicons.sqlite-shm)
 
 running() { [ "$no_apps" = 1 ] && return 1; pgrep -xq "$1"; }
 
@@ -67,12 +92,13 @@ while IFS= read -r -d '' f; do recents+=("$f"); done < <(
 	find "$sfl" \( -name 'com.apple.LSSharedFileList.Recent*.sfl*' \
 		-o -path '*ApplicationRecentDocuments*' -name '*.sfl*' \) \
 		-type f -print0 2>/dev/null)
-chrome_db=()
-while IFS= read -r -d '' f; do chrome_db+=("$f"); done < <(
-	find "$chrome" -maxdepth 2 -name History -type f -print0 2>/dev/null)
-ff_db=()
-while IFS= read -r -d '' f; do ff_db+=("$f"); done < <(
-	find "$firefox" -maxdepth 2 -name places.sqlite -type f -print0 2>/dev/null)
+chrome_prof=()
+while IFS= read -r -d '' f; do chrome_prof+=("$f"); done < <(
+	find "$chrome" -mindepth 1 -maxdepth 1 -type d \
+		\( -name Default -o -name 'Profile *' \) -print0 2>/dev/null)
+ff_prof=()
+while IFS= read -r -d '' f; do ff_prof+=("$f"); done < <(
+	find "$firefox" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
 
 reopen=()
 for app in Safari "Google Chrome" firefox; do
@@ -84,14 +110,41 @@ need=(sqlite3 trash); [ "$no_apps" = 1 ] || need+=(osascript)
 missing=()
 for c in "${need[@]}"; do command -v "$c" >/dev/null || missing+=("$c"); done
 
+# Saved-login counts, numbers only. A locked Login Data is read from a temp
+# copy, deleted right after.
+chrome_logins=0
+for d in "${chrome_prof[@]-}"; do
+	for f in "Login Data" "Login Data For Account"; do
+		[ -n "$d" ] && [ -f "$d/$f" ] || continue
+		tmp=$(mktemp "${TMPDIR:-/tmp}/clear_history.XXXXXX")
+		cp "$d/$f" "$tmp" 2>/dev/null &&
+			n=$(sqlite3 "$tmp" 'select count(*) from logins' 2>/dev/null) ||
+			n=0
+		rm -f "$tmp"
+		chrome_logins=$((chrome_logins + ${n:-0}))
+	done
+done
+ff_logins=0
+for d in "${ff_prof[@]-}"; do
+	[ -n "$d" ] && [ -f "$d/logins.json" ] || continue
+	n=$(grep -o '"hostname"' "$d/logins.json" | wc -l | tr -d ' ')
+	ff_logins=$((ff_logins + n))
+done
+
 echo "Plan:"
-echo "  1. Safari: Clear History (all history), synced to iCloud"
-echo "  2. Chrome: ${#chrome_db[@]} History file(s), then the sync dialog"
-echo "  3. Firefox: ${#ff_db[@]} places.sqlite file(s), bookmarks kept"
+echo "  Saved logins: Chrome $chrome_logins, Firefox $ff_logins (all removed)"
+echo "  1. Safari: Clear History (history, cookies, website data), synced to"
+echo "     iCloud; cache and Downloads.plist to the Trash"
+echo "  2. Chrome: ${#chrome_prof[@]} profile(s): history, autofill, cookies,"
+echo "     logins, site data, cache; then the Google account dialog"
+echo "  3. Firefox: ${#ff_prof[@]} profile(s): history, cookies, form history,"
+echo "     logins, site data, cache; then about:logins"
 echo "  4. Finder: Go to Folder history and Recent Folders"
 echo "  5. Recent items: ${#recents[@]} .sfl file(s) to the Trash"
+echo "  Kept: bookmarks, extensions, settings, iCloud Keychain, open tabs"
 [ ${#reopen[@]} -gt 0 ] && echo "  Will quit and reopen: ${reopen[*]}"
-echo "  Permanent: the history rows deleted in 2 and 3."
+echo "  Permanent: the history rows in 2 and 3, the Web Data autofill rows"
+echo "  in 2. Everything else goes to the Trash."
 
 for c in "${missing[@]-}"; do
 	[ -n "$c" ] && echo "  Missing: $c"
@@ -115,8 +168,23 @@ quit() {
 	for _ in $(seq 20); do running "$1" || return 0; sleep 0.5; done
 	echo "$prog: $1 did not quit" >&2; return 1
 }
+# trash_in DIR NAME...: send the names that exist in DIR to the Trash.
+trash_in() {
+	local d=$1 f x=(); shift
+	for f in "$@"; do [ -e "$d/$f" ] && x+=("$d/$f"); done
+	[ ${#x[@]} -gt 0 ] && { trash "${x[@]}" || fail=1; }
+	return 0
+}
+# trash_contents DIR: send everything inside DIR to the Trash, keep DIR.
+trash_contents() {
+	local x=()
+	while IFS= read -r -d '' f; do x+=("$f"); done < <(
+		find "$1" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+	[ ${#x[@]} -gt 0 ] && { trash "${x[@]}" || fail=1; }
+	return 0
+}
 
-# ---- 1 Safari (needs the app open)
+# ---- 1 Safari (the menu needs the app open; the files need it closed)
 if [ "$no_apps" = 0 ]; then
 	# No English labels: the last item of the History menu that ends in an
 	# ellipsis is Clear History; the last pop-up choice is all history;
@@ -146,42 +214,58 @@ tell application "System Events" to tell process "Safari"
 	key code 36
 end tell
 OSA
-	if running Safari && [[ ! " ${reopen[*]-} " == *" Safari "* ]]; then
-		quit Safari || fail=1
-	fi
+	sleep 2
+fi
+if quit Safari; then
+	trash_contents "$HOME/Library/Caches/com.apple.Safari"
+	trash_in "$HOME/Library/Safari" Downloads.plist
+else
+	echo "$prog: Safari files skipped, it is still open" >&2; fail=1
 fi
 
 # ---- 2 Chrome
-if [ ${#chrome_db[@]} -gt 0 ]; then
+if [ ${#chrome_prof[@]} -gt 0 ]; then
 	if quit "Google Chrome"; then
-		for db in "${chrome_db[@]}"; do
-			sqlite3 "$db" 'DELETE FROM visits; DELETE FROM urls;
-				DELETE FROM keyword_search_terms; DELETE FROM segments;
-				DELETE FROM visit_source; VACUUM;' || fail=1
-			d=$(dirname "$db"); extra=()
-			for f in Shortcuts Shortcuts-journal "Top Sites" "Top Sites-journal"; do
-				[ -f "$d/$f" ] && extra+=("$d/$f")
-			done
-			[ ${#extra[@]} -gt 0 ] && { trash "${extra[@]}" || fail=1; }
+		for d in "${chrome_prof[@]}"; do
+			if [ -f "$d/History" ]; then
+				sqlite3 "$d/History" 'DELETE FROM visits; DELETE FROM urls;
+					DELETE FROM keyword_search_terms; DELETE FROM segments;
+					DELETE FROM visit_source; VACUUM;' || fail=1
+			fi
+			if [ -f "$d/Web Data" ]; then
+				sql=""
+				for t in autofill credit_cards autofill_profiles; do
+					has=$(sqlite3 "$d/Web Data" "SELECT count(*) FROM sqlite_master
+						WHERE type='table' AND name='$t'") || { fail=1; break; }
+					[ "$has" = 1 ] && sql+="DELETE FROM $t; "
+				done
+				[ -n "$sql" ] && { sqlite3 "$d/Web Data" "$sql VACUUM;" || fail=1; }
+			fi
+			trash_in "$d" "${chrome_files[@]}"
 		done
+		trash_contents "$HOME/Library/Caches/Google/Chrome"
 	else
 		echo "$prog: Chrome skipped, it is still open" >&2; fail=1
 	fi
 fi
 
 # ---- 3 Firefox
-if [ ${#ff_db[@]} -gt 0 ]; then
+if [ ${#ff_prof[@]} -gt 0 ]; then
 	if quit firefox; then
-		for db in "${ff_db[@]}"; do
-			sqlite3 "$db" 'DELETE FROM moz_historyvisits;
-				DELETE FROM moz_inputhistory;
-				DELETE FROM moz_places WHERE id NOT IN
-				  (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);
-				DELETE FROM moz_origins WHERE id NOT IN
-				  (SELECT origin_id FROM moz_places
-				   WHERE origin_id IS NOT NULL);
-				VACUUM;' || fail=1
+		for d in "${ff_prof[@]}"; do
+			if [ -f "$d/places.sqlite" ]; then
+				sqlite3 "$d/places.sqlite" 'DELETE FROM moz_historyvisits;
+					DELETE FROM moz_inputhistory;
+					DELETE FROM moz_places WHERE id NOT IN
+					  (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);
+					DELETE FROM moz_origins WHERE id NOT IN
+					  (SELECT origin_id FROM moz_places
+					   WHERE origin_id IS NOT NULL);
+					VACUUM;' || fail=1
+			fi
+			trash_in "$d" "${ff_files[@]}"
 		done
+		trash_contents "$HOME/Library/Caches/Firefox"
 	else
 		echo "$prog: Firefox skipped, it is still open" >&2; fail=1
 	fi
@@ -205,9 +289,15 @@ fi
 for app in "${reopen[@]-}"; do
 	[ -n "$app" ] && open -a "$app"
 done
-if [ "$no_apps" = 0 ] && [ ${#chrome_db[@]} -gt 0 ]; then
+if [ "$no_apps" = 0 ] && [ ${#chrome_prof[@]} -gt 0 ]; then
 	open -a "Google Chrome" "chrome://settings/clearBrowserData"
-	echo "Chrome: click 'Delete data' to clear the synced history too."
+	echo "Chrome: time range All time, tick every box except 'Site settings',"
+	echo "then Delete data. This deletes from the Google account on every device."
+fi
+if [ "$no_apps" = 0 ] && [ ${#ff_prof[@]} -gt 0 ]; then
+	open -a Firefox "about:logins"
+	echo "Firefox: menu ⋯ > Remove All Logins, so Firefox Sync deletes them"
+	echo "on every device."
 fi
 
 [ "$fail" = 0 ] && echo "Done." || { echo "$prog: some steps failed" >&2; exit 1; }

@@ -13,9 +13,20 @@ mkhome() {
   echo x > "$sf/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.demo.editor.sfl4"
   for p in Default "Profile 1"; do mkdir -p "$L/Google/Chrome/$p"
     d="$L/Google/Chrome/$p"; echo x > "$d/Shortcuts"; echo x > "$d/Top Sites"; echo x > "$d/Top Sites-journal"
-    sqlite3 "$d/History" "create table urls(id integer primary key,url,title);create table visits(id integer primary key,url);create table segments(id,name);create table visit_source(id,source);create table keyword_search_terms(keyword_id,url_id,term);insert into urls values(1,'https://demo.example/a','A'),(2,'https://demo.example/b','B');insert into visits values(1,1);insert into segments values(1,'demo');insert into visit_source values(1,0);insert into keyword_search_terms values(1,1,'demo');"; done
+    sqlite3 "$d/History" "create table urls(id integer primary key,url,title);create table visits(id integer primary key,url);create table segments(id,name);create table visit_source(id,source);create table keyword_search_terms(keyword_id,url_id,term);insert into urls values(1,'https://demo.example/a','A'),(2,'https://demo.example/b','B');insert into visits values(1,1);insert into segments values(1,'demo');insert into visit_source values(1,0);insert into keyword_search_terms values(1,1,'demo');"
+    sqlite3 "$d/Login Data" "create table logins(origin_url);insert into logins values('https://demo.example'),('https://x.example');"
+    sqlite3 "$d/Web Data" "create table keywords(short_name);insert into keywords values('Demo');create table autofill(name,value);insert into autofill values('n','v');create table credit_cards(id);insert into credit_cards values(1);"
+    for f in Cookies Cookies-journal "Login Data-journal" "Login Data For Account" "Login Data For Account-journal" "Visited Links" Favicons Favicons-journal Bookmarks Preferences; do echo x > "$d/$f"; done
+    for f in "Local Storage" "Session Storage" IndexedDB "Service Worker" Network Extensions/demo Sessions; do mkdir -p "$d/$f"; echo x > "$d/$f/x"; done
+    mv "$d/Network/x" "$d/Network/Cookies"; done
+  mkdir -p "$L/Google/Chrome/System Profile" "$HOME/Library/Caches/Google/Chrome/Default" "$HOME/Library/Caches/Firefox/p" "$HOME/Library/Caches/com.apple.Safari" "$HOME/Library/Safari"
+  echo x > "$L/Google/Chrome/Local State"; echo x > "$HOME/Library/Caches/Google/Chrome/Default/c"; echo x > "$HOME/Library/Caches/Firefox/p/c"
+  echo x > "$HOME/Library/Caches/com.apple.Safari/Cache.db"; for f in Downloads.plist Bookmarks.plist; do echo x > "$HOME/Library/Safari/$f"; done
   ff="$L/Firefox/Profiles/demo.default"; mkdir -p "$ff"
   sqlite3 "$ff/places.sqlite" "create table moz_origins(id integer primary key,host);create table moz_places(id integer primary key,url,origin_id);create table moz_historyvisits(id,place_id);create table moz_inputhistory(place_id,input);create table moz_bookmarks(fk);insert into moz_origins values(1,'a.example'),(2,'b.example'),(3,'c.example');insert into moz_places values(1,'https://a.example/',1),(2,'https://b.example/',2),(3,'https://c.example/',3);insert into moz_historyvisits values(1,1),(2,3);insert into moz_inputhistory values(1,'a');insert into moz_bookmarks values(2),(NULL);"
+  for f in cookies.sqlite cookies.sqlite-wal cookies.sqlite-shm formhistory.sqlite logins-backup.json webappsstore.sqlite favicons.sqlite key4.db prefs.js sessionstore.jsonlz4; do echo x > "$ff/$f"; done
+  echo '{"logins":[{"hostname":"https://demo.example"},{"hostname":"https://x.example"},{"hostname":"https://y.example"}]}' > "$ff/logins.json"
+  mkdir -p "$ff/storage/default/demo" "$ff/storage/permanent" "$ff/extensions"; echo x > "$ff/storage/default/demo/x"; echo x > "$ff/extensions/demo.xpi"
 }
 q() { sqlite3 "$1" "$2"; }
 sum() { find "$HOME" -type f -exec md5sum {} + | sort; }
@@ -25,6 +36,9 @@ mkhome; before=$(sum); out=$($S); rc=$?
 ok "dry run exit 0" "[ $rc = 0 ]"
 ok "dry run changes nothing" '[ "$before" = "$(sum)" ]'
 ok "plan counts 2 chrome, 1 firefox, 4 sfl" 'grep -q "Chrome: 2" <<<"$out" && grep -q "Firefox: 1" <<<"$out" && grep -q "Recent items: 4" <<<"$out"'
+ok "plan login counts: chrome 4, firefox 3" 'grep -q "Saved logins: Chrome 4, Firefox 3" <<<"$out"'
+ok "plan prints no login text" '! grep -q "example" <<<"$out"'
+ok "login count copy removed" '[ -z "$(ls "${TMPDIR:-/tmp}" | grep clear_history)" ]'
 echo "== happy path: --yes"
 $S --yes >/dev/null; rc=$?
 ok "--yes exit 0" "[ $rc = 0 ]"
@@ -35,8 +49,22 @@ ok "firefox inputhistory empty" '[ "$(q "$ff/places.sqlite" "select count(*) fro
 ok "firefox only bookmark origin kept" '[ "$(q "$ff/places.sqlite" "select group_concat(host) from moz_origins")" = b.example ]'
 ok "firefox visits gone" '[ "$(q "$ff/places.sqlite" "select count(*) from moz_historyvisits")" = 0 ]'
 ok "firefox bookmarked place kept" '[ "$(q "$ff/places.sqlite" "select group_concat(id) from moz_places")" = 2 ]'
+D="$L/Google/Chrome/Default"; P="$L/Google/Chrome/Profile 1"
+for f in Cookies Cookies-journal "Login Data" "Login Data-journal" "Login Data For Account" "Login Data For Account-journal" "Local Storage" "Session Storage" IndexedDB "Service Worker" "Visited Links" Favicons Favicons-journal Network/Cookies; do
+  ok "chrome $f trashed (both profiles)" '[ ! -e "$D/$f" ] && [ ! -e "$P/$f" ]'; done
+for f in Bookmarks Preferences Extensions/demo/x Sessions/x "Web Data"; do ok "chrome $f kept" '[ -e "$D/$f" ]'; done
+ok "chrome Local State and System Profile kept" '[ -f "$L/Google/Chrome/Local State" ] && [ -d "$L/Google/Chrome/System Profile" ]'
+ok "chrome Web Data autofill, cards emptied" '[ "$(q "$P/Web Data" "select (select count(*) from autofill)+(select count(*) from credit_cards)")" = 0 ]'
+ok "chrome Web Data keywords kept" '[ "$(q "$D/Web Data" "select short_name from keywords")" = Demo ]'
+ok "chrome cache emptied, folder kept" '[ -d "$HOME/Library/Caches/Google/Chrome" ] && [ -z "$(ls "$HOME/Library/Caches/Google/Chrome")" ]'
+for f in cookies.sqlite cookies.sqlite-wal cookies.sqlite-shm formhistory.sqlite logins.json logins-backup.json webappsstore.sqlite storage/default favicons.sqlite; do ok "firefox $f trashed" '[ ! -e "$ff/$f" ]'; done
+for f in key4.db prefs.js sessionstore.jsonlz4 extensions/demo.xpi storage/permanent places.sqlite; do ok "firefox $f kept" '[ -e "$ff/$f" ]'; done
+ok "firefox cache emptied" '[ -z "$(ls "$HOME/Library/Caches/Firefox")" ]'
+ok "safari cache emptied" '[ -z "$(ls "$HOME/Library/Caches/com.apple.Safari")" ]'
+ok "safari Downloads.plist trashed, Bookmarks.plist kept" '[ ! -e "$HOME/Library/Safari/Downloads.plist" ] && [ -f "$HOME/Library/Safari/Bookmarks.plist" ]'
+ok "trashed files are in the Trash" '[ -n "$(find "$HOME/.Trash" -name "Login Data")" ] && [ -n "$(find "$HOME/.Trash" -name logins.json)" ]'
 ok "favorites sfl kept" '[ -f "$sf/com.apple.LSSharedFileList.FavoriteItems.sfl4" ]'
-ok "recent sfl in Trash, not deleted" '[ "$(ls "$HOME/.Trash" | grep -c sfl4)" = 4 ]'
+ok "recent sfl in Trash, not deleted" '[ "$(find "$HOME/.Trash" -name "*.sfl4" | wc -l)" = 4 ]'
 ok "second run is a no-op success" '$S -y >/dev/null'
 
 echo "== adversarial"
@@ -61,6 +89,12 @@ ok "read-only chrome db: exit 1 reported" "[ $rc = 1 ]"
 mkhome; mkdir -p "$HOME/.Trash"; chmod 555 "$HOME/.Trash"
 $S -y >/dev/null 2>&1; rc=$?
 ok "trash fails: exit 1, sfl still there" '[ $rc = 1 ] && [ -f "$sf/com.apple.LSSharedFileList.RecentDocuments.sfl4" ]'
+ok "trash fails: logins still there" '[ -f "$ff/logins.json" ] && [ -f "$L/Google/Chrome/Default/Login Data" ]'
+mkhome; sqlite3 "$L/Google/Chrome/Default/Web Data" "drop table credit_cards"; rm "$L/Google/Chrome/Profile 1/Web Data"
+$S -y >/dev/null 2>&1; rc=$?
+ok "Web Data missing table or file: exit 0, autofill emptied" '[ $rc = 0 ] && [ "$(q "$L/Google/Chrome/Default/Web Data" "select count(*) from autofill")" = 0 ]'
+mkhome; echo "not a database" > "$L/Google/Chrome/Default/Login Data"; out=$($S); rc=$?
+ok "corrupt Login Data: dry run exit 0, counts the rest" '[ $rc = 0 ] && grep -q "Saved logins: Chrome 2," <<<"$out"'
 echo "== browser that will not quit (stubs, container only)"
 mkhome; stub=$(mktemp -d)
 printf '#!/bin/sh\nexit 0\n' > "$stub/pgrep"
@@ -71,7 +105,7 @@ ok "stuck chrome: exit 1" "[ $rc = 1 ]"
 ok "stuck chrome: db unchanged" '[ "$before" = "$(md5sum "$L/Google/Chrome/Default/History")" ]'
 ok "stuck chrome: says skipped" 'grep -q "Chrome skipped" <<<"$err"'
 echo "== missing dependency"
-mkhome; nod=$(mktemp -d); for c in bash sqlite3 find dirname sed cat seq sleep; do printf '#!/bin/sh\nexec %s "$@"\n' "$(command -v $c)" > "$nod/$c"; done; chmod +x "$nod"/*
+mkhome; nod=$(mktemp -d); for c in bash sqlite3 find dirname sed cat seq sleep mktemp cp rm grep wc tr; do printf '#!/bin/sh\nexec %s "$@"\n' "$(command -v $c)" > "$nod/$c"; done; chmod +x "$nod"/*
 out=$(PATH="$nod" $S 2>&1); rc=$?
 ok "dry run lists missing trash, exit 0" '[ $rc = 0 ] && grep -q "Missing: trash" <<<"$out"'
 err=$(PATH="$nod" $S -y 2>&1 >/dev/null); rc=$?
