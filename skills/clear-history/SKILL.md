@@ -34,6 +34,13 @@ browser in the new window, close that window (`pilot key cmd+shift+w`),
 then go to the next line. Two Chrome profiles can share a name: tell them
 apart by the folder, never by the window title. A Firefox profile that
 is already open refuses `--new-instance`: use its open window instead.
+A Firefox profile opened with `--new-instance` is a second Firefox
+process: `pilot shot Firefox` and `pilot click` may hit the other window,
+and a cmd+Q there asks "Close window and quit Firefox?". Check such a
+profile on disk first: no `logins.json` in its folder means 0 saved
+logins, and a profile not signed in to sync cannot get them back, so
+skip its window. Close an instance you started with `kill -TERM PID`
+(`pgrep -f FOLDER`), never by clicking Quit.
 Chrome opens a new profile on a new tab and ignores a `chrome://` address
 given on the command line: press cmd+L, type the address, press Return.
 Report each step per profile.
