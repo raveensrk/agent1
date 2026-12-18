@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# settled - scroll a list to its end and say when it stops moving.
+# Decides "is this list cut off?" in code, not by eye: scroll the wheel
+# over X,Y, take a picture of the rectangle, and repeat until two pictures
+# match. Prints the number of scrolls it took; 0 means nothing was hidden.
+# The last picture is left at OUT for the next check.
+set -euo pipefail
+case "${1:-}" in
+-h | --help | help)
+	echo "usage: settled X Y RECT OUT [MAX]"
+	echo "Scroll down over X,Y until a shot of RECT (x,y,w,h) stops changing."
+	echo "example: settled 960 680 704,300,512,600 ~/tmp/list.png"
+	exit 0 ;;
+esac
+[ $# -ge 4 ] || { echo "settled: missing X Y RECT OUT, see 'settled --help'" >&2; exit 1; }
+x=$1 y=$2 rect=$3 out=$4 max=${5:-12}
+dir=$(cd "$(dirname "$0")" && pwd)
+pilot shot --rect "$rect" --out "$out" >/dev/null
+for n in $(seq 1 "$max"); do
+	prev=$(md5 -q "$out")
+	"$dir/wheel" "$x" "$y" 6
+	sleep 0.6
+	pilot shot --rect "$rect" --out "$out" >/dev/null
+	[ "$(md5 -q "$out")" = "$prev" ] && { echo $((n - 1)); exit 0; }
+done
+echo "settled: still moving after $max scrolls" >&2; exit 1

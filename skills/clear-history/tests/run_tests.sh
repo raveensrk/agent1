@@ -119,4 +119,14 @@ ok "--profiles exit 0, changes nothing" '[ $rc = 0 ] && [ "$before" = "$(sum)" ]
 ok "--profiles lists 3 chrome profiles" '[ "$(grep -c "^chrome" <<<"$out")" = 3 ]'
 ok "--profiles lists 2 firefox profiles" '[ "$(grep -c "^firefox" <<<"$out")" = 2 ]'
 ok "--profiles quotes folders with spaces" 'grep -q -- "--profile-directory=\"Profile 10\"" <<<"$out"'
+
+echo "== look (offline: --dry-run, size check)"
+L2=/t/look
+python3 -c "import struct,zlib;w=h=300;raw=b''.join(b'\\x00'+b'\\x80'*w*3 for _ in range(h));c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d));open('/tmp/ok.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))"
+out=$($L2 /tmp/ok.png --dry-run password_page ticked:Skills "find:Delete data button" 2>&1); rc=$?
+ok "look --dry-run exit 0" "[ $rc = 0 ]"
+ok "look asks present with ticked and find" 'grep -q "present:Skills" <<<"$out" && grep -q "present:Delete data button" <<<"$out"'
+ok "look dry run sends no image bytes" 'grep -q "<.* bytes>" <<<"$out"'
+$L2 /tmp/ok.png bogus --dry-run >/dev/null 2>&1; ok "look unknown check exit 1" "[ $? = 1 ]"
+env -u TYPESAFE_API_KEY $L2 /tmp/ok.png password_page >/dev/null 2>&1; ok "look without key exit 1" "[ $? = 1 ]"
 echo "== $pass passed, $failn failed"; [ $failn = 0 ]

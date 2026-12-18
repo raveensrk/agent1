@@ -1,0 +1,54 @@
+{
+  "password_page": {
+    "type": "noul",
+    "instructions": "Does `screen` show a page or list of saved passwords or logins?",
+    "criteria": {
+      "true": "A password manager page, or a list of saved sites with usernames or passwords",
+      "false": "A settings page, a browsing data dialog, or a normal web page"
+    }
+  },
+  "password_prompt": {
+    "type": "noul",
+    "instructions": "Does `screen` ask the user to type a password?",
+    "criteria": {
+      "true": "A field or dialog asking for a password, such as the Mac login password",
+      "false": "No password field is asking for input"
+    }
+  },
+  "cannot_undo": {
+    "type": "noul",
+    "instructions": "Does a dialog in `screen` warn that its action cannot be undone, or that it removes data from all devices?",
+    "criteria": {
+      "true": "The dialog says the action is permanent, cannot be undone, or applies to every synced device",
+      "false": "The dialog only lists choices, with no such warning"
+    }
+  },
+  "clear_data_dialog": {
+    "type": "noul",
+    "instructions": "Does `screen` show Chrome's Delete browsing data dialog?",
+    "criteria": {
+      "true": "A dialog titled Delete browsing data, with a time range and checkboxes",
+      "false": "Any other page or dialog"
+    }
+  },
+  "ticked": {
+    "type": "noul",
+    "instructions": "Is the checkbox for \"{x}\" in `screen` ticked?",
+    "criteria": {
+      "true": "The box next to \"{x}\" shows a check mark",
+      "false": "The box next to \"{x}\" is empty"
+    }
+  },
+  "present": {
+    "type": "noul",
+    "instructions": "Is \"{x}\" visible in `screen`?",
+    "criteria": {
+      "true": "The words or the item \"{x}\" can be seen in the picture",
+      "false": "\"{x}\" cannot be seen anywhere in the picture"
+    }
+  },
+  "find": {
+    "type": "box",
+    "instructions": "the {x} in `screen`"
+  }
+}

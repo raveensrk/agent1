@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""look - ask Jev (TypeSafe) questions about a screenshot.
+
+The clear-history skill uses it as its eyes: before a click, to check a
+screen is what it should be; to find a button; to stop at password pages.
+
+Questions live in checks.json next to this script, so their wording is in
+one place. A check is NAME, or NAME:TEXT for the templated ones (ticked,
+present, find), such as ticked:Skills or find:Delete data button.
+
+Output, one line per check, tab separated:
+  noul:  NAME  yes|no|unsure  P      (yes above 0.7, no below 0.3)
+  ticked:NAME  absent  P   when the box is not in the picture at all.
+  find:  NAME  X Y            CONF   (centre in screen points, using --at)
+         or NAME  absent  P   when the companion present check says no.
+Env: TYPESAFE_API_KEY. Sends the image to api.typesafe.ai.
+Exit: 0 answered, 1 error (an error is never an answer).
+"""
+import argparse, base64, json, os, struct, sys, urllib.request, uuid
+from pathlib import Path
+
+YES, NO = 0.7, 0.3
+HERE = Path(__file__).resolve().parent
+
+
+def png_size(path):
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        sys.exit("look: not a PNG file: %s" % path)
+    return struct.unpack(">II", head[16:24])
+
+
+def question(spec, text):
+    q = json.loads(json.dumps(spec).replace("{x}", text or ""))
+    return {k: v for k, v in q.items() if k in ("type", "instructions", "criteria")}
+
+
+def main():
+    p = argparse.ArgumentParser(
+        prog="look", description="Ask Jev questions about a screenshot.",
+        epilog="example: look ~/tmp/d.png --at 704,320 cut_off ticked:Skills 'find:Delete data button'")
+    p.add_argument("image", help="PNG taken with pilot shot (1 pixel per point)")
+    p.add_argument("checks", nargs="+", help="NAME or NAME:TEXT from checks.json")
+    p.add_argument("--at", default="0,0", help="screen point of the image's top-left corner")
+    p.add_argument("--dry-run", action="store_true", help="print the request, send nothing")
+    if sys.argv[1:2] == ["help"]:
+        print(__doc__); p.print_help(); return 0
+    a = p.parse_args()
+    specs = json.loads((HERE / "checks.json").read_text())
+    w, h = png_size(a.image)
+    if not (280 <= w <= 1568 and 280 <= h <= 1568):
+        sys.exit("look: image is %dx%d; Jev needs 280 to 1568 per side: crop or grow the --rect" % (w, h))
+    ox, oy = (float(v) for v in a.at.split(","))
+    ref = str(uuid.uuid4())
+    qs, boxes = {}, []
+    for c in a.checks:
+        name, _, text = c.partition(":")
+        if name not in specs:
+            sys.exit("look: '%s' is not a check, see checks.json" % name)
+        qs[c] = question(specs[name], text)
+        if name in ("find", "ticked"):
+            qs["present:" + text] = question(specs["present"], text)
+    body = {"model": "jev-latest", "state": {"screen": ref}, "questions": qs,
+            "assets": {ref: {"type": "image", "format": "png",
+                             "data_base64": base64.b64encode(Path(a.image).read_bytes()).decode()}}}
+    if a.dry_run:
+        body["assets"][ref]["data_base64"] = "<%d bytes>" % os.path.getsize(a.image)
+        print(json.dumps(body, indent=2)); return 0
+    key = os.environ.get("TYPESAFE_API_KEY")
+    if not key:
+        sys.exit("look: TYPESAFE_API_KEY is not set")
+    req = urllib.request.Request(
+        "https://api.typesafe.ai/v1/systemone", data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                 "TypeSafe-Danger-Zone-Images": "true"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            ans = json.load(r)["answers"]
+    except Exception as e:  # a failed call is an error, never a "no"
+        sys.exit("look: request failed: %s" % e)
+    for c in a.checks:
+        r = ans[c]
+        name, _, text = c.partition(":")
+        if name == "ticked":
+            pres = ans["present:" + text]["noul"]
+            if pres < YES:
+                print("%s\t%s\t%.2f" % (c, "absent" if pres < NO else "unsure", pres)); continue
+        if r["type"] == "noul":
+            v = r["noul"]
+            print("%s\t%s\t%.2f" % (c, "yes" if v > YES else "no" if v < NO else "unsure", v))
+        else:
+            pres = ans["present:" + text]["noul"]
+            if pres < YES:
+                print("%s\t%s\t%.2f" % (c, "absent" if pres < NO else "unsure", pres)); continue
+            b = r["box"]
+            x = ox + (b["left"] + b["right"]) / 2 * w
+            y = oy + (b["top"] + b["bottom"]) / 2 * h
+            print("%s\t%d %d\t%.2f" % (c, round(x), round(y), r.get("confidence", 0)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

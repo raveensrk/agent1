@@ -26,6 +26,38 @@ for what it touches and where.
    and reopen.
 3. Ask "Are you sure?" and wait for a yes.
 4. On a yes, run `scripts/clear_history --yes`.
+## Eyes: look and settled
+
+Every screen step is checked by [look](scripts/look), which asks Jev
+(TypeSafe) typed questions about a cropped `pilot shot`, and
+[settled](scripts/settled), which scrolls a list until two shots match.
+The question wording is in [checks.json](scripts/checks.json); `look
+help` says how to call it. Crop to the dialog (280 to 1568 pixels a
+side): the picture goes to api.typesafe.ai, so keep other windows out.
+
+Before each click, run `look SHOT --at X,Y password_page password_prompt
+cannot_undo` plus the check for what the step expects. Then decide by
+this table, in order; the first row that matches wins:
+
+| Answer                                  | Do                                 |
+| --------------------------------------- | -----------------------------------|
+| `look` exits 1 (call failed)            | Stop and ask; never read it as no  |
+| password_prompt yes or unsure           | Stop: the user types it            |
+| password_page yes or unsure             | Count, tell the user, stop         |
+| cannot_undo yes, step is Delete tab     | Go on: the user asked for it       |
+| group                                   |                                    |
+| cannot_undo yes or unsure, other step   | Show the shot, ask                 |
+| expected check (such as                 | Show the shot, ask                 |
+| clear_data_dialog) no or unsure         |                                    |
+| all clear                               | Go on                              |
+
+Lists: run `settled X Y RECT OUT` before reading any list; a result
+above 0 means it was cut off, so check the boxes again in OUT. Boxes:
+`look OUT ticked:NAME` for each; `absent` means scroll, never "no".
+Buttons: `look SHOT --at X,Y 'find:Delete data button'` prints the
+screen point to click, or `absent`. Look at the shot yourself too; when
+you and `look` disagree, ask the user.
+
 Steps 5 to 8 run once for every browser profile, not only the one that
 is open. `scripts/clear_history --profiles` prints one line per profile:
 browser, profile folder, and the command that opens that profile's window
