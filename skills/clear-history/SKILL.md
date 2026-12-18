@@ -38,9 +38,13 @@ for what it touches and where.
    the user. Stop there: Chrome asks for the Mac login password to show or
    delete them, and the user types it and deletes them. Never type a
    password.
-7. Firefox opens about:logins: menu ⋯ > Remove All Logins, by look-and-
-   click as in step 5, so Firefox Sync deletes them on every device. Stop
-   and hand over at any password prompt.
+7. Firefox opens about:logins. Sync may have brought logins back after
+   the script removed them, so always do this. Look-and-click as in
+   step 5: ⋯ (top right) > Remove All Passwords…; the dialog names the
+   count ("Remove all N passwords from all devices?"). Tick "Yes, remove
+   passwords", click Remove All, and check it shows 0 passwords. This
+   removes them on every synced device. Stop and hand over at any
+   password prompt.
 8. Ask the user whenever a screen does not look like these steps say:
    show the screenshot path and what differs. Never guess a click.
 9. Report each step's result. A failed step is named, never called done.
