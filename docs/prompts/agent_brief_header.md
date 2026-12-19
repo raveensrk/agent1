@@ -42,3 +42,6 @@ them.
 - Ask nothing; decide, and list open doubts in the report.
 - Report short: what changed, checks run and their results, commit ids, doubts.
   Say plainly what was not checked.
+- Report each squash in these two lines, word for word, so the parent can
+  copy them: `Squashed N commits (ids) into id.` and
+  `Undo: git reset --hard <ref>`.
