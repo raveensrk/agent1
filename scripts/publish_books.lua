@@ -7,7 +7,8 @@
 -- "files": [abs paths, README first]}]}. Each file is read on its own as GFM,
 -- so its heading ids are the GitHub ones and stay unique once prefixed.
 -- Headings become raw @node/@chapter... lines (unique node names), a link to
--- another book file becomes @ref to its anchor, images are copied into
+-- another book file becomes @ref to its anchor (an @path.md import line
+-- too), a link to any other file a file:// link, images are copied into
 -- IMGDIR, and the GitHub-only prev/next footers and Contents lists go.
 -- Any link or image that should resolve and does not stops the build.
 
@@ -88,6 +89,12 @@ end
 
 local function fix_inlines(file, inl)
   return inl:walk({
+    Str = function(s)  -- an @path.md import line becomes a link
+      local t = s.text:match("^@([^@]+%.md)$")
+      if not t or t:match("^~") then return nil end
+      return pandoc.Link(s.text, t)
+    end,
+  }):walk({
     Link = function(l)
       local t = l.target
       if t:match("^%a[%w+.-]*:") then return nil end  -- http:, mailto: ...
@@ -99,7 +106,10 @@ local function fix_inlines(file, inl)
         if path:match("%.md$") and path:find(plan.docs, 1, true) == 1 then
           fail(file .. ": link to " .. t .. ": not a book chapter")
         end
-        return pandoc.Span(l.content)  -- code, AGENTS.md ...: plain text
+        local f = io.open(path, "r")
+        if not f then return pandoc.Span(l.content) end
+        f:close()  -- code, AGENTS.md ...: a link to the source file
+        return pandoc.RawInline("texinfo", "@uref{file://" .. tex(path) .. "," .. tex(text) .. "}")
       end
       local id
       if frag == "" then id = entry.first
