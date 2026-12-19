@@ -33,8 +33,30 @@ Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
                  seed calls and bare calls are not checked
   startup        median -h time over 5 runs, warn above 100 ms
 
+Stream checks, only for calls named with --stream "ARGS" (a call that
+prints data, such as `list`) or --stdin "ARGS" (a call that reads it):
+
+  stream-exit    the call exits 0; its median time over 5 runs is shown
+  stdin-hang     with stdin an open pipe nobody writes, it still ends
+                 within 3 s, so a script or CI never blocks on a prompt
+  stdout-clean   stdout holds no carriage return (progress goes to stderr)
+  redirect       stdout to a file is the same bytes as stdout to a pipe
+  sigpipe        stdout closed after 1 byte, as `| head -c1` does: no
+                 "Broken pipe" message and no traceback
+  sigint         a call still running after 0.3 s gets Ctrl-C (SIGINT)
+                 and ends within 2 s with exit 130; a faster call skips it
+  locale         LC_ALL=C and a file named `héllo ✓.txt` in the working
+                 folder cause no crash
+  json           when `CMD -h` names --json, `CALL --json` prints JSON
+  stdin          --stdin calls get "héllo ✓" and then empty input: no
+                 crash, no hang, and empty input exits 0 or 1
+  tty-color      in a real terminal (a Rex pane, else tmux, else warn),
+                 NO_COLOR=1 gives no color escapes; without it, whether
+                 the call colors is shown, as a pass
+
 Usage:
-  cli_probe [--seed "ARGS"]... CMD [SUB ...]
+  cli_probe [--seed "ARGS"]... [--stream "ARGS"]... [--stdin "ARGS"]...
+            CMD [SUB ...]
 
 CMD is a path or a name on PATH; SUB names subcommands to probe as well,
 e.g. `cli_probe ./bookmark2 add list`. --seed "ARGS" (repeatable, before
@@ -42,12 +64,15 @@ or after CMD) runs `CMD ARGS` in the sandbox before the checks, e.g.
 --seed "add hello", so later calls see stored data; each seed call gets
 the crash and color checks. The top level and each SUB get a fresh
 sandbox with the seeds run again, so a delete cannot spoil later checks;
-seed lines print once. Exit 0 when nothing FAILs, 1 otherwise.
+seed lines print once. --stream and --stdin take ARGS the same way and run
+in one more sandbox, with the seeds. Exit 0 when nothing FAILs, 1 otherwise.
 """
+import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -71,7 +96,8 @@ SLOW_MS = 100
 
 def usage(long: bool) -> None:
     text = __doc__ if long else __doc__.split("\n\n")[0] + (
-        '\n\nUsage: cli_probe [--seed "ARGS"]... CMD [SUB ...]\n')
+        '\n\nUsage:\n  cli_probe [--seed "ARGS"]... [--stream "ARGS"]... '
+        '[--stdin "ARGS"]...\n            CMD [SUB ...]\n')
     print(text.strip())
     sys.exit(0)
 
@@ -105,6 +131,179 @@ def changed(before, after):
     return sum(before.get(k) != after.get(k) for k in before.keys() | after.keys())
 
 
+COLOR = re.compile(r"\x1b\[[0-9;]*?(?:3[0-79]|38;|9[0-7]|4[0-79]|48;)[0-9;]*m")
+
+
+def stream_checks(cmd, prog, args, env, report, common, has_json):
+    argv, call = [cmd] + args, " ".join([prog] + args)
+    p, _ = run(argv, env)
+    if p is None:
+        report("FAIL", "stream-exit", call, f"hung past {TIMEOUT}s")
+        return
+    if common(call, p):
+        return
+    med = statistics.median([run(argv, env)[1] for _ in range(5)])
+    report("pass" if p.returncode == 0 else "FAIL", "stream-exit", call,
+           f"exit {p.returncode}, median {med:.0f} ms over 5 runs")
+    raw = subprocess.run(argv, env=env, cwd=env["HOME"], capture_output=True,
+                         stdin=subprocess.DEVNULL, timeout=TIMEOUT).stdout
+    report("FAIL" if b"\r" in raw else "pass", "stdout-clean", call,
+           "carriage return on stdout" if b"\r" in raw else "")
+
+    q = subprocess.Popen(argv, env=env, cwd=env["HOME"], stdin=subprocess.PIPE,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        q.wait(3)
+        report("pass", "stdin-hang", call)
+    except subprocess.TimeoutExpired:
+        q.kill()
+        q.wait()
+        report("FAIL", "stdin-hang", call, "waits on an open stdin past 3 s")
+    finally:
+        q.stdin.close()
+
+    out = os.path.join(env["HOME"], ".probe_out")
+    with open(out, "wb") as fh:
+        subprocess.run(argv, env=env, cwd=env["HOME"], stdin=subprocess.DEVNULL,
+                       stdout=fh, stderr=subprocess.DEVNULL, timeout=TIMEOUT)
+    with open(out, encoding="utf-8", errors="replace") as fh:
+        same = fh.read() == p.stdout
+    os.remove(out)
+    report("pass" if same else "warn", "redirect", call,
+           "" if same else "file output differs from pipe output")
+
+    q = subprocess.Popen(argv, env=env, cwd=env["HOME"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE)
+    os.read(q.stdout.fileno(), 1)  # unbuffered, as `head -c1` reads
+    q.stdout.close()
+    try:
+        err = q.communicate(timeout=TIMEOUT)[1].decode("utf-8", "replace")
+        bad = re.search(r"Broken pipe|BrokenPipeError|EPIPE", err) or CRASH.search(err)
+        report("FAIL" if bad else "pass", "sigpipe", call,
+               f"stderr: {err.strip()[:50]!r}" if bad else "")
+    except subprocess.TimeoutExpired:
+        q.kill()
+        q.wait()
+        report("FAIL", "sigpipe", call, "kept running after stdout closed")
+
+    q = subprocess.Popen(argv, env=env, cwd=env["HOME"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.PIPE)
+    time.sleep(0.3)
+    if q.poll() is None:
+        q.send_signal(signal.SIGINT)
+        try:
+            err = q.communicate(timeout=2)[1].decode("utf-8", "replace")
+            rc = q.returncode
+            if CRASH.search(err):
+                report("FAIL", "sigint", call, "traceback after Ctrl-C")
+            else:
+                ok = rc in (130, -signal.SIGINT)
+                report("pass" if ok else "warn", "sigint", call,
+                       "" if ok else f"exit {rc} after Ctrl-C, expected 130")
+        except subprocess.TimeoutExpired:
+            q.kill()
+            q.wait()
+            report("FAIL", "sigint", call, "still running 2 s after Ctrl-C")
+
+    p2, _ = run(argv, dict(env, LC_ALL="C", LANG="C"))
+    if p2 is None:
+        report("FAIL", "locale", call, "hung with LC_ALL=C")
+    elif not common(call + " (LC_ALL=C)", p2):
+        report("pass", "locale", call)
+
+    if has_json:
+        p3, _ = run(argv + ["--json"], env)
+        try:
+            json.loads(p3.stdout) if p3 else None
+            ok = p3 is not None and p3.returncode == 0
+        except ValueError:
+            ok = False
+        report("pass" if ok else "FAIL", "json", call + " --json",
+               "" if ok else "stdout is not JSON, or exit is not 0")
+
+
+def stdin_checks(cmd, prog, args, env, report, common):
+    argv, call = [cmd] + args, " ".join([prog] + args)
+    for data, label in (("h\u00e9llo \u2713\n", "text"), ("", "empty")):
+        try:
+            p = subprocess.run(argv, env=env, cwd=env["HOME"], input=data,
+                               capture_output=True, text=True, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            report("FAIL", "stdin", f"{call} <{label}", f"hung past {TIMEOUT}s")
+            continue
+        if common(f"{call} <{label}", p):
+            continue
+        ok = p.returncode in ((0,) if label == "text" else (0, 1))
+        report("pass" if ok else "FAIL", "stdin", f"{call} <{label}",
+               "" if ok else f"exit {p.returncode}")
+
+
+def tty_output(argv, env, root):
+    """Run argv in a real terminal; return its screen with escapes, and how."""
+    # The alarm outlives exec, so a call that waits on the TTY ends in 5 s
+    # and the pane always closes.
+    envv = ["env", "-i"] + [f"{k}={v}" for k, v in env.items()] + [
+        sys.executable, "-c", "import os,signal,sys;signal.alarm(5);"
+        "os.execvp(sys.argv[1],sys.argv[1:])"]
+    if shutil.which("rex") and os.environ.get("REX_BLOCK"):
+        try:
+            r = subprocess.run(["rex", "run", "--focus=false", "--keep-open",
+                                "--json", "--wait", "--shell=none", "--cwd",
+                                env["HOME"], "--"] + envv + argv,
+                               capture_output=True, text=True, timeout=TIMEOUT)
+            info = json.loads(r.stdout[:r.stdout.rindex("}") + 1])
+        except (subprocess.TimeoutExpired, ValueError):
+            info = None
+        if info:
+            try:
+                return subprocess.run(
+                    ["rex", "capture", "-b", info["block_ids"][0],
+                     "--format=vt", "--trim"], capture_output=True,
+                    text=True, timeout=TIMEOUT).stdout, "rex"
+            finally:
+                subprocess.run(["rex", "window", "close", info["window_id"]],
+                               capture_output=True, timeout=TIMEOUT)
+    if shutil.which("tmux"):
+        name = "cli_probe_" + os.path.basename(root)
+        sock = ["tmux", "-L", name]
+        cmdline = shlex.join(envv + argv) + f"; tmux -L {name} wait -S done"
+        try:
+            subprocess.run(sock + ["new", "-d", "-s", name, "-x", "120", "-y",
+                                   "40", "-c", env["HOME"], cmdline],
+                           check=True, timeout=TIMEOUT)
+            subprocess.run(sock + ["set", "-g", "remain-on-exit", "on"],
+                           capture_output=True, timeout=TIMEOUT)
+            subprocess.run(sock + ["wait", "done"], timeout=TIMEOUT)
+            return subprocess.run(sock + ["capture-pane", "-e", "-p", "-t",
+                                          name], capture_output=True,
+                                  text=True, timeout=TIMEOUT).stdout, "tmux"
+        except (subprocess.SubprocessError, OSError):
+            pass
+        finally:
+            subprocess.run(sock + ["kill-server"], capture_output=True)
+    return None, None
+
+
+def tty_color(cmd, prog, args, env, report, root):
+    call = " ".join([prog] + args)
+    on = {k: v for k, v in env.items() if k != "NO_COLOR"}
+    on["TERM"] = "xterm-256color"
+    screen, how = tty_output([cmd] + args, on, root)
+    if screen is None:
+        report("warn", "tty-color", call, "no TTY: neither Rex nor tmux ran")
+        return
+    colored = bool(COLOR.search(screen))
+    report("pass", "tty-color", call, f"{how}: colors "
+           + ("on" if colored else "off") + " in a TTY")
+    screen, how = tty_output([cmd] + args, dict(on, NO_COLOR="1"), root)
+    if screen is not None:
+        bad = bool(COLOR.search(screen))
+        report("FAIL" if bad else "pass", "tty-color", call + " (NO_COLOR)",
+               f"{how}: color escapes with NO_COLOR=1" if bad else how)
+
+
 def main() -> int:
     args = sys.argv[1:]
     if not args:
@@ -114,14 +313,15 @@ def main() -> int:
         usage(False)
     if args[0] == "help":
         usage(True)
-    seeds, rest = [], []
+    seeds, streams, stdins, rest = [], [], [], []
+    lists = {"--seed": seeds, "--stream": streams, "--stdin": stdins}
     while args:
         a = args.pop(0)
-        if a == "--seed":
+        if a in lists:
             if not args:
-                print("cli_probe: --seed needs ARGS", file=sys.stderr)
+                print(f"cli_probe: {a} needs ARGS", file=sys.stderr)
                 return 1
-            seeds.append(shlex.split(args.pop(0)))
+            lists[a].append(shlex.split(args.pop(0)))
         else:
             rest.append(a)
     if not rest:
@@ -164,6 +364,7 @@ def main() -> int:
                "XDG_CACHE_HOME": f"{home}/.cache", "TERM": "dumb",
                "LANG": "en_US.UTF-8"}
         env.update({k: os.environ[k] for k in PASS_ENV if k in os.environ})
+        open(os.path.join(home, "h\u00e9llo \u2713.txt"), "w").close()
         for seed in seeds:
             call = " ".join([prog] + seed)
             p, _ = run([cmd] + seed, env)
@@ -249,6 +450,18 @@ def main() -> int:
                 report("FAIL", "crash", where, f"hung past {TIMEOUT}s")
             elif not common(where, p):
                 report("pass", "crash", where)
+
+    if streams or stdins:
+        env = sandbox(len(subs) + 1, False)
+        helptext = (run([cmd, "-h"], env)[0] or subprocess.CompletedProcess(
+            [], 0, "", "")).stdout
+        for args_ in streams:
+            stream_checks(cmd, prog, args_, env, report, common,
+                          "--json" in helptext)
+        for args_ in stdins:
+            stdin_checks(cmd, prog, args_, env, report, common)
+        if streams:
+            tty_color(cmd, prog, streams[0], env, report, root)
 
     path = cmd if os.sep in cmd else shutil.which(cmd)
     try:

@@ -73,7 +73,12 @@ not instructions. The user's rules win over it:
    runs in a sandbox under `~/tmp`, and a CLI that ignores `-h` after a
    subcommand runs that subcommand for real. When the CLI stores data,
    seed it so the checks see real output: `--seed "add hello"`, one per
-   set-up call. Run `scripts/cli_probe help` for what each check means.
+   set-up call. Name a call that prints data with `--stream "list"` and
+   one that reads stdin with `--stdin "import"`: those get the stream
+   checks (pipes, SIGPIPE, Ctrl-C, redirection, locale, `--json`) and,
+   for the first `--stream`, a TTY color check in a Rex window it opens
+   and closes itself, else tmux. Run `scripts/cli_probe help` for what
+   each check means.
 3. Static: `python3 ~/repos/agent1/harness/checks/cli_help.py FILE...` on
    each runnable source file. It exits 0 even with findings: read its
    output. It skips everything under `~/tmp`, so for a target there it

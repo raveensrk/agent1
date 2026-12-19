@@ -46,9 +46,38 @@ Where to start, by kind of input. Add, drop or change as the input needs:
 | Input              | Factors to start from                               |
 | ------------------ | --------------------------------------------------- |
 | Code               | Correctness, Performance, Code quality, Ease of use |
+| A CLI program      | Invocation, Streams, Output, Robustness, Speed,     |
+|                    | Code quality: [A CLI program](#a-cli-program)       |
 | A screen or its UI | Appearance, Ease of use, Performance                |
 | A document         | Clarity, Correctness, Completeness                  |
 | A plan             | Clarity, Completeness, Risk                         |
+
+### A CLI program
+
+The input is a CLI program when it is a runnable that takes arguments, or
+the user says CLI. It gets the 6 factors in its row: Correctness folds into
+Invocation and Performance into Speed.
+
+| Factor     | Covers                                                    |
+| ---------- | --------------------------------------------------------- |
+| Invocation | help calls, bare calls, flags, unknown subcommands, exit  |
+|            | codes, `prog: message` errors                             |
+| Streams    | stdin, stdout for data and stderr for the rest, pipes,    |
+|            | redirection, SIGPIPE                                      |
+| Output     | colors only on a TTY, `NO_COLOR`, `--json`, width         |
+| Robustness | Ctrl-C, no hang on an open stdin, `--dry-run`, Unicode    |
+| Speed      | median wall time over 5 runs on the sandbox               |
+
+Speed: `-h` and bare calls at 100 ms or less score 10, at 500 ms or less
+7, over 1 s 4 or less. A call that does real work is judged by what it
+does, with no fixed limit.
+
+Proof is
+[cli_probe](../cli-design-review/scripts/cli_probe): run it with every
+subcommand, a `--stream` call that prints data and a `--stdin` call that
+reads it, then map each check line to its factor. Its `help` says what
+each check means. Its TTY check opens and closes its own Rex window, else
+tmux; with neither, Output's TTY half is `not measured`.
 
 ## Proof
 
