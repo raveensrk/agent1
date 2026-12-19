@@ -26,6 +26,7 @@ export const meta = {
 //   testCommand: string,                    from the investigator's last reply
 //   checkCommand?: string,
 //   escalated?: string,                     why a fast path was given up: logged
+//   skillNote?: string,                     the investigator reply's skillNote, if any
 //   recheck?: boolean,                      true on the second run, after the
 //                                           investigator fixed its plans: the
 //                                           'investigated' entry is not logged twice
@@ -38,7 +39,7 @@ export const meta = {
 //   { stage: 'problems', problems, plans }  the plans need fixing: send the
 //                                           problems back to the investigator once
 //   { stage: 'error', reason }              bad arguments
-// plans and problems also carry log: the logbook entries `ishikari.py save` appends.
+// plans and problems also carry skillNotes ({ who, note }) and log: the logbook entries `ishikari.py save` appends.
 // Nothing is committed here.
 
 
@@ -64,7 +65,11 @@ const techSpec = `${planDir}/tech_spec.md`
 // ---- logbook entries: returned as the result's log; `ishikari.py save` appends them ----
 const entries = []
 const logNow = rows => entries.push(...rows)
-const done = result => ({ ...result, log: entries })
+// The live investigator's reply may carry a skillNote: it travels in this
+// result to the retrospective, like every ant's (see ishikari-build.js).
+const note = typeof args.skillNote === 'string' ? args.skillNote.trim().slice(0, 1000) : ''
+const skillNotes = note ? [{ who: 'investigator ant', note }] : []
+const done = result => ({ ...result, skillNotes, log: entries })
 
 phase('Check')
 // The live investigator runs outside any workflow, so it cannot log itself.

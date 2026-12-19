@@ -58,8 +58,9 @@ Skill note: <skill name> - <what went wrong> - <the edit to make>
 ```
 
 Whoever can reach the user takes it from there with the steps above: the
-parent session, or Ishikari after its retrospective. A reply with no free
-text field carries no note.
+parent session. A reply with no free text field carries no note. Ishikari's
+ants return the note in an optional `skillNote` JSON field instead, and
+Ishikari files the merged notes as tasks after its retrospective.
 
 ## Read-only skills
 

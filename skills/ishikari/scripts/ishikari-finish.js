@@ -114,14 +114,26 @@ const summarize = (kind, r) => {
   if (typeof r.moved === 'boolean') return r.moved ? 'main moved' : 'main not moved'
   return 'finished'
 }
+// ---- skill notes: each ant may return an optional skillNote ----
+// skill_improvement.md, "No user to ask": an ant never edits a skill and never
+// writes to task-router. Its note travels in this result to the retrospective;
+// Ishikari files the merged notes after it.
+const SKILL_NOTE = { type: 'string', description: 'optional, only when a skill you followed was wrong in this run: "<skill name> - <what went wrong> - <the edit to make>"' }
+const withNote = s => s && s.properties ? { ...s, properties: { ...s.properties, skillNote: SKILL_NOTE } } : s
+const skillNotes = []
+const takeNote = (who, task, r) => {
+  const n = r && typeof r.skillNote === 'string' ? r.skillNote.trim().slice(0, 1000) : ''
+  if (n) skillNotes.push({ who, ...(task ? { task } : {}), note: n })
+}
 const entries = []
 const logNow = rows => entries.push(...rows)
 async function ant(prompt, opts) {
   // A call that throws is a dead ant: it never takes the whole stage down.
-  const r = await agent(prompt, { ...opts, model: MODEL }).catch(() => null)
+  const r = await agent(prompt, { ...opts, schema: withNote(opts.schema), model: MODEL }).catch(() => null)
   const [kind, a, b] = String(opts.label).split(':')
-  if (kind === 'finisher-ant') return r  // the stage's summary rows stand for it
   const task = kind === 'juror-ant' ? b : ['worker-ant', 'detective-ant'].includes(kind) && a ? a : undefined
+  takeNote(kind.replace('-ant', ' ant'), task, r)
+  if (kind === 'finisher-ant') return r  // the stage's summary rows stand for it
   logNow([{ run: env.run, ...(task ? { task } : {}), who: kind.replace('-ant', ' ant'), event: summarize(kind, r),
     ...(r != null ? { detail: JSON.stringify(r).slice(0, 400) } : {}) }])
   return r
@@ -238,7 +250,7 @@ Last, even after a fast path, check your own work with git, never from memory:
   deletions as "lines" (0 if it prints nothing).`,
     { label: 'merger-ant', phase: 'Merge', effort: EFFORT.merger, schema: COMBINE },
   ))
-  if (!r) { return { log: entries, stage: 'error', reason: `the merger ant died twice; main was not touched. Check ${scratchTree}.` } }
+  if (!r) { return { log: entries, skillNotes, stage: 'error', reason: `the merger ant died twice; main was not touched. Check ${scratchTree}.` } }
   sha = isSha(r.sha) ? r.sha : null
   // An exact fast path (the commit is the task's own tip, or the tested trial
   // merge after its ancestor checks) needs no second look.
@@ -275,7 +287,7 @@ const bugs = failed.map(t => ({ task: t.id, branch: t.branch, after: t.after || 
     : `merge failed (${results[t.id].outcome}): ${results[t.id].detail}` }))
 
 // Tasks count as merged only with a commit to move main to.
-if (merged.length && !sha) { return { log: entries, stage: 'error', reason: `the merger ant reported merged tasks but gave no commit for ${scratch}; main was not touched. Check ${scratchTree}.` } }
+if (merged.length && !sha) { return { log: entries, skillNotes, stage: 'error', reason: `the merger ant reported merged tasks but gave no commit for ${scratch}; main was not touched. Check ${scratchTree}.` } }
 
 // ---- upkeep on the merged result, before main moves ----
 // The janitor cleans up this run's mess itself, in its own worktree on top of
@@ -616,5 +628,5 @@ return {
   checkFixDone,
   checkFix: check.ran && !check.ok && !checkFixDone ? { task: 'check-fix', bug: String(check.output || '').trim() || 'the app check failed' } : null,
   checkFixRefused: Boolean(check.ran && !check.ok && checkFixDone),
-  log: entries,
+  log: entries, skillNotes,
 }

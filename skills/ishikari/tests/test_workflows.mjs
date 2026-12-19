@@ -1098,3 +1098,47 @@ test('finish: a passing score with bugs still gets one fix round, for the bugs o
   const none = await judgeRun([{ score: 8, gaps: ['B3 test missing'], bugs: [] }])
   assert.ok(!none.calls.includes('worker-ant:judge-fix'))
 })
+
+// Skill notes: an ant's optional skillNote travels in the stage result to the
+// retrospective, which merges duplicates. No ant writes to task-router.
+test('skill notes: a note travels from an ant through each stage to the retro result, merged once', async () => {
+  const plan = await planWith([PLAN], { skillNote: ' docs - brief unclear - name the file ' })
+  assert.deepEqual(plan.out.skillNotes, [{ who: 'investigator ant', note: 'docs - brief unclear - name the file' }])
+  const schemas = []
+  const build = await run('ishikari-build.js', { env, bugs: [{ task: 'check-fix', bug: 'app does not start' }] }, (p, o) => {
+    schemas.push(o.schema)
+    if (o.label.startsWith('worker')) return { status: 'built', notes: 'n', skillNote: 'detective-ant - step 3 vague - say which test' }
+    if (o.label.startsWith('detective')) return { fixed: [{ id: 'check-fix#1', fixed: true }], bugs: [], skillNote: 'Detective-ant -  step 3 vague - say which test.' }
+    return {}
+  })
+  assert.equal(build.out.stage, 'build')
+  assert.ok(schemas.every(s => s.properties.skillNote.type === 'string' && !s.required.includes('skillNote')))
+  assert.deepEqual(build.out.skillNotes.map(n => [n.who, n.task]), [['worker ant', 'check-fix'], ['detective ant', 'check-fix']])
+  const fin = await finishWith({ ...NO_DOCS, skillNote: 'janitor-ant - x - y' })
+  assert.deepEqual(fin.out.skillNotes, [{ who: 'janitor ant', note: 'janitor-ant - x - y' }])
+  const all = [...plan.out.skillNotes, ...build.out.skillNotes, ...fin.out.skillNotes]
+  const retro = await run('ishikari-retro.js', { env, outcome: 'main moved', skillNotes: all }, () =>
+    ({ written: true, lines: 3, before: 'a'.repeat(40), after: 'a'.repeat(40), summary: 's', findings: [], skillNote: 'janitor-ant - x - y' }))
+  assert.equal(retro.out.stage, 'retro')
+  assert.deepEqual(retro.out.skillNotes, [
+    { note: 'docs - brief unclear - name the file', from: ['investigator ant'] },
+    { note: 'detective-ant - step 3 vague - say which test', from: ['worker ant (check-fix)', 'detective ant (check-fix)'] },
+    { note: 'janitor-ant - x - y', from: ['janitor ant', 'retrospective ant'] },
+  ])
+  assert.ok(!retro.calls.some(c => /task-router/.test(c)))
+})
+
+test('skill notes: replies with no note, or a note that is not text, still pass and carry none', async () => {
+  const plan = await planWith([PLAN])
+  assert.equal(plan.out.stage, 'plans')
+  assert.deepEqual(plan.out.skillNotes, [])
+  const fin = await finishWith({ ...NO_DOCS, skillNote: 5 })
+  assert.equal(fin.out.stage, 'finish')
+  assert.deepEqual(fin.out.skillNotes, [])
+  const retro = await run('ishikari-retro.js', { env, outcome: 'x' }, () =>
+    ({ written: true, lines: 3, before: 'a'.repeat(40), after: 'a'.repeat(40), summary: 's', findings: [] }))
+  assert.equal(retro.out.stage, 'retro')
+  assert.deepEqual(retro.out.skillNotes, [])
+  const bad = await run('ishikari-retro.js', { env, outcome: 'x', skillNotes: 'n' }, () => ({}))
+  assert.equal(bad.out.stage, 'error')
+})

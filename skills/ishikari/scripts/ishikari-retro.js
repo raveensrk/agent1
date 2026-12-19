@@ -11,9 +11,14 @@ export const meta = {
 //   env: { repo, state, run, main, tool },  from `ishikari.py setup`
 //   outcome: string,                        how the run ended, in a few words
 //                                           (e.g. "main moved", "blocked: <why>")
+//   skillNotes?: [{ who, task?, note }],    every saved stage result's skillNotes,
+//                                           in run order
 // }
 // The main session saved each stage's result as <state>/plans/<run>/<stage>-<n>.json.
-// Returns { stage: 'retro', file, summary, findings } or { stage: 'error', reason }.
+// Returns { stage: 'retro', file, summary, findings, skillNotes } or
+// { stage: 'error', reason, skillNotes }. skillNotes is [{ note, from }]: the
+// ants' notes and the retrospective ant's own, one entry per distinct note,
+// from naming every ant that left it. Ishikari files them after this stage.
 // findings are ranked, costliest first: { category, title, evidence, impact, change, where }.
 //
 // Read only: the ant changes no code, branch, logbook entry or repo file. Its one
@@ -34,6 +39,7 @@ for (const k of ['repo', 'state', 'tool']) if (!/^\/[A-Za-z0-9._\/+-]+$/.test(en
 if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(env.run || '')) bad.push('env.run must be a run id')
 if (!/^[A-Za-z0-9._][A-Za-z0-9._\/-]*$/.test(env.main || '')) bad.push('env.main must be a branch name')
 for (const k of ['testCommand', 'checkCommand']) if (env[k] != null && (typeof env[k] !== 'string' || /[\n\r`]/.test(env[k]))) bad.push(`env.${k} must be one line with no backtick`)
+if (args.skillNotes != null && !Array.isArray(args.skillNotes)) bad.push('skillNotes must be a list')
 if (bad.length) return { stage: 'error', reason: bad.join('; ') }
 
 const planDir = `${env.state}/plans/${env.run}`
@@ -44,7 +50,23 @@ const skill = env.tool.replace(/\/scripts\/[^/]+$/, '')
 // session's `ishikari.py save` appends it, with no ant.
 const entries = []
 const logNow = rows => entries.push(...rows)
-const out = r => ({ ...r, log: entries })
+// Skill notes: merged here, so one note left by three ants is filed once.
+// Two notes are the same when they match ignoring case, spacing and a final
+// full stop.
+const SKILL_NOTE = { type: 'string', description: 'optional, only when the retrospective-ant skill itself was wrong in this run: "<skill name> - <what went wrong> - <the edit to make>"' }
+const notesIn = (Array.isArray(args.skillNotes) ? args.skillNotes : [])
+  .filter(n => n && typeof n.note === 'string' && n.note.trim())
+  .map(n => ({ who: String(n.who || 'ant') + (n.task ? ` (${n.task})` : ''), note: n.note.trim() }))
+const merge = list => {
+  const byKey = new Map()
+  for (const { who, note } of list) {
+    const key = note.toLowerCase().replace(/\s+/g, ' ').replace(/\.$/, '')
+    const e = byKey.get(key) || byKey.set(key, { note, from: [] }).get(key)
+    if (!e.from.includes(who)) e.from.push(who)
+  }
+  return [...byKey.values()]
+}
+const out = r => ({ ...r, skillNotes: merge(notesIn), log: entries })
 
 const RETRO = {
   type: 'object',
@@ -54,6 +76,7 @@ const RETRO = {
     before: { type: 'string', description: 'the digest taken before you read anything' },
     after: { type: 'string', description: 'the same digest, taken after you wrote the report' },
     summary: { type: 'string', description: 'two or three lines: how the run went overall' },
+    skillNote: SKILL_NOTE,
     findings: {
       type: 'array',
       description: 'ranked, costliest first',
@@ -107,6 +130,7 @@ Return the same findings, and the report's line count as lines.`
 const ask = () => agent(prompt, { label: 'retrospective-ant', phase: 'Retrospective', model: MODEL, effort: EFFORT.retrospective, schema: RETRO }).catch(() => null)
 let r = await ask()
 if (r == null) r = await ask()
+if (r && typeof r.skillNote === 'string' && r.skillNote.trim()) notesIn.push({ who: 'retrospective ant', note: r.skillNote.trim().slice(0, 1000) })
 const digest = x => typeof x === 'string' && /^[0-9a-f]{40}/.test(x.trim()) ? x.trim().slice(0, 40) : ''
 const touched = r != null && (!digest(r.before) || digest(r.before) !== digest(r.after))
 const ok = r && r.written === true && Number.isInteger(r.lines) && r.lines > 0 && Array.isArray(r.findings) && !touched

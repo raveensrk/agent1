@@ -22,7 +22,7 @@ export const meta = {
 //          main first. No branch (a failed app check): a new task <task> starts
 //          from main, and the bug is its whole job.
 // }
-// Returns { stage: 'build', tasks, together, log } or { stage: 'error', reason }.
+// Returns { stage: 'build', tasks, together, skillNotes, log } or { stage: 'error', reason }.
 // log holds the stage's logbook entries; `ishikari.py save` appends them.
 // Task status: 'awaiting review', 'escalated', 'blocked' or 'error'.
 //
@@ -174,13 +174,25 @@ const summarize = (kind, r) => {
   if (typeof r.moved === 'boolean') return r.moved ? 'main moved' : 'main not moved'
   return 'finished'
 }
+// ---- skill notes: each ant may return an optional skillNote ----
+// skill_improvement.md, "No user to ask": an ant never edits a skill and never
+// writes to task-router. Its note travels in this result to the retrospective;
+// Ishikari files the merged notes after it.
+const SKILL_NOTE = { type: 'string', description: 'optional, only when a skill you followed was wrong in this run: "<skill name> - <what went wrong> - <the edit to make>"' }
+const withNote = s => s && s.properties ? { ...s, properties: { ...s.properties, skillNote: SKILL_NOTE } } : s
+const skillNotes = []
+const takeNote = (who, task, r) => {
+  const n = r && typeof r.skillNote === 'string' ? r.skillNote.trim().slice(0, 1000) : ''
+  if (n) skillNotes.push({ who, ...(task ? { task } : {}), note: n })
+}
 const replies = []  // one entry per ant reply, ahead of the stage's summary
 const logNow = rows => replies.push(...rows)
 async function ant(prompt, opts) {
   // A call that throws is a dead ant: it never takes the whole stage down.
-  const r = await agent(prompt, { ...opts, model: MODEL }).catch(() => null)
+  const r = await agent(prompt, { ...opts, schema: withNote(opts.schema), model: MODEL }).catch(() => null)
   const [kind, a, b] = String(opts.label).split(':')
   const task = kind === 'juror-ant' ? b : ['worker-ant', 'detective-ant'].includes(kind) && a ? a : undefined
+  takeNote(kind.replace('-ant', ' ant'), task, r)
   logNow([{ run: env.run, ...(task ? { task } : {}), who: kind.replace('-ant', ' ant'), event: summarize(kind, r),
     ...(r != null ? { detail: JSON.stringify(r).slice(0, 400) } : {}) }])
   return r
@@ -668,4 +680,4 @@ for (let round = 1; round <= 2; round++) {
   }
 }
 
-return { stage: 'build', tasks: all.map(t => t.result), together, log: [...replies, ...entries] }
+return { stage: 'build', tasks: all.map(t => t.result), together, skillNotes, log: [...replies, ...entries] }

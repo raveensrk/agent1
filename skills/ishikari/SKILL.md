@@ -368,6 +368,29 @@ The investigator judged the task trivial (`trivialWhy`). It waits, alive.
   title, `where`) and the path to `retrospective.md`. `stage: 'error'`: say
   the retrospective failed and why; the run's result stands.
 
+### Skill notes
+
+An ant cannot ask the user, so it never edits a skill and never writes to
+task-router ([No user to ask](../../docs/rules/skill_improvement.md#no-user-to-ask)).
+It may return an optional `skillNote` string instead:
+`<skill name> - <what went wrong> - <the edit to make>`.
+
+1. The plan, build and finish results each carry `skillNotes`
+   (`{who, task?, note}`). Pass the live investigator's `skillNote`, if its
+   reply has one, to `env.workflows.plan` as `skillNote`.
+2. Pass every saved stage's `skillNotes`, in run order, to
+   `env.workflows.retro` as `skillNotes`. Its result's `skillNotes` holds
+   one entry per distinct note (`{note, from}`), the retrospective ant's own
+   included; the script merged the duplicates.
+3. After the retrospective, you, the one writer, file each note. Skip it
+   when `task-router-2 --db shared search <its words>` already finds it;
+   else run
+   `task-router-2 --db shared add "<note>" --list ideas --path <env.repo>
+   --tag ai_agent_self_improvement_idea --tag skill --note-file <f>`,
+   the note file naming the run, `from` and the note. Do not ask the user.
+4. Add to the final report one line per note: filed with its id, or
+   skipped as already filed.
+
 ## Improve this skill
 
 When: after the final report, retrospective included. Judge the workflow
@@ -375,10 +398,12 @@ and its ants, not the task. Signals, from this run only. No signal: say
 nothing. Up to 3 suggestions, costliest first.
 
 1. A retrospective finding whose `where` is a file under `skills/`.
-2. A `Skill note:` line an ant left in its notes, detail or summary.
-3. The user had to step in for something the workflow should have handled.
-4. A stage ended in `error` from a script or a prompt of this skill, not
+2. The user had to step in for something the workflow should have handled.
+3. A stage ended in `error` from a script or a prompt of this skill, not
    from the task.
+
+Ants' skill notes are not signals here: they are filed as tasks
+([Skill notes](#skill-notes)).
 
 Every suggestion follows
 [skill_improvement.md](../../docs/rules/skill_improvement.md). Read it first.
