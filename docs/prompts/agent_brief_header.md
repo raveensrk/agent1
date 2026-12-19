@@ -19,6 +19,9 @@ them.
 
 ## Git
 
+- In a worktree, run `git merge --ff-only main` before anything else: a
+  new worktree can start from the remote's older `main`. If it fails, stop
+  and report.
 - Commit when the work is done and checked, following
   [git.md](../rules/git.md); never push.
 - No AI co-author or attribution lines.
