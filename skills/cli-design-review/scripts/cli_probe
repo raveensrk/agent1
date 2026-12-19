@@ -210,7 +210,9 @@ def stream_checks(cmd, prog, args, env, report, common, has_json):
     p2, _ = run(argv, dict(env, LC_ALL="C", LANG="C"))
     if p2 is None:
         report("FAIL", "locale", call, "hung with LC_ALL=C")
-    elif not common(call + " (LC_ALL=C)", p2):
+    elif CRASH.search(p2.stdout + p2.stderr):  # color was judged above
+        report("FAIL", "locale", call, "traceback or panic with LC_ALL=C")
+    else:
         report("pass", "locale", call)
 
     if has_json:
