@@ -101,6 +101,9 @@
  *                                 on, adds a fixupHint as additionalContext
  *                                 and records the commit for squash-job;
  *                                 a squash backup ref is recorded as pending
+ *   install-drift PostToolUse     after a call that edits ~/.claude/settings.json
+ *                                 or a plugin, runs install.py --check and
+ *                                 names what the next install puts back
  *   squash-job Stop               2+ unpushed commits this session and no
  *                                 squash offer in the reply: block once
  *
@@ -145,6 +148,7 @@ import { currentRules } from "./extensions/rules_context.ts";
 import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 import * as squash from "./extensions/git_squash.ts";
 import * as tmpSweep from "./extensions/tmp_sweep.ts";
+import * as drift from "./extensions/install_drift.ts";
 import {
 	type Answers as PromptAnswers,
 	type Ask as PromptAsk,
@@ -463,6 +467,17 @@ function squashJob(event: Event): number {
 		process.stdout.write(`${JSON.stringify({ decision: "block", reason: hint })}\n`);
 		return 0;
 	}
+	return 0;
+}
+
+/** Tell the agent when a settings edit will be undone by the next install. */
+function installDrift(event: Event): number {
+	if (!drift.touchesSettings(event.tool_name, event.tool_input as Record<string, unknown> | undefined)) return 0;
+	const lines = drift.check();
+	if (!lines) return 0;
+	process.stdout.write(
+		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: drift.hint(lines) } })}\n`,
+	);
 	return 0;
 }
 
@@ -847,6 +862,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "nudge") return nudge(readStdin());
 	if (command === "squash") return squashHint(readStdin());
 	if (command === "squash-job") return squashJob(readStdin());
+	if (command === "install-drift") return installDrift(readStdin());
 	if (command === "triggered") return triggered(readStdin());
 	if (command === "voice") return voice(readStdin());
 	if (command === "prompt-check") return promptCheck(readStdin());
