@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-19
 ---
 
 # Jobs
@@ -15,14 +15,11 @@ ETA rules for long-running jobs.
 - Wide scans over `~/repos` exclude `target`, `node_modules` and `.git`; a bare grep there can exceed 60s.
 
 - Anything that can hang carries its own bound: `timeout 180 <command>`. A test
-  suite is the usual case - one unbounded test run hung on a
-  warm daemon waiting for a keypress and burned 300s, then 194s when it was
-  aborted, while the healthy suite takes 5s.
+  suite is the usual case.
 
 - A program that can hang writes its output to a file (`./prog > out.txt 2>&1`),
   never through `| tail` or `| head`: a pipe shows nothing until the program
-  exits, so a hang looks empty. On 30 Nov 2026 a spike piped through
-  `tail -30` sat 52 s with no output; `sample <pid>` had to find where it was.
+  exits, so a hang looks empty.
 
 - `command_guard` refuses a test runner (pytest, `cargo test`, `swift test`,
   `go test`, npm/yarn test) with no `timeout N`, and prints the bounded form.

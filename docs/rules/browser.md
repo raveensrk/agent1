@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-19
 ---
 
 # Browser and computer use
@@ -33,6 +33,3 @@ Firefox its own profile folder so a running Firefox is left alone:
 	--profile ~/tmp/ffprofile --window-size=1600,1200 \
 	--screenshot ~/tmp/page.png file:///home/demo/page.html
 ```
-
-On 02 Dec 2026 a Chrome path and then Playwright both failed on a Mac with
-no Chrome, and the page went unchecked until Firefox was tried.

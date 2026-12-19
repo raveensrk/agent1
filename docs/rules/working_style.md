@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-19
 ---
 
 # Working style
@@ -22,12 +22,13 @@ gets the real term. Do not avoid the complex thing; make it simple.
 3. A term the user typed in this session needs no definition.
 4. Short everyday words go around the term, never in place of it.
 
-On 07 Dec 2026 a hook was called a "small program" and a "reminder" through
-a whole grilling, and the user had to ask twice what it was.
+A Vim mapping, picker or popup is driven once in a Rex pane with the real vimrc
+before it is called done; headless tests (`vim -u NONE -Es`) do not load the
+user's maps or plugins.
 
-A Vim mapping, picker or popup is driven once in a Rex pane with the real vimrc before it is called done; headless tests (`vim -u NONE -Es`) do not load the user's maps or plugins. On 01 Dec 2026 three bugs passed 25 headless tests and showed only in the real Vim: `v` remapped to block select, a wrong fzf check, insert mode lost after a pick.
-
-A bulk or destructive change prints a per-file plan first, then applies, and a formatter or rewriter is proven on copies before it sweeps: run it on one or two representative files in `~/tmp`, diff the result, then apply it across the tree. The sweep that skipped that step rewrote 15 `SKILL.md` frontmatter blocks on 04 Oct 2026.
+A bulk or destructive change prints a per-file plan first, then applies, and a
+formatter or rewriter is proven on copies before it sweeps: run it on one or two
+representative files in `~/tmp`, diff the result, then apply it across the tree.
 
 Temporary files go in `~/tmp`. Do not write them under `/tmp` or into a repo.
 A backup the user may still need goes in `~/tmp/keep/`. In Claude Code the
@@ -42,11 +43,15 @@ Read the exact region before an edit when this session has not shown that text -
 
 A repeated question gets a fresh measurement, not the old answer. Re-scan, diff against the previous answer, and report what changed; another session or process may have altered the machine meanwhile.
 
-End a bash call so it exits 0 when finding nothing is a valid answer: `grep -c ... || true`, `ls <glob> 2>/dev/null || true`. A clean scan that exits 1 is reported as an error and reads as a failure - 12 of those in one session.
+End a bash call so it exits 0 when finding nothing is a valid answer: `grep -c
+... || true`, `ls <glob> 2>/dev/null || true`. A clean scan that exits 1 is
+reported as an error and reads as a failure.
 
 Search with `rg`, never `grep -r`, and bound the path.
 
-Machine-wide: a path a command already named needs no second scan to confirm it. When that path turns out missing, ask one question instead of searching for an alternative: the sweep cost 111 s on a task whose whole ambiguity was one question.
+Machine-wide: a path a command already named needs no second scan to confirm it.
+When that path turns out missing, ask one question instead of searching for an
+alternative.
 
 An ambiguous request that follows unrelated work and could target either the harness or the project in cwd: confirm scope with one question before editing anything outside cwd (`~/.pi`, dotfiles, `~/repos`); default to the project in cwd.
 

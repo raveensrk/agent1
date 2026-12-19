@@ -25,12 +25,6 @@ the real file.
 5. The real file changes only after the user says yes, and the same check
    then runs again on the real file against its backup.
 
-On 02 Dec 2026 three subagents changed the ids in three data files, in
-parallel. Each reported "all pass". A separate checker, written by the
-parent alone, upgraded copies of the real files and compared 579 records
-old against new; it also showed that one tracker's own `check` error came
-from the copy missing a folder, not from the upgrade.
-
 ## In plain words
 
 A helper that writes both the code and its tests marks its own exam. This

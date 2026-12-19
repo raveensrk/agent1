@@ -161,9 +161,7 @@ Docker containers that play those machines: one container each, with
 invented data, real network between them, and one taken offline mid-test.
 
 When a plan leaves out an item because of an earlier answer, name the item
-and the answer in the plan, so the user can catch a wrong reading. On 18 Dec
-2026 "keep settings" was read as covering Chrome's Site settings, which were
-skipped without a word until the user asked why.
+and the answer in the plan, so the user can catch a wrong reading.
 
 Before you add a rule, search every rule file (`rg -i` over agent1's
 `docs/rules/`, agent2 and the repo's own rules) for the same or a similar

@@ -22,9 +22,7 @@ A tool installs a stub, never the guide.
   changes what agents read, with no reinstall.
 - The stub also says what to do when the command fails, because the installed
   tool may be older than the stub: fall back to the tool's `-h`.
-- Why: a copied guide goes stale without a sign. On 2026-12-02
-  task-router-2's installed copy was from 2026-11-18, its source from
-  2026-11-30, and nothing flagged it.
+- Why: a copied guide goes stale without a sign.
 
 ## What the install step does
 
