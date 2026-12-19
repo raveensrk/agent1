@@ -56,6 +56,9 @@ Other question types can also be used if they fit the context.
 6. Do not overwhelm: give only what is needed to answer.
 7. Write for a newbie: someone new to the topic must understand the
    question and be able to answer it from what it says alone.
+8. A question about how a program behaves or what it shows starts with a
+   before and after example, built from real output, ahead of the
+   choices.
 
 The question judge is opt-in: `/question-judge on`. While it is on, its
 rule loads at session start.
