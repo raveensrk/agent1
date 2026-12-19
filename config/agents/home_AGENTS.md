@@ -1,26 +1,11 @@
 # AGENTS
 
-<!-- include: startup_reading.md -->
-
 Installed by `~/repos/agent1/install.py`: edit the source in
 `~/repos/agent1/config/agents/`, not this copy.
 
-Machine-wide instructions for any agent working under `~`.
+Machine-wide instructions for any agent working under `~`. They live in the
+global instruction file, which Claude Code, pi and Codex already load on
+their own. This file only imports it, for a harness that has no global file.
+An import of a file already loaded is skipped, so nothing loads twice.
 
-Common instructions, read and followed before anything else:
-
-@~/repos/agent1/docs/rules/README.md
-
-Also loaded:
-
-1. Private instructions, when the file exists: @~/repos/agent2/AGENTS.md
-2. Tool configs and how they are installed: @~/dot/AGENTS.md
-
-## Where files go
-
-Before creating a file, check [Dot](~/dot) and the matching repo under
-[Repos](~/repos/) for one that already does the job. Reuse it. Do not add a
-second copy.
-
-Temporary files go in [Home Tmp](~/tmp). Do not write them under
-[System Tmp](/tmp) or into a repo.
+@~/.claude/CLAUDE.md

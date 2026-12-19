@@ -10,8 +10,10 @@
 
   instructions  config/agents/AGENTS.md is copied to ~/.claude/CLAUDE.md,
           ~/.pi/agent/AGENTS.md and ~/.codex/AGENTS.md;
-          config/agents/home_AGENTS.md to ~/AGENTS.md. Both include
-          config/agents/startup_reading.md. Private rules stay in
+          config/agents/home_AGENTS.md to ~/AGENTS.md, which only
+          imports ~/.claude/CLAUDE.md, so nothing loads twice in ~.
+          AGENTS.md includes config/agents/startup_reading.md. Private
+          rules stay in
           ~/repos/agent2, which these files link to.
   settings  config/claude/settings.json and config/pi/settings.json are
           merged key by key into the live files. Entries that still name
