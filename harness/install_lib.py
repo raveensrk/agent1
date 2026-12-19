@@ -64,6 +64,7 @@ import re
 import os
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
 import urllib.request
@@ -594,9 +595,68 @@ def build_step(run: Run, repo: str, src: str, dest: str) -> None:
         run.say("conflict", dest, "%s failed" % tool)
 
 
+# How each install way runs: (tool that must be on PATH, command before the argument).
+WAYS = {
+    "brew": ("brew", ["brew", "install"]),
+    "cargo": ("cargo", ["cargo", "install"]),
+    "npm": ("npm", ["npm", "install", "-g"]),
+    "pip": ("pip3", ["pip3", "install", "--user"]),
+    "pipx": ("pipx", ["pipx", "install"]),
+    "go": ("go", ["go", "install"]),
+}
+
+
+def host_os() -> str:
+    """macos or ubuntu (Debian too); AGENT1_OS overrides it, for tests."""
+    return os.environ.get("AGENT1_OS") or ("macos" if sys.platform == "darwin" else "ubuntu")
+
+
+def deps_step(run: Run, path: str) -> int:
+    """Install the programs listed in PATH (config/deps.toml) that are missing
+    from PATH, by the first install way whose tool exists. apt and sudo ways
+    are never run: they are printed as one command for the user. Returns the
+    count of required programs still missing."""
+    with open(path, "rb") as handle:
+        deps = tomllib.load(handle)["dep"]
+    system, missing, apt, sudo = host_os(), 0, [], []
+    print("\n== programs (%s)" % system, flush=True)
+    for dep in deps:
+        name, ways = dep["name"], dep.get(system)
+        if ways is None:
+            continue
+        if shutil.which(dep["check"]):
+            run.say("ok", name)
+            continue
+        kind, _, arg = next((way.partition(":") for way in ways
+                             if way.split(":")[0] in ("apt", "sudo", "note")
+                             or shutil.which(WAYS[way.split(":")[0]][0])), (None, "", ""))
+        if kind in ("apt", "sudo"):
+            (apt if kind == "apt" else sudo).append(arg)
+            run.say("missing", name, "%s; needs sudo, see the line below" % dep["feature"])
+            ok = False
+        elif kind in WAYS:
+            command = WAYS[kind][1] + arg.split()
+            run.say("install", name, "via %s: %s" % (kind, " ".join(command)))
+            ok = run.apply and not subprocess.run(command, stdin=subprocess.DEVNULL).returncode
+            if run.apply and not ok:
+                run.say("skip" if not dep["required"] else "conflict", name,
+                        "%s failed" % " ".join(command))
+        else:
+            run.say("missing", name, "%s; %s" % (dep["feature"], arg if kind == "note"
+                                                 else "no install way found: " + ", ".join(ways)))
+            ok = False
+        missing += dep["required"] and not ok
+    if apt:
+        sudo.insert(0, "sudo apt install -y " + " ".join(apt))
+    for line in sudo:
+        print("run this yourself:  " + line)
+    return missing
+
+
 def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = None,
          merges: list[tuple] = (), copies: list[tuple] = (), builds: list[tuple] = (),
-         retired: list[str] = (), plugins: list[str] = (), after=None) -> int:
+         retired: list[str] = (), plugins: list[str] = (), after=None,
+         deps: str | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Register %s with pi, Claude Code and Codex (dry-run by default)."
                     % tilde(repo))
@@ -608,6 +668,7 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
     opts = parser.parse_args(argv)
 
     repo = os.path.realpath(repo)
+    needed = 0
     run = Run(opts.apply and not opts.check)
     if not run.apply:
         print("dry run: nothing will change; pass --apply to write")
@@ -618,6 +679,10 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
         for src, dest, _home in copies:
             uncopy_step(run, repo, src, dest)
     else:
+        # Programs first, so a go or swift installed now serves the builds.
+        if deps and not os.environ.get("AGENT1_NO_DEPS"):
+            needed = deps_step(run, deps)
+            print()
         for src, dest, home, absolute in merges:
             merge_step(run, repo, src, dest, home, absolute, list(retired))
         for src, dest, home in copies:
@@ -637,6 +702,9 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
     legacy(run, repo)
     if after:
         after(run, opts)
+    if needed:  # counted last, so a missing program never blocks registration
+        run.conflicts += needed
+        print("\n%d required program(s) missing; see programs above." % needed)
 
     if run.conflicts:
         print("\n%d conflict(s); see the lines above." % run.conflicts)

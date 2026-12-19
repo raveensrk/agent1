@@ -1,0 +1,175 @@
+# Programs agent1 needs, read by install.py (harness/install_lib.py deps_step).
+# check: the command looked up on PATH; present is enough, no version check.
+# required: a missing one fails `./install.py --check`; an optional one warns.
+# macos, ubuntu: install ways, tried in order; the first whose tool exists is
+# used. Kinds: brew, apt, cargo, npm, pip, pipx, go, sudo (a command printed
+# for the user, never run), note (report only). No key for an OS: skipped there.
+# apt and sudo ways are never run: they are printed as one line to run.
+
+[[dep]]
+name = "python3"
+check = "python3"
+required = true
+feature = "runs install.py, the checks and the hooks"
+macos = ["brew:python"]
+ubuntu = ["apt:python3"]
+
+[[dep]]
+name = "node"
+check = "node"
+required = true
+feature = "runs the pi extensions and the hook scripts"
+macos = ["brew:node"]
+ubuntu = ["sudo:curl -fsSL https://deb.nodesource.com/setup_22.x -o nodesource_setup.sh && sudo bash nodesource_setup.sh && sudo apt install -y nodejs"]
+
+[[dep]]
+name = "git"
+check = "git"
+required = true
+feature = "commits, hooks and the external skill fetch"
+macos = ["brew:git"]
+ubuntu = ["apt:git"]
+
+[[dep]]
+name = "ripgrep"
+check = "rg"
+required = true
+feature = "searches in the checks and skills"
+macos = ["brew:ripgrep"]
+ubuntu = ["apt:ripgrep"]
+
+# go comes before d2: d2 installs with go on Ubuntu.
+[[dep]]
+name = "go"
+check = "go"
+required = false
+feature = "builds the reply painter and the bench report"
+macos = ["brew:go"]
+ubuntu = ["apt:golang-go"]
+
+[[dep]]
+name = "rumdl"
+check = "rumdl"
+required = false
+feature = "the painter's Markdown fix and lint"
+macos = ["brew:rumdl", "cargo:rumdl", "pip:rumdl"]
+ubuntu = ["cargo:rumdl", "pip:rumdl"]
+
+[[dep]]
+name = "panache"
+check = "panache"
+required = false
+feature = "the painter's Pandoc lint and format"
+macos = ["brew:panache", "cargo:--locked panache", "pipx:panache-cli"]
+ubuntu = ["cargo:--locked panache", "pipx:panache-cli"]
+
+[[dep]]
+name = "delta"
+check = "delta"
+required = false
+feature = "code colors in the painter, diff-session diffs"
+macos = ["brew:git-delta"]
+ubuntu = ["apt:git-delta"]
+
+[[dep]]
+name = "jq"
+check = "jq"
+required = false
+feature = "JSON in hook and skill scripts"
+macos = ["brew:jq"]
+ubuntu = ["apt:jq"]
+
+[[dep]]
+name = "gh"
+check = "gh"
+required = false
+feature = "pre-push check that a GitHub remote is private"
+macos = ["brew:gh"]
+ubuntu = ["apt:gh"]
+
+[[dep]]
+name = "pytest"
+check = "pytest"
+required = false
+feature = "runs the tests"
+macos = ["brew:pytest"]
+ubuntu = ["apt:python3-pytest"]
+
+[[dep]]
+name = "xmllint"
+check = "xmllint"
+required = false
+feature = "SVG lint"
+macos = ["note:built into macOS"]
+ubuntu = ["apt:libxml2-utils"]
+
+[[dep]]
+name = "svglint"
+check = "svglint"
+required = false
+feature = "SVG lint"
+macos = ["npm:svglint"]
+ubuntu = ["npm:svglint"]
+
+[[dep]]
+name = "rsvg-convert"
+check = "rsvg-convert"
+required = false
+feature = "renders SVG to check how it looks"
+macos = ["brew:librsvg"]
+ubuntu = ["apt:librsvg2-bin"]
+
+[[dep]]
+name = "shellcheck"
+check = "shellcheck"
+required = false
+feature = "Bash lint"
+macos = ["brew:shellcheck"]
+ubuntu = ["apt:shellcheck"]
+
+[[dep]]
+name = "recutils"
+check = "recfix"
+required = false
+feature = "checks the recfile memory stores"
+macos = ["brew:recutils"]
+ubuntu = ["apt:recutils"]
+
+[[dep]]
+name = "pandoc"
+check = "pandoc"
+required = false
+feature = "publishes the docs books"
+macos = ["brew:pandoc"]
+ubuntu = ["apt:pandoc"]
+
+[[dep]]
+name = "d2"
+check = "d2"
+required = false
+feature = "renders d2 diagrams in the docs"
+macos = ["brew:d2"]
+ubuntu = ["go:oss.terrastruct.com/d2@latest"]
+
+[[dep]]
+name = "mermaid-cli"
+check = "mmdc"
+required = false
+feature = "renders Mermaid diagrams in the docs"
+macos = ["npm:@mermaid-js/mermaid-cli"]
+ubuntu = ["npm:@mermaid-js/mermaid-cli"]
+
+[[dep]]
+name = "graphviz"
+check = "dot"
+required = false
+feature = "renders Graphviz diagrams"
+macos = ["brew:graphviz"]
+ubuntu = ["apt:graphviz"]
+
+[[dep]]
+name = "swift"
+check = "swift"
+required = false
+feature = "builds pilot, the screen-pilot tool"
+macos = ["note:run xcode-select --install"]

@@ -68,7 +68,7 @@ class Installer(unittest.TestCase):
         cli.write_text(FAKE_CLAUDE)
         cli.chmod(0o755)
         self.env = {**os.environ, "HOME": str(self.home), "CLAUDE_BIN": str(cli),
-                    "AGENT1_NO_PI_PATCH": "1"}
+                    "AGENT1_NO_PI_PATCH": "1", "AGENT1_NO_DEPS": "1"}
 
     def run_script(self, name, *args):
         return subprocess.run([sys.executable, str(REPO / name), *args], env=self.env,
@@ -135,14 +135,44 @@ class Installer(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse((self.home / ".claude").exists())
 
-    def test_missing_pytest_is_reported_with_the_install_command(self):
-        self.assertNotIn("missing   pytest", self.run_script("install.py").stdout)
-        self.env["PATH"] = "/usr/bin:/bin"
-        done = self.run_script("install.py")
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("missing   pytest", done.stdout)
-        self.assertIn("brew install pytest", done.stdout)
+    def deps_path(self, brew_code):
+        """A sandbox PATH: the required programs, plus a fake brew that fails
+        with BREW_CODE. The deps step runs; the real brew never does."""
+        import shutil
+        self.env.pop("AGENT1_NO_DEPS")
+        self.env["AGENT1_OS"] = "macos"
+        fake = self.home / "fakebin"
+        fake.mkdir()
+        for name in ("python3", "node", "git", "rg"):
+            (fake / name).write_text('#!/bin/sh\nexec "%s" "$@"\n' % shutil.which(name))
+        (fake / "brew").write_text("#!/bin/sh\necho \"$*\" >> %s/brew.log\nexit %d\n"
+                                   % (self.home, brew_code))
+        for path in fake.iterdir():
+            path.chmod(0o755)
+        self.env["PATH"] = "%s:/usr/bin:/bin" % fake
+        return fake
 
+    def test_check_passes_with_optional_programs_missing(self):
+        self.deps_path(1)
+        done = self.run_script("install.py", "--check")
+        self.assertIn("install   pytest  via brew", done.stdout)
+        self.assertNotIn("conflict", done.stdout)
+        self.assertFalse((self.home / "brew.log").exists(), "--check installs nothing")
+
+    def test_missing_required_program_fails_check(self):
+        (self.deps_path(0) / "rg").unlink()
+        done = self.run_script("install.py", "--check")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("install   ripgrep  via brew: brew install ripgrep", done.stdout)
+        self.assertIn("1 required program(s) missing", done.stdout)
+
+    def test_optional_install_failure_keeps_apply_going(self):
+        self.deps_path(1)
+        done = self.run_script("install.py", "--apply")
+        self.assertIn("skip      pytest  brew install pytest failed", done.stdout)
+        self.assertTrue((self.home / ".claude" / "CLAUDE.md").exists(), "the rest still ran")
+        again = self.run_script("install.py", "--check")
+        self.assertEqual(again.returncode, 0, "optional programs only warn: " + again.stdout)
 
 if __name__ == "__main__":
     unittest.main()
