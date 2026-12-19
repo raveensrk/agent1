@@ -18,8 +18,6 @@
   settings  config/claude/settings.json and config/pi/settings.json are
           merged key by key into the live files. Entries that still name
           the old ~/dot/config/ paths are dropped.
-  plugin  config/agents/claude_plugin is copied to ~/.agents/.claude-plugin
-          and registered, so Claude loads ~/.agents/skills.
   theme   the powerline footer theme is copied where pi-powerline-footer
           reads it.
   builds  scripts/ai_model_bench_report_go, skills/screen-pilot/tool
@@ -66,10 +64,6 @@ COPIES = [
     ("config/agents/AGENTS.md", "~/.claude/CLAUDE.md", "~/.claude"),
     ("config/agents/AGENTS.md", "~/.codex/AGENTS.md", "~/.codex"),
     ("config/agents/home_AGENTS.md", "~/AGENTS.md", "~"),
-    ("config/agents/claude_plugin/marketplace.json",
-     "~/.agents/.claude-plugin/marketplace.json", "~/.claude"),
-    ("config/agents/claude_plugin/plugin.json",
-     "~/.agents/.claude-plugin/plugin.json", "~/.claude"),
     ("config/pi/extensions/powerline-footer/theme.json",
      "~/.pi/agent/extensions/powerline-footer/theme.json", "~/.pi"),
     ("scripts/agent1-features", "~/.local/bin/agent1-features", "~/.local"),
@@ -113,4 +107,4 @@ if __name__ == "__main__":
         sys.argv[1] = "--help"
     sys.exit(install_lib.main(REPO, sys.argv[1:], skills=install_lib.load(SKILLS)["skills"],
                               merges=MERGES, copies=COPIES, builds=BUILDS, retired=RETIRED,
-                              plugins=["~/.agents"], after=after))
+                              after=after))

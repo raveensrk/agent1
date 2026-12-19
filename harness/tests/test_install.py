@@ -95,8 +95,11 @@ class Installer(unittest.TestCase):
         self.assertIn(STARTUP, claude)
         self.assertNotIn("<!-- include:", claude)
         self.assertEqual((self.home / ".pi" / "agent" / "AGENTS.md").read_text(), claude)
-        self.assertIn(STARTUP, (self.home / "AGENTS.md").read_text())
-        self.assertTrue((self.home / ".agents" / ".claude-plugin" / "plugin.json").is_file())
+        home = (self.home / "AGENTS.md").read_text()
+        self.assertNotIn(STARTUP, home, "~/AGENTS.md only points at the global file")
+        self.assertIn("@~/.claude/CLAUDE.md", home)
+        self.assertFalse((self.home / ".agents" / ".claude-plugin").exists(),
+                         "Claude Code reads ~/.claude/skills only")
         # Swift links its own build folder under .cache; that one is not the installer's.
         links = [p for p in self.home.rglob("*")
                  if p.is_symlink() and not {".Trash", ".cache"} & set(p.parts)]
