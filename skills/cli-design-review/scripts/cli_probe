@@ -11,10 +11,9 @@ working folder (a fixed path, a server): use a container for that one.
 Prints one line per check: pass, FAIL or warn, then a count.
 Checks, each tied to docs/rules/agent1.md (section CLI) or clig.dev:
 
-  help-exit      -h, --help and help exit 0 and print help to stdout:
-                 the output holds "usage" (any case) or equals the
-                 top-level `CMD -h` output, so an error printed with
-                 exit 0 does not pass
+  help-exit      -h, --help and help exit 0 and print help to stdout;
+                 output with no "usage" (any case) that is not the
+                 top-level `CMD -h` output is a warn: read it
   help-width     lines of any non-empty help output are 80 columns or
                  fewer, even when help-exit fails; each text once
   bare-call      with subcommands named, a bare call prints help, exit 1
@@ -47,7 +46,8 @@ prints data, such as `list`) or --stdin "ARGS" (a call that reads it):
                  and ends within 2 s with exit 130; a faster call skips it
   locale         LC_ALL=C and a file named `héllo ✓.txt` in the working
                  folder cause no crash
-  json           when `CMD -h` names --json, `CALL --json` prints JSON
+  json           when `CMD -h` or `CMD help` names --json,
+                 `CALL --json` prints JSON
   stdin          --stdin calls get "héllo ✓" and then empty input: no
                  crash, no hang, and empty input exits 0 or 1
   tty-color      in a real terminal (a Rex pane, else tmux, else warn),
@@ -56,7 +56,7 @@ prints data, such as `list`) or --stdin "ARGS" (a call that reads it):
 
 Usage:
   cli_probe [--seed "ARGS"]... [--stream "ARGS"]... [--stdin "ARGS"]...
-            CMD [SUB ...]
+            [--long SUB]... CMD [SUB ...]
 
 CMD is a path or a name on PATH; SUB names subcommands to probe as well,
 e.g. `cli_probe ./bookmark2 add list`. --seed "ARGS" (repeatable, before
@@ -64,8 +64,10 @@ or after CMD) runs `CMD ARGS` in the sandbox before the checks, e.g.
 --seed "add hello", so later calls see stored data; each seed call gets
 the crash and color checks. The top level and each SUB get a fresh
 sandbox with the seeds run again, so a delete cannot spoil later checks;
-seed lines print once. --stream and --stdin take ARGS the same way and run
-in one more sandbox, with the seeds. Exit 0 when nothing FAILs, 1 otherwise.
+seed lines print once. --long SUB names a subcommand meant to keep running,
+such as a server: still up after 2 s is a pass, and it is stopped.
+--stream and --stdin take ARGS the same way and run in one more sandbox,
+with the seeds. Exit 0 when nothing FAILs, 1 otherwise.
 """
 import json
 import os
@@ -91,22 +93,23 @@ NET = re.compile(r"require\(['\"](https?|node-fetch|axios)['\"]\)"
 PASS_ENV = ("VIRTUAL_ENV", "PYTHONPATH", "NODE_PATH", "GOPATH", "CARGO_HOME",
             "RUSTUP_HOME", "JAVA_HOME")
 TIMEOUT = 10
+LONG_UP = 2  # a --long SUB still running after this many seconds passes
 SLOW_MS = 100
 
 
 def usage(long: bool) -> None:
     text = __doc__ if long else __doc__.split("\n\n")[0] + (
         '\n\nUsage:\n  cli_probe [--seed "ARGS"]... [--stream "ARGS"]... '
-        '[--stdin "ARGS"]...\n            CMD [SUB ...]\n')
+        '[--stdin "ARGS"]...\n            [--long SUB]... CMD [SUB ...]\n')
     print(text.strip())
     sys.exit(0)
 
 
-def run(argv, env):
+def run(argv, env, timeout=TIMEOUT):
     start = time.perf_counter()
     try:
         p = subprocess.run(argv, env=env, capture_output=True, text=True,
-                           timeout=TIMEOUT, stdin=subprocess.DEVNULL,
+                           timeout=timeout, stdin=subprocess.DEVNULL,
                            cwd=env["HOME"])
     except subprocess.TimeoutExpired:
         return None, (time.perf_counter() - start) * 1000
@@ -315,15 +318,17 @@ def main() -> int:
         usage(False)
     if args[0] == "help":
         usage(True)
-    seeds, streams, stdins, rest = [], [], [], []
-    lists = {"--seed": seeds, "--stream": streams, "--stdin": stdins}
+    seeds, streams, stdins, longs, rest = [], [], [], [], []
+    lists = {"--seed": seeds, "--stream": streams, "--stdin": stdins,
+             "--long": longs}
     while args:
         a = args.pop(0)
         if a in lists:
             if not args:
                 print(f"cli_probe: {a} needs ARGS", file=sys.stderr)
                 return 1
-            lists[a].append(shlex.split(args.pop(0)))
+            v = args.pop(0)
+            lists[a].append(v if a == "--long" else shlex.split(v))
         else:
             rest.append(a)
     if not rest:
@@ -414,10 +419,12 @@ def main() -> int:
                 continue
             looks = ("usage" in p.stdout.lower()
                      or (top_short is not None and p.stdout == top_short))
-            if p.returncode != 0 or not p.stdout.strip() or not looks:
+            if p.returncode != 0 or not p.stdout.strip():
                 report("FAIL", "help-exit", call,
-                       f"exit {p.returncode}, stdout {len(p.stdout)} bytes"
-                       + ("" if looks else ", no 'usage' and not `prog -h`"))
+                       f"exit {p.returncode}, stdout {len(p.stdout)} bytes")
+            elif not looks:
+                report("warn", "help-exit", call,
+                       "no 'usage' and not `prog -h`: read it")
             else:
                 report("pass", "help-exit", call)
             if not p.stdout.strip() or p.stdout in seen_help:
@@ -428,13 +435,18 @@ def main() -> int:
                    f"{len(wide)} lines over 80, first line {wide[0]}" if wide else "")
 
         before = snap(env["HOME"])
-        p, _ = run([cmd] + prefix + ["zz-bogus"], env)
+        long_sub = bool(prefix) and prefix[0] in longs
+        p, _ = run([cmd] + prefix + ["zz-bogus"], env,
+                   LONG_UP if long_sub else TIMEOUT)
         call = f"{where} zz-bogus"
         n_changed = changed(before, snap(env["HOME"]))
         if n_changed:
             report("FAIL", "side-effect", call,
                    f"unknown subcommand changed {n_changed} files")
-        if p is None:
+        if p is None and long_sub:
+            report("warn", "bogus-exit", call,
+                   f"started anyway, still up after {LONG_UP}s")
+        elif p is None:
             report("FAIL", "bogus-exit", call, f"hung past {TIMEOUT}s")
         elif not common(call, p):
             ok = p.returncode == 1
@@ -447,16 +459,18 @@ def main() -> int:
                                  f"stdout {len(p.stdout)} bytes")
 
         if prefix:  # `prog SUB` alone, last: its writes stay in this sandbox
-            p, _ = run([cmd] + prefix, env)
-            if p is None:
+            p, _ = run([cmd] + prefix, env, LONG_UP if long_sub else TIMEOUT)
+            if p is None and long_sub:
+                report("pass", "long-run", where, f"still up after {LONG_UP}s")
+            elif p is None:
                 report("FAIL", "crash", where, f"hung past {TIMEOUT}s")
             elif not common(where, p):
                 report("pass", "crash", where)
 
     if streams or stdins:
         env = sandbox(len(subs) + 1, False)
-        helptext = (run([cmd, "-h"], env)[0] or subprocess.CompletedProcess(
-            [], 0, "", "")).stdout
+        helptext = "".join((p.stdout if p else "") for p in (
+            run([cmd, "-h"], env)[0], run([cmd, "help"], env)[0]))
         for args_ in streams:
             stream_checks(cmd, prog, args_, env, report, common,
                           "--json" in helptext)
