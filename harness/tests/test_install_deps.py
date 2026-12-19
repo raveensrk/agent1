@@ -115,6 +115,15 @@ class Deps(unittest.TestCase):
         self.assertIn("conflict  alpha", out)
         self.assertEqual(missing, 1)
 
+    def test_install_outside_path_warns_with_the_export_line(self):
+        self.tool("cargo")
+        with mock.patch.dict(os.environ, {"CARGO_HOME": str(self.root / "cargo")}):
+            _, out, calls = self.run_deps(True)
+        self.assertEqual(calls, ["cargo install --locked beta"])
+        folder = self.root / "cargo" / "bin"
+        self.assertIn("warn      beta  installed in %s, which is not on PATH" % folder, out)
+        self.assertIn('export PATH="%s:$PATH"' % folder, out)
+
     def test_no_way_reports_the_ways(self):
         missing, out, _ = self.run_deps(False)
         self.assertIn("missing   alpha  alpha feature; no install way found: brew:alpha-pkg", out)

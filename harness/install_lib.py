@@ -606,6 +606,19 @@ WAYS = {
 }
 
 
+def bin_dir(kind: str) -> str:
+    """Where a cargo, go, pip or pipx install puts its program."""
+    home = os.path.expanduser("~")
+    if kind == "cargo":
+        return os.path.join(os.environ.get("CARGO_HOME") or os.path.join(home, ".cargo"), "bin")
+    if kind == "go":
+        return os.environ.get("GOBIN") or os.path.join(os.environ.get("GOPATH") or os.path.join(home, "go"), "bin")
+    if kind == "pip":
+        import site
+        return os.path.join(site.getuserbase(), "bin")
+    return os.path.join(home, ".local", "bin")
+
+
 def host_os() -> str:
     """macos or ubuntu (Debian too); AGENT1_OS overrides it, for tests."""
     return os.environ.get("AGENT1_OS") or ("macos" if sys.platform == "darwin" else "ubuntu")
@@ -641,6 +654,11 @@ def deps_step(run: Run, path: str) -> int:
             if run.apply and not ok:
                 run.say("skip" if not dep["required"] else "conflict", name,
                         "%s failed" % " ".join(command))
+            elif ok and kind not in ("brew", "npm") and not shutil.which(dep["check"]):
+                folder = bin_dir(kind)
+                run.say("warn", name, "installed in %s, which is not on PATH; add to your shell "
+                        "config: export PATH=\"%s:$PATH\"" % (folder, folder))
+                ok = False
         else:
             run.say("missing", name, "%s; %s" % (dep["feature"], arg if kind == "note"
                                                  else "no install way found: " + ", ".join(ways)))
@@ -704,7 +722,8 @@ def main(repo: str, argv: list[str] | None = None, skills: list[dict] | None = N
         after(run, opts)
     if needed:  # counted last, so a missing program never blocks registration
         run.conflicts += needed
-        print("\n%d required program(s) missing; see programs above." % needed)
+        print("\n%d required program(s) missing; everything else finished. Install them "
+              "(see programs above), then run ./install.py --check." % needed)
 
     if run.conflicts:
         print("\n%d conflict(s); see the lines above." % run.conflicts)
