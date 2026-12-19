@@ -382,14 +382,14 @@ It may return an optional `skillNote` string instead:
    `env.workflows.retro` as `skillNotes`. Its result's `skillNotes` holds
    one entry per distinct note (`{note, from}`), the retrospective ant's own
    included; the script merged the duplicates.
-3. After the retrospective, you, the one writer, file each note. Skip it
-   when `task-router-2 --db shared search <its words>` already finds it;
-   else run
-   `task-router-2 --db shared add "<note>" --list ideas --path <env.repo>
-   --tag ai_agent_self_improvement_idea --tag skill --note-file <f>`,
-   the note file naming the run, `from` and the note. Do not ask the user.
-4. Add to the final report one line per note: filed with its id, or
-   skipped as already filed.
+3. After the retrospective, you, the one writer, file the notes with
+   [file_skill_notes.py](scripts/file_skill_notes.py): save the retro
+   result's `skillNotes` to a file under `~/tmp`, then run
+   `scripts/file_skill_notes.py --repo <env.repo> --run <run> <file>`.
+   It skips a note already filed, reworded repeats too, and files the
+   rest as ideas; `--help` says how. Do not ask the user.
+4. Add its output to the final report: one line per note, filed with its
+   id, or skipped as already filed.
 
 ## Improve this skill
 
