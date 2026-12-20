@@ -26,7 +26,7 @@ FILES = sys.argv[1:]
 if not FILES and not sys.stdin.isatty():
     FILES = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
 
-DOCK = re.compile(r"killall\W+Dock\b|persistent-apps|favorite-apps|\bdockutil\b")
+DOCK = re.compile(r"killall\W+Dock\b|persistent-apps|favorite-apps|\bdockutil\s+-")
 # A path-like Applications: after / " ' or ~, and not /System/Applications.
 APPS = re.compile(r"""(?<!/System)(?<=[/"'~])Applications\b""")
 MY_APPS = re.compile(r"""\s*(/|"\s*/\s*"|",\s*"|'\s*/\s*'|',\s*')(My_Apps|MosaixDesign_Apps/Felis)\b""")
