@@ -10,7 +10,13 @@ ETA rules for long-running jobs.
 
 - Max 60 seconds per bash tool call.
 
-- A command that needs longer (release builds, installs, big scans) runs in the background (`nohup ... &`), polled with short calls; or the agent asks the human first and states why.
+- A command that needs longer (release builds, installs, big scans) runs in
+  the background, or the agent asks the human first and states why. Where
+  the harness tracks a background job and says when it ends (Claude Code's
+  `run_in_background`), use that and act on the notice. Never wait with a
+  fixed `sleep N` next to `nohup ... &`: it waits the full N even when the
+  job is done early. Without such a harness, use `nohup ... &` and short
+  polls.
 
 - Wide scans over `~/repos` exclude `target`, `node_modules` and `.git`; a bare grep there can exceed 60s.
 
