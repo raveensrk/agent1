@@ -78,6 +78,10 @@ matching file, in Claude Code, pi and Codex - see
 
 - [markdown.md](../triggered_rules/markdown.md) - `*.md`: file links, link
   paths, 80 columns, aligned tables, Pandoc Markdown default
+- Another repo's `AGENTS.md` - the first call that touches a path inside
+  a git repo other than the start repo, home, agent1 or agent2 loads that
+  repo's `AGENTS.md`, once per repo
+  ([repo_rules.ts](../../harness/extensions/repo_rules.ts))
 
 Opt-in, loaded only by a repo whose `AGENTS.md` imports it:
 

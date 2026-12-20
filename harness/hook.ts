@@ -34,7 +34,9 @@
  *                                 adds that rule as additionalContext, once per
  *                                 session (loaded names in
  *                                 <session_id>.triggered.json); Claude Code
- *                                 and Codex
+ *                                 and Codex. Also repo_rules: the first call
+ *                                 touching a path in another git repo adds
+ *                                 that repo's AGENTS.md, once per repo
  *   question-judge on|off|status  the question judge's opt-in switch
  *                                 (/question-judge), off by default; while
  *                                 off the judge commands below let every
@@ -140,6 +142,7 @@ import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { contextFor } from "./extensions/triggered_rules.ts";
+import { repoContextFor } from "./extensions/repo_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
 import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
 import * as qjudge from "./extensions/question_judge.ts";
@@ -575,10 +578,16 @@ function triggered(event: Event): number {
 		// nothing loaded yet this session
 	}
 	const loaded = new Set(names);
-	const context = contextFor(event.tool_input, loaded, undefined, event.cwd ?? process.cwd());
+	const cwd = event.cwd ?? process.cwd();
+	const before = loaded.size;
+	const context = [contextFor(event.tool_input, loaded, undefined, cwd), repoContextFor(event.tool_input, loaded, cwd)]
+		.filter(Boolean)
+		.join("\n\n");
+	if (loaded.size !== before) {
+		mkdirSync(STATE_DIR, { recursive: true });
+		writeFileSync(path, `${JSON.stringify([...loaded])}\n`);
+	}
 	if (!context) return 0;
-	mkdirSync(STATE_DIR, { recursive: true });
-	writeFileSync(path, `${JSON.stringify([...loaded])}\n`);
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name ?? "PostToolUse", additionalContext: context } })}\n`,
 	);
