@@ -1,0 +1,349 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+"""Measure how well Gemini Live aims in Freeform, then draw a house with it.
+
+Freeform must be open on an empty board, placed with `pilot place
+Freeform`. Its canvas shapes are not in the accessibility tree, so the
+true position of each shape is measured from its blue pixels in a `pilot
+shot`; Gemini never sees that answer.
+
+calibrate aim    insert 6 shapes, spread them, ask Gemini for each box,
+                 compare, fit a per-axis correction, save calibration.json
+calibrate house  Gemini locates 4 parts and says where each goes; pilot
+                 drags them; the pixels show where they landed
+
+Files written: calibration.json, house.json and frames, all under ~/tmp/gl/
+(they hold this machine's screen positions, so they stay out of the repo).
+Help: -h, --help short help; help long help.
+Exit codes: 0 done or help, 1 failure.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+TMP = Path.home() / "tmp" / "gl"
+APP = "Freeform"
+# The Colours panel opened by Format>Show Colours, in screen points. Set
+# for one display layout: on another Mac, read the panel's place from a
+# `pilot shot` and change PANEL_BOX and PANEL.
+PANEL_BOX = (-1805, 549, -1553, 971)
+
+
+def sh(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True,
+                          check=True).stdout
+
+
+def window():
+    for line in sh("pilot", "windows").splitlines():
+        p = [x.strip() for x in line.split("|")]
+        if p[0] == APP:
+            xy, wh = p[2].split()
+            x, y = map(float, xy.split(","))
+            w, h = map(float, wh.split("x"))
+            return x, y, w, h
+    sys.exit("calibrate: Freeform has no window; run: pilot place Freeform")
+
+
+def blobs(win, top=90, colour="5ac4f6", tol=45):
+    """Boxes (x0,y0,x1,y1, screen points) of shapes of COLOUR on the
+    canvas."""
+    want = tuple(int(colour[i:i + 2], 16) for i in (0, 2, 4))
+    TMP.mkdir(parents=True, exist_ok=True)
+    png = TMP / "truth.png"
+    sh("pilot", "shot", APP, "--out", str(png))
+    im = Image.open(png).convert("RGB")
+    s = 3  # sample every 3 points
+    W, H = im.size
+    px = im.load()
+
+    def blue(x, y):
+        sx, sy = win[0] + x, win[1] + y
+        if PANEL_BOX[0] <= sx <= PANEL_BOX[2] and \
+                PANEL_BOX[1] <= sy <= PANEL_BOX[3]:
+            return False  # the Colours panel's own swatches
+        return all(abs(c - w) <= tol for c, w in zip(px[x, y], want))
+
+    seen, out = set(), []
+    for y in range(top, H - 80, s):
+        for x in range(0, W, s):
+            if (x, y) in seen or not blue(x, y):
+                continue
+            stack, pts = [(x, y)], []
+            seen.add((x, y))
+            while stack:
+                cx, cy = stack.pop()
+                pts.append((cx, cy))
+                for nx, ny in ((cx+s, cy), (cx-s, cy), (cx, cy+s), (cx, cy-s)):
+                    if (0 <= nx < W and top <= ny < H - 80
+                            and (nx, ny) not in seen and blue(nx, ny)):
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(pts) > 30:
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                out.append((win[0] + min(xs), win[1] + min(ys),
+                            win[0] + max(xs), win[1] + max(ys)))
+    return out
+
+
+def centre(b):
+    return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+
+
+SERVER = None
+
+
+def ask(question):
+    """One answer from a single shared Gemini Live session (gemini_live
+    --serve), so a whole run counts as one request in the daily limit."""
+    global SERVER
+    if SERVER is None or SERVER.poll() is not None:
+        SERVER = subprocess.Popen(
+            [str(HERE / "gemini_live"), "-w", APP, "--serve"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    SERVER.stdin.write(" ".join(question.split()) + "\n")
+    SERVER.stdin.flush()
+    line = SERVER.stdout.readline()
+    if not line:
+        sys.exit("calibrate: the Gemini session ended; see its error above")
+    return line.strip()
+
+
+def gemini_box(name, win):
+    """Gemini's box for NAME, in screen points, or None."""
+    a = ask_retry(f"Give the bounding box of the {name} as [ymin, xmin, ymax, "
+            "xmax], normalized 0-1000 over the whole image. Only the box.")
+    n = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", a)][:4]
+    if len(n) < 4:
+        return None, a
+    ymin, xmin, ymax, xmax = n
+    x, y, w, h = win
+    return (x + xmin / 1000 * w, y + ymin / 1000 * h,
+            x + xmax / 1000 * w, y + ymax / 1000 * h), a
+
+
+def focus(win):
+    sh("pilot", "activate", APP)
+    sh("pilot", "click", f"{win[0] + win[2] * 0.95:.0f}",
+       f"{win[1] + win[3] * 0.12:.0f}")
+    time.sleep(0.3)
+
+
+def clear(win):
+    focus(win)
+    sh("pilot", "key", "cmd+a")
+    sh("pilot", "key", "delete")
+    time.sleep(0.5)
+
+
+def insert(kind):
+    sh("pilot", "activate", APP)
+    sh("pilot", "menu", APP, f"Insert>Shape>{kind}")
+    time.sleep(0.6)
+
+
+def deselect():
+    sh("pilot", "menu", APP, "Edit>Deselect All")
+    time.sleep(0.3)
+
+
+def new_blob(before, win):
+    after = blobs(win)
+    fresh = [b for b in after if all(
+        abs(centre(b)[0] - centre(o)[0]) > 20 or
+        abs(centre(b)[1] - centre(o)[1]) > 20 for o in before)]
+    return fresh[0] if fresh else None
+
+
+def drag(a, b):
+    # After the Colours panel had focus, a drag only refocuses Freeform.
+    sh("pilot", "activate", APP)
+    sh("pilot", "drag", f"{a[0]:.0f}", f"{a[1]:.0f}", f"{b[0]:.0f}",
+       f"{b[1]:.0f}", "--steps", "20")
+    time.sleep(0.4)
+
+
+def fit(g, t):
+    """Least squares t = a*g + b."""
+    n = len(g)
+    mg, mt = sum(g) / n, sum(t) / n
+    var = sum((x - mg) ** 2 for x in g) or 1
+    a = sum((x - mg) * (y - mt) for x, y in zip(g, t)) / var
+    return a, mt - a * mg
+
+
+def aim():
+    win = window()
+    x, y, w, h = win
+    kinds = ["Oval", "Rounded Rectangle", "Triangle", "Diamond", "Star",
+             "Rectangle"]
+    clear(win)
+    spots = [(x + w * fx, y + h * fy) for fy in (0.3, 0.75)
+             for fx in (0.25, 0.5, 0.75)]
+    placed = []
+    for kind, spot in zip(kinds, spots):
+        before = [b for _, b in placed]
+        insert(kind)
+        b = new_blob(before, win)
+        if not b:
+            sys.exit(f"calibrate: cannot see the new {kind} in pixels")
+        drag(centre(b), spot)
+        deselect()
+        placed.append((kind, None))
+        placed[-1] = (kind, new_blob(before, win))
+    rows = []
+    for kind, truth in placed:
+        name = {"Oval": "circle"}.get(kind, kind.lower())
+        g, raw = gemini_box(f"blue {name}", win)
+        row = {"shape": kind, "truth": truth, "gemini": g, "answer": raw}
+        if g:
+            row["err"] = [round(centre(g)[0] - centre(truth)[0]),
+                          round(centre(g)[1] - centre(truth)[1])]
+        print(json.dumps(row))
+        rows.append(row)
+    ok = [r for r in rows if r.get("gemini")]
+    gx = [centre(r["gemini"])[0] for r in ok]
+    gy = [centre(r["gemini"])[1] for r in ok]
+    tx = [centre(r["truth"])[0] for r in ok]
+    ty = [centre(r["truth"])[1] for r in ok]
+    ax, bx = fit(gx, tx)
+    ay, by = fit(gy, ty)
+    res = lambda f, g, t: [abs(f(v) - u) for v, u in zip(g, t)]
+    before = [max(abs(a - b), abs(c - d))
+              for a, b, c, d in zip(gx, tx, gy, ty)]
+    after = [max(p, q) for p, q in zip(
+        res(lambda v: ax * v + bx, gx, tx), res(lambda v: ay * v + by, gy, ty))]
+    cal = {"window": win, "x": [ax, bx], "y": [ay, by],
+           "answered": len(ok), "asked": len(rows),
+           "max_err_before": round(max(before)),
+           "mean_err_before": round(sum(before) / len(before)),
+           "max_err_after": round(max(after)),
+           "mean_err_after": round(sum(after) / len(after)), "rows": rows}
+    (TMP / "calibration.json").write_text(json.dumps(cal, indent=1))
+    print(json.dumps({k: v for k, v in cal.items() if k != "rows"}))
+
+
+def correct(p, cal):
+    return cal["x"][0] * p[0] + cal["x"][1], cal["y"][0] * p[1] + cal["y"][1]
+
+
+PANEL = {  # the Colour Fill panel, where Format>Show Colours opened it
+    "sliders": (-1722, 587), "pencils": (-1592, 587), "hex": (-1600, 818)}
+
+
+def ask_retry(q, tries=3):
+    for _ in range(tries):
+        a = ask(q)
+        if a:
+            return a
+    return ""
+
+
+def colour_exact(hexcol):
+    """Path A: type the hex code into the panel's Hex Colour field."""
+    sh("pilot", "click", *map(str, PANEL["sliders"]))
+    sh("pilot", "click", *map(str, PANEL["hex"]))
+    sh("pilot", "key", "cmd+a")
+    sh("pilot", "type", hexcol)
+    sh("pilot", "key", "return")
+    time.sleep(0.4)
+
+
+def colour_gemini(name, win, cal):
+    """Path B: Gemini finds the named pencil; pilot clicks its centre."""
+    sh("pilot", "click", *map(str, PANEL["pencils"]))
+    time.sleep(0.5)
+    g, raw = gemini_box(f"{name} pencil in the Colour Fill panel", win)
+    if not g:
+        return {"pencil": raw}
+    p = correct(centre(g), cal)
+    sh("pilot", "click", f"{p[0]:.0f}", f"{p[1]:.0f}")
+    time.sleep(0.4)
+    return {"pencil": raw, "clicked": p}
+
+
+def house():
+    win = window()
+    cal = json.loads((TMP / "calibration.json").read_text())
+    clear(win)
+    # kind, Gemini's name, role, size, colour hex, how it is coloured
+    parts = [
+        ("Rectangle", "yellow rectangle", "walls", (300, 220), "f6ce46", "A"),
+        ("Triangle", "red triangle", "roof", (340, 150), "ea4d3d", "A"),
+        ("Rounded Rectangle", "brown rounded rectangle", "door", (60, 110),
+         "dark brown", "B"),
+        ("Oval", "green circle", "window", (70, 70), "bright green", "B")]
+    x, y, w, h = win
+    tray = [(x + w * fx, y + h * fy) for fx, fy in
+            ((0.3, 0.2), (0.85, 0.2), (0.85, 0.75), (0.6, 0.85))]
+    log = []
+    for (kind, name, role, size, col, how), spot in zip(parts, tray):
+        insert(kind)
+        b = new_blob([], win)  # new shapes are default blue, the rest not
+        drag((b[2], b[3]), (b[0] + size[0], b[1] + size[1]))
+        box = new_blob([], win)  # its box after sizing, still blue
+        entry = {"part": role, "colour_path": how}
+        if how == "A":
+            colour_exact(col)
+        else:
+            entry.update(colour_gemini(col, win, cal))
+        entry["still_blue"] = bool(blobs(win, colour="5ac4f6"))
+        log.append(entry)
+        # move it to the tray by its known box (pixels, not Gemini)
+        drag(centre(box), spot)
+        deselect()
+    for (kind, name, role, *_), entry in zip(parts, log):
+        g, raw = gemini_box(name, win)
+        if not g:
+            g, raw = gemini_box(name, win)
+        tgt = ask_retry(
+            "I am building a simple house in the middle of this canvas: "
+            "yellow rectangle = walls, red triangle = roof sitting on top "
+            "of the walls, brown rounded rectangle = door at the bottom "
+            "middle of the walls, green circle = window on the walls. "
+            f"Where should the CENTRE of the {role} ({name}) go? Answer "
+            "only [y, x] normalized 0-1000 over the whole image.")
+        n = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", tgt)][:2]
+        entry.update(locate=raw, target=tgt)
+        if g and len(n) == 2:
+            src = correct(centre(g), cal)
+            dst = correct((x + n[1] / 1000 * w, y + n[0] / 1000 * h), cal)
+            drag(src, dst)
+            deselect()
+            entry.update(src=src, dst=dst)
+        print(json.dumps(entry), flush=True)
+    (TMP / "house.json").write_text(json.dumps(log, indent=1))
+    sh("pilot", "shot", APP, "--out", str(TMP / "house.png"))
+    print(f"shot {TMP / 'house.png'}")
+
+
+def main():
+    if sys.argv[1:2] == ["help"]:
+        print(__doc__)
+        return
+    p = argparse.ArgumentParser(prog="calibrate",
+                                description=__doc__.split("\n\n")[0],
+                                epilog="example: calibrate aim")
+    p.add_argument("step", choices=["aim", "house"])
+    a = p.parse_args()
+    if not os.environ.get("GEMINI_API_KEY"):
+        sys.exit("calibrate: missing GEMINI_API_KEY; get a key at "
+                 "https://aistudio.google.com/apikey, then run: "
+                 "export GEMINI_API_KEY=...")
+    aim() if a.step == "aim" else house()
+
+
+if __name__ == "__main__":
+    main()

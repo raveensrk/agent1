@@ -133,6 +133,15 @@ check it with `pilot ios shot` and `pilot pixel`.
    those: check each title against the ones noted in step 2.
 9. Report: diagram, score and seconds per try, what was learned.
 
+### Gemini Live (opt-in)
+
+[gemini/](gemini/) holds `gemini_live`, which streams a window to the
+Gemini Live API and answers questions about it, and `calibrate`, which
+measures its aim in Freeform and draws a house with it. Both need
+`GEMINI_API_KEY` and send the screen to Google: run them only after the
+user says yes for that run, with `-w APP`. A Gemini answer is advice,
+never a read-back (rule 4). `./gemini/calibrate --help` has the steps.
+
 ## 6. Learned data
 
 `learned.md` and `calibrate.jsonl` are written during a run without

@@ -1,0 +1,247 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["google-genai"]
+# ///
+"""Stream the Mac's screen to the Gemini Live API and print what it says.
+
+Takes a screenshot of every display once a second (screencapture, with
+the displays' rectangle from `pilot screens`), shrinks it to 3840 px
+(sips), and sends it as a JPEG frame over one Live session. Gemini answers
+in audio; the script prints the audio's text transcript only. Type a
+question and press enter to ask about the screen; Ctrl-C quits. With
+--narrate SECS it also says, every SECS seconds, what you did since.
+--serve keeps one session for many questions: one request in the daily
+limit instead of one per question.
+
+Needs GEMINI_API_KEY (free from Google AI Studio) and Screen Recording
+permission for the terminal. Free-tier data may be used by Google.
+
+Environment:
+  GEMINI_API_KEY   API key, required
+Files written:
+  a temporary JPEG per frame, deleted right after it is sent
+Help:
+  -h, --help short help; help long help
+Exit codes:
+  0 quit normally or help, 1 missing key or failure
+"""
+
+import argparse
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+
+PROMPT = (
+    "You see all my Mac displays side by side in one frame, one frame a "
+    "second; each display has its own menu bar. Answer my questions about "
+    "it briefly. If text is too small or unclear to read, say so. Never "
+    "guess an app or a name you cannot read. When I ask nothing, stay quiet."
+)
+
+
+def parse(argv):
+    if argv[:1] == ["help"]:
+        print(__doc__)
+        sys.exit(0)
+    p = argparse.ArgumentParser(
+        prog="gemini_live",
+        description=__doc__.split("\n\n")[0],
+        epilog="example: gemini_live --narrate 10",
+    )
+    p.add_argument("--fps", "-f", type=float, default=1.0,
+                   help="frames per second, at most 1 (default 1)")
+    p.add_argument("--model", "-m", default="gemini-live-1",
+                   help="Live model id (default gemini-live-1)")
+    p.add_argument("--size", "-s", type=int, default=3840,
+                   help="longest side of a frame in pixels (default 3840)")
+    p.add_argument("--narrate", "-n", type=float, default=0, metavar="SECS",
+                   help="every SECS seconds, say in one line what changed "
+                   "on screen (default 0, off)")
+    p.add_argument("--window", "-w", metavar="APP",
+                   help="capture only APP's front window, not every display")
+    p.add_argument("--ask", "-a", metavar="QUESTION",
+                   help="send 2 frames, ask QUESTION once, print the answer, "
+                   "exit")
+    p.add_argument("--serve", action="store_true",
+                   help="one session: read a question per line on stdin, "
+                   "send a fresh frame, print the answer on one line")
+    a = p.parse_args(argv)
+    a.fps = min(max(a.fps, 0.05), 1.0)
+    return a
+
+
+def desktop_rect():
+    """The rectangle around every display, in screen points, from `pilot
+    screens`; None (main display only) when pilot is missing."""
+    try:
+        out = subprocess.run(["pilot", "screens"], capture_output=True,
+                             text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    boxes = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3:
+            x, y = map(int, parts[1].split(","))
+            w, h = map(int, parts[2].split("x"))
+            boxes.append((x, y, x + w, y + h))
+    if not boxes:
+        return None
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    return f"{x0},{y0},{x1 - x0},{y1 - y0}"
+
+
+def window_rect(app):
+    """APP's first window frame from `pilot windows`, as X,Y,W,H."""
+    out = subprocess.run(["pilot", "windows"], capture_output=True,
+                         text=True, check=True).stdout
+    for line in out.splitlines():
+        parts = [x.strip() for x in line.split("|")]
+        if len(parts) >= 3 and parts[0] == app:
+            xy, wh = parts[2].split()
+            w, h = wh.split("x")
+            return f"{xy},{w},{h}"
+    raise SystemExit(f"gemini_live: no window for {app}; see 'pilot windows'")
+
+
+RECT = None
+
+
+def grab(size):
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
+        path = f.name
+    try:
+        cmd = ["screencapture", "-x", "-t", "jpg"]
+        if RECT:
+            cmd += ["-R", RECT]
+        subprocess.run(cmd + [path], check=True)
+        subprocess.run(["sips", "-Z", str(size), path],
+                       check=True, capture_output=True)
+        with open(path, "rb") as f:
+            return f.read()
+    finally:
+        os.unlink(path)
+
+
+async def send_frames(session, types, args):
+    while True:
+        frame = await asyncio.to_thread(grab, args.size)
+        await session.send_realtime_input(
+            video=types.Blob(data=frame, mime_type="image/jpeg"))
+        await asyncio.sleep(1 / args.fps)
+
+
+async def send_questions(session):
+    while True:
+        line = await asyncio.to_thread(sys.stdin.readline)
+        if not line:
+            return
+        if line.strip():
+            await session.send_realtime_input(text=line.strip())
+
+
+NARRATE = (
+    "In one short line, what did I do on screen since you last told me? "
+    "If nothing changed, answer exactly: no change."
+)
+
+
+async def narrate(session, secs):
+    while True:
+        await asyncio.sleep(secs)
+        await session.send_realtime_input(text=NARRATE)
+
+
+async def ask(session, types, args, question=None):
+    frame = await asyncio.to_thread(grab, args.size)
+    await session.send_realtime_input(
+        video=types.Blob(data=frame, mime_type="image/jpeg"))
+    await asyncio.sleep(1.0)
+    await session.send_realtime_input(text=question or args.ask)
+    out = []
+    async for msg in session.receive():
+        sc = msg.server_content
+        if sc and sc.output_transcription and sc.output_transcription.text:
+            out.append(sc.output_transcription.text)
+        if sc and sc.turn_complete:
+            break
+    return "".join(out).strip()
+
+
+async def receive(session):
+    while True:
+        async for msg in session.receive():
+            sc = msg.server_content
+            if sc and sc.output_transcription and sc.output_transcription.text:
+                print(sc.output_transcription.text, end="", flush=True)
+            if sc and sc.turn_complete:
+                print("\n> ", end="", flush=True)
+
+
+async def main(args):
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(http_options={"api_version": "v1beta"})
+    config = {
+        "response_modalities": ["AUDIO"],
+        "output_audio_transcription": {},
+        "system_instruction": PROMPT,
+        # Without this, audio+video sessions stop after 2 minutes.
+        "context_window_compression": types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow()),
+    }
+    global RECT
+    RECT = window_rect(args.window) if args.window else desktop_rect()
+    if args.ask or args.serve:
+        config["system_instruction"] = (
+            "You see screen frames. Answer about the LATEST frame only, "
+            "exactly what is asked, briefly. Never guess text you cannot "
+            "read.")
+    if args.serve:
+        async with client.aio.live.connect(model=args.model,
+                                           config=config) as s:
+            while True:
+                q = await asyncio.to_thread(sys.stdin.readline)
+                if not q:
+                    return
+                a = await ask(s, types, args, q.strip())
+                print(" ".join(a.split()), flush=True)
+    if args.ask:
+        async with client.aio.live.connect(model=args.model,
+                                           config=config) as s:
+            print(await ask(s, types, args), flush=True)
+        return
+    async with client.aio.live.connect(model=args.model, config=config) as s:
+        print(f"connected to {args.model}; streaming {RECT or 'main display'} "
+              f"at {args.fps} fps")
+        print("type a question and press enter, Ctrl-C quits\n> ",
+              end="", flush=True)
+        jobs = [send_frames(s, types, args), send_questions(s), receive(s)]
+        if args.narrate > 0:
+            jobs.append(narrate(s, max(args.narrate, 3)))
+        tasks = [asyncio.create_task(c) for c in jobs]
+        done, pending = await asyncio.wait(
+            tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in pending:
+            t.cancel()
+        for t in done:
+            t.result()
+
+
+if __name__ == "__main__":
+    args = parse(sys.argv[1:])
+    if not os.environ.get("GEMINI_API_KEY"):
+        sys.exit("gemini_live: missing GEMINI_API_KEY; get a free key at "
+                 "https://aistudio.google.com/apikey, then run: "
+                 "export GEMINI_API_KEY=...")
+    try:
+        asyncio.run(main(args))
+    except KeyboardInterrupt:
+        print()
+    except Exception as e:
+        sys.exit(f"gemini_live: {e}")
