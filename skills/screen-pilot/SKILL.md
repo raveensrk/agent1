@@ -28,7 +28,11 @@ in this folder, and run `tool/.build/release/pilot`.
 3. **Only what was asked.** Do not open, read or change anything on the
    Mac that the task does not need.
 4. **Nothing is done until it is read back.** A step you could not check
-   is reported as not checked, never as done.
+   is reported as not checked, never as done. For a split on the current
+   screen, use `pilot grid halves Rex Preview --screen main` (left app
+   first), not two `place` calls. Exit full screen first if necessary.
+   If a grid fails, do not report a split. Read back both windows and
+   verify that their edges meet, with no gap or overlap.
 
 ## 2. Before a run
 

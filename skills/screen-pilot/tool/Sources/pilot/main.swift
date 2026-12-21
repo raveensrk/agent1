@@ -198,12 +198,14 @@ let commands: [Cmd] = [
             windows.append(window)
             before.append(now)
         }
-        func restore() {
-            for (window, old) in zip(windows, before) { setFrame(window, old) }
+        var complete = false
+        defer {
+            if !complete {
+                for (window, old) in zip(windows, before) { setFrame(window, old) }
+            }
         }
         // macOS does not tell an app's minimum size; ask for 1x1 and read it.
         var mins: [CGSize] = []
-        var got: [CGRect] = []
         for (i, name) in apps.enumerated() {
             try activate(name)
             setFrame(windows[i], CGRect(origin: cells[i].origin, size: CGSize(width: 1, height: 1)))
@@ -211,12 +213,9 @@ let commands: [Cmd] = [
             mins.append(frame(windows[i])?.size ?? cells[i].size)
             setFrame(windows[i], cells[i])
             usleep(300_000)
-            guard let now = frame(windows[i]) else { restore(); throw PilotError("cannot read the window of \(name) back") }
-            got.append(now)
         }
         let tooBig = Set(apps.indices.filter { !fits([mins[$0]], [cells[$0]]) })
         if !tooBig.isEmpty {
-            restore()
             func q(_ name: String) -> String { name.contains(" ") ? "\"\(name)\"" : name }
             var lines = tooBig.sorted().map { i in
                 "\(apps[i]) needs \(Int(mins[i].width))x\(Int(mins[i].height)), its \(preset) cell is \(Int(cells[i].width))x\(Int(cells[i].height))"
@@ -228,12 +227,17 @@ let commands: [Cmd] = [
             if tries.isEmpty { lines.append("  no other preset fits these apps") }
             throw PilotError(lines.joined(separator: "\n"))
         }
-        for (i, name) in apps.enumerated() {
-            print("place \(name) \(show(got[i]))")
-            if !screen.usable.insetBy(dx: -1, dy: -1).contains(got[i]) {
-                throw PilotError("the window of \(name) is at \(show(got[i])), outside \(show(screen.usable))")
+        let got = try zip(apps, windows).map { name, window in
+            guard let actual = frame(window) else {
+                throw PilotError("cannot read the window of \(name) back")
             }
+            return actual
         }
+        if let i = gridMismatch(got, cells) {
+            throw PilotError("grid \(preset) did not fit: \(apps[i]) is at \(show(got[i])), expected \(show(cells[i])); restoring prior frames")
+        }
+        complete = true
+        for (name, actual) in zip(apps, got) { print("place \(name) \(show(actual))") }
     },
     Cmd(name: "tree", usage: "APP [--find TEXT] [--depth N]",
         summary: "Print the elements of an app's front window: id, role, label, frame.",

@@ -285,6 +285,28 @@ public func gridFrames(_ preset: String, in area: CGRect) throws -> [CGRect] {
 }
 
 /// Does each app's minimum size fit the cell it is given, in order?
+/// Return the first window that did not settle in its assigned cell.
+public func gridMismatch(_ actual: [CGRect], _ cells: [CGRect]) -> Int? {
+    guard actual.count == cells.count else { return min(actual.count, cells.count) }
+    for (index, frames) in zip(actual, cells).enumerated() {
+        let (got, want) = frames
+        let offsets = [got.minX - want.minX, got.maxX - want.maxX,
+                       got.minY - want.minY, got.maxY - want.maxY]
+        if offsets.contains(where: { abs($0) > 1 }) { return index }
+    }
+    // A point of rounding is harmless at the Dock, not at a shared seam.
+    for i in cells.indices {
+        for j in cells.indices where i != j {
+            let a = cells[i], b = cells[j]
+            if a.maxX == b.minX, min(a.maxY, b.maxY) > max(a.minY, b.minY),
+               actual[i].maxX != actual[j].minX { return j }
+            if a.maxY == b.minY, min(a.maxX, b.maxX) > max(a.minX, b.minX),
+               actual[i].maxY != actual[j].minY { return j }
+        }
+    }
+    return nil
+}
+
 public func fits(_ mins: [CGSize], _ cells: [CGRect]) -> Bool {
     mins.count == cells.count && zip(mins, cells).allSatisfy { $0.width <= $1.width + 0.5 && $0.height <= $1.height + 0.5 }
 }

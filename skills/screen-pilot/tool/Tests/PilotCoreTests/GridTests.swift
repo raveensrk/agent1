@@ -4,6 +4,18 @@ import XCTest
 final class GridTests: XCTestCase {
     let area = CGRect(x: 100, y: 25, width: 1200, height: 800)
 
+    func testFinalReadbackRejectsTheRexPreviewGap() throws {
+        let screen = CGRect(x: 0, y: 35, width: 1710, height: 980)
+        let cells = try gridFrames("halves", in: screen)
+        XCTAssertNil(gridMismatch(cells, cells))
+        var actual = cells
+        actual[0].size.width = 800
+        XCTAssertEqual(gridMismatch(actual, cells), 0)
+        actual = cells
+        actual[1].origin.x -= 20
+        XCTAssertEqual(gridMismatch(actual, cells), 1)
+    }
+
     func testEveryPresetTilesTheAreaWithNoGaps() throws {
         for (name, count) in gridPresets {
             let cells = try gridFrames(name, in: area)
