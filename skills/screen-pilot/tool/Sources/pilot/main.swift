@@ -175,7 +175,7 @@ let commands: [Cmd] = [
         }
     },
     Cmd(name: "grid", usage: "PRESET APP... [--screen other|left|right|main|N]",
-        summary: "Tile apps on a display in a preset grid, no gaps: halves, stack, thirds, quad, main-side; print where each ended up.",
+        summary: "Tile apps on a display in a preset grid, no gaps, never over the Dock: halves, stack, thirds, quad, main-side; a window too big for its cell is moved back inside. Print where each ended up.",
         example: "pilot grid quad Notes TextEdit Calculator Finder --screen left", values: ["screen"]) { args in
         let preset = try args.text(0, "PRESET")
         let screen = try display(named: args.opt["screen"] ?? "other")
@@ -190,7 +190,17 @@ let commands: [Cmd] = [
             let window = try frontWindow(try axApp(name), name)
             setFrame(window, want)
             usleep(300_000)
-            guard let got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
+            guard var got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
+            // An app with a minimum size can outgrow its cell; move it back
+            // inside the usable area so it never covers the Dock.
+            if !screen.usable.contains(got) {
+                setFrame(window, nudgeInside(got, screen.usable))
+                usleep(200_000)
+                got = frame(window) ?? got
+                if !screen.usable.insetBy(dx: -1, dy: -1).contains(got) {
+                    throw PilotError("the window of \(name) is at \(show(got)), bigger than the area above the Dock (\(show(screen.usable)))")
+                }
+            }
             let off = abs(got.minX - want.minX) + abs(got.minY - want.minY) + abs(got.width - want.width) + abs(got.height - want.height)
             print("place \(name) \(show(got))\(off > 4 ? " (asked \(show(want)))" : "")")
             if !screen.frame.contains(CGPoint(x: got.midX, y: got.midY)) {

@@ -26,3 +26,22 @@ final class GridTests: XCTestCase {
         }
     }
 }
+
+final class NudgeTests: XCTestCase {
+    let area = CGRect(x: 0, y: 35, width: 1710, height: 990)
+
+    func testATooTallWindowMovesUpOffTheDock() {
+        let r = nudgeInside(CGRect(x: 855, y: 530, width: 855, height: 532), area)
+        XCTAssertEqual(r, CGRect(x: 855, y: 493, width: 855, height: 532))
+        XCTAssertTrue(area.contains(r))
+    }
+
+    func testAWindowInsideStaysPut() {
+        let r = CGRect(x: 0, y: 35, width: 855, height: 495)
+        XCTAssertEqual(nudgeInside(r, area), r)
+    }
+
+    func testATooWideWindowMovesLeft() {
+        XCTAssertEqual(nudgeInside(CGRect(x: 1140, y: 35, width: 600, height: 640), area).minX, 1110)
+    }
+}

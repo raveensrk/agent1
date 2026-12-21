@@ -283,3 +283,13 @@ public func gridFrames(_ preset: String, in area: CGRect) throws -> [CGRect] {
         throw PilotError("no grid preset '\(preset)'; use one of: \(names)")
     }
 }
+
+/// Move a window back inside an area, keeping its size: a window too big for
+/// its grid cell would otherwise hang past the screen's edge or cover the
+/// Dock. A window bigger than the area sits at the area's top left.
+public func nudgeInside(_ rect: CGRect, _ area: CGRect) -> CGRect {
+    var r = rect
+    r.origin.x = max(area.minX, min(r.minX, area.maxX - r.width))
+    r.origin.y = max(area.minY, min(r.minY, area.maxY - r.height))
+    return r
+}
