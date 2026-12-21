@@ -252,3 +252,34 @@ public func androidNodes(_ xml: String) -> [Node] {
     }
     return nodes
 }
+
+/// Named window grids: each preset splits a display's usable area into equal
+/// cells, no gaps, filled in order. `main-side` is a big left half and the
+/// right half split top and bottom.
+public let gridPresets: [String: Int] = ["halves": 2, "stack": 2, "thirds": 3, "quad": 4, "main-side": 3]
+
+public func gridFrames(_ preset: String, in area: CGRect) throws -> [CGRect] {
+    let x = area.minX, y = area.minY, w = area.width, h = area.height
+    switch preset {
+    case "halves":
+        return [CGRect(x: x, y: y, width: w / 2, height: h),
+                CGRect(x: x + w / 2, y: y, width: w / 2, height: h)]
+    case "stack":
+        return [CGRect(x: x, y: y, width: w, height: h / 2),
+                CGRect(x: x, y: y + h / 2, width: w, height: h / 2)]
+    case "thirds":
+        return (0..<3).map { CGRect(x: x + w * CGFloat($0) / 3, y: y, width: w / 3, height: h) }
+    case "quad":
+        return [CGRect(x: x, y: y, width: w / 2, height: h / 2),
+                CGRect(x: x + w / 2, y: y, width: w / 2, height: h / 2),
+                CGRect(x: x, y: y + h / 2, width: w / 2, height: h / 2),
+                CGRect(x: x + w / 2, y: y + h / 2, width: w / 2, height: h / 2)]
+    case "main-side":
+        return [CGRect(x: x, y: y, width: w / 2, height: h),
+                CGRect(x: x + w / 2, y: y, width: w / 2, height: h / 2),
+                CGRect(x: x + w / 2, y: y + h / 2, width: w / 2, height: h / 2)]
+    default:
+        let names = gridPresets.keys.sorted().joined(separator: ", ")
+        throw PilotError("no grid preset '\(preset)'; use one of: \(names)")
+    }
+}

@@ -174,6 +174,30 @@ let commands: [Cmd] = [
             throw PilotError("the window of \(name) is at \(show(got)), not on the display asked for (\(show(screen.frame)))")
         }
     },
+    Cmd(name: "grid", usage: "PRESET APP... [--screen other|left|right|main|N]",
+        summary: "Tile apps on a display in a preset grid, no gaps: halves, stack, thirds, quad, main-side; print where each ended up.",
+        example: "pilot grid quad Notes TextEdit Calculator Finder --screen left", values: ["screen"]) { args in
+        let preset = try args.text(0, "PRESET")
+        let screen = try display(named: args.opt["screen"] ?? "other")
+        let cells = try gridFrames(preset, in: screen.usable)
+        let apps = Array(args.pos.dropFirst())
+        guard apps.count == cells.count else {
+            throw PilotError("grid \(preset) takes \(cells.count) apps, got \(apps.count)")
+        }
+        for (name, want) in zip(apps, cells) {
+            if dryRun { print("  place \(name) at \(show(want))"); continue }
+            try activate(name)
+            let window = try frontWindow(try axApp(name), name)
+            setFrame(window, want)
+            usleep(300_000)
+            guard let got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
+            let off = abs(got.minX - want.minX) + abs(got.minY - want.minY) + abs(got.width - want.width) + abs(got.height - want.height)
+            print("place \(name) \(show(got))\(off > 4 ? " (asked \(show(want)))" : "")")
+            if !screen.frame.contains(CGPoint(x: got.midX, y: got.midY)) {
+                throw PilotError("the window of \(name) is at \(show(got)), not on the display asked for")
+            }
+        }
+    },
     Cmd(name: "tree", usage: "APP [--find TEXT] [--depth N]",
         summary: "Print the elements of an app's front window: id, role, label, frame.",
         example: "pilot tree Freeform --find Share", values: ["find", "depth"]) { args in
@@ -505,7 +529,7 @@ let commands: [Cmd] = [
                 if tokens[0] == "run" { throw PilotError("a steps file cannot run another steps file") }
                 // The person at the terminal must be able to watch: nothing
                 // touches the Mac screen before a window has been placed.
-                if tokens[0] == "place" { placed = true }
+                if tokens[0] == "place" || tokens[0] == "grid" { placed = true }
                 let touches = ["click", "drag", "key", "type", "set", "act", "menu"].contains(tokens[0])
                     || (tokens[0] == "ios" && tokens.count > 1 && ["tap", "swipe", "zoom"].contains(tokens[1]))
                 if touches && !placed {

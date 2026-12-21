@@ -19,7 +19,8 @@ in this folder, and run `tool/.build/release/pilot`.
 
 1. **The user watches.** Every app you pilot is in front, on the display
    that does not hold the terminal: start with `pilot place APP` (a
-   simulator or emulator window: `pilot place APP --keep-size`). Never
+   simulator or emulator window: `pilot place APP --keep-size`; several
+   apps side by side: `pilot grid PRESET APP...`). Never
    work in a hidden or covered window. `pilot run` refuses a steps file
    that touches the screen before a `place`.
 2. **Ask before** anything that sends, deletes, pays or signs in. `pilot
