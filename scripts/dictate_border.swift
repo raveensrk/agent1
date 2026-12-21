@@ -7,7 +7,7 @@ import AppKit
 
 let busy = CommandLine.arguments.dropFirst().first == "busy"
 let lap: CFTimeInterval = busy ? 0.9 : 3.0 // seconds for one trip around
-let width: CGFloat = 6
+let width: CGFloat = 12
 let radius: CGFloat = 14 // rounded corners
 
 func strokeLayer(_ bounds: CGRect) -> CAShapeLayer {
