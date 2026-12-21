@@ -71,7 +71,8 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	border busy
 	afplay /System/Library/Sounds/Pop.aiff &
 	# VAD cuts silence (else Whisper invents "you"); -sns drops tags like *Ding*.
-	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -sns --vad -vm "$vad" -f "$wav" |
+	# -vp 300: 300 ms padding so VAD does not clip word starts (30 ms did).
+	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -sns --vad -vm "$vad" -vp 300 -f "$wav" |
 		tr '\n' ' ' | sed 's/^ *//; s/ *$//') || true
 	raw=$text
 	text=$(tanglish "$text" | tr '\n' ' ' | sed 's/^ *//; s/ *$//')
