@@ -64,6 +64,12 @@ Read before every run. Rules for writing here are in
   with `pixel`. After the panel had focus, the next `drag` only brings
   Freeform back: `pilot activate Freeform` before it. The pencils are
   about 10 pt wide; aiming at one by eye or by a vision model misses.
+- 2026-12-22: the Colours panel hides while Freeform is not in front, and
+  while it has focus `pilot shot Freeform` captures the panel, not the
+  board: shoot the board with `--rect`. Its slider pop-up opens with the
+  current item under the mouse, so pick an item by typing its name
+  (`type RGB`, `key return`), not by position. The panel's background
+  is `1b1b21`, about 252x422.
 
 - 2026-12-05: shapes are `AXLayoutItem` under one `AXLayoutArea`, named
   by shape (Rectangle, Square, Triangle), with exact frames. A new shape
