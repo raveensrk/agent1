@@ -1,2 +1,7 @@
 {"date": "2026-12-05", "diagram": "Tree", "try": 1, "score": 10, "seconds": 8.4, "steps": 40, "faults": []}
 {"date": "2026-12-05", "diagram": "Rocket", "try": 1, "score": 10, "seconds": 9.8, "steps": 53, "faults": []}
+{"date": "2026-12-21", "diagram": "grid halves", "try": 1, "score": 10, "seconds": 3.3, "steps": 1, "faults": []}
+{"date": "2026-12-21", "diagram": "grid stack", "try": 1, "score": 10, "seconds": 2.0, "steps": 1, "faults": []}
+{"date": "2026-12-21", "diagram": "grid thirds", "try": 1, "score": 10, "seconds": 3.6, "steps": 1, "faults": []}
+{"date": "2026-12-21", "diagram": "grid quad", "try": 1, "score": 10, "seconds": 5.2, "steps": 1, "faults": []}
+{"date": "2026-12-21", "diagram": "grid main-side", "try": 1, "score": 10, "seconds": 3.6, "steps": 1, "faults": []}

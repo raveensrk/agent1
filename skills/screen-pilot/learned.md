@@ -27,6 +27,14 @@ Read before every run. Rules for writing here are in
 - 2026-12-17: `pilot shot APP --rect X,Y,W,H` takes screen points, not
   window points: add the window's x and y from `pilot place`. A window on
   the other display has a negative or large x.
+- 2026-12-21: `grid` fills every cell exactly in TextEdit and Script
+  Editor. A window cell is a test only with an app that resizes freely.
+- 2026-12-21: fixed or minimum sizes make a cell miss: Calculator keeps
+  its size, Chess keeps its shape, Clock stays at least 600x640 and Font
+  Book at least 532 tall. `grid` prints `(asked ...)` beside each one.
+- 2026-12-21: a tall window moved into a bottom cell was cut at the
+  screen's bottom edge and kept that height. Setting the size before the
+  move as well fixed it.
 
 ## Terminal (Rex, Claude Code)
 

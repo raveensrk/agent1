@@ -142,8 +142,10 @@ func setFrame(_ window: AXUIElement, _ rect: CGRect) {
     var origin = rect.origin
     var size = rect.size
     guard let position = AXValueCreate(.cgPoint, &origin), let extent = AXValueCreate(.cgSize, &size) else { return }
-    // Position, size, position: a window too big for its old display
-    // refuses the size until it has moved.
+    // Size, position, size, position: a window too big for its old display
+    // refuses the size until it has moved, and a tall window moved low is
+    // cut to the screen's bottom edge, so shrink it before the move too.
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, extent)
     AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
     AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, extent)
     AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
