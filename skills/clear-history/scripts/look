@@ -61,7 +61,7 @@ def main():
         qs[c] = question(specs[name], text)
         if name in ("find", "ticked"):
             qs["present:" + text] = question(specs["present"], text)
-    body = {"model": "jev-latest", "state": {"screen": ref}, "questions": qs,
+    body = {"model": "jev-1.16.0", "state": {"screen": ref}, "questions": qs,
             "assets": {ref: {"type": "image", "format": "png",
                              "data_base64": base64.b64encode(Path(a.image).read_bytes()).decode()}}}
     if a.dry_run:

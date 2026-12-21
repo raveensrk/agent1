@@ -45,7 +45,7 @@ import transcript
 
 HERE = Path(__file__).resolve().parent
 API_URL = "https://api.typesafe.ai/v1/systemone"
-MODEL = "jev-latest"
+MODEL = "jev-1.16.0"
 MAX_JUDGED_CALLS = 8
 MAX_FINDINGS = 6
 
