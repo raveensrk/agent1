@@ -5,7 +5,8 @@
 # it, transcribes with whisper-cli, copies the text to the clipboard and
 # pastes it (Cmd+V) into the front app. Bind it to a hotkey (skhd or similar).
 #
-# Env vars: DICTATE_MODEL (model file), DICTATE_LANG (default auto; en, ta).
+# Env vars: DICTATE_MODEL (model file), DICTATE_LANG (default auto; en, ta),
+# DICTATE_MIC (input name; default: first input that is not a virtual one).
 # Files: ~/.local/share/whisper/ (model), ~/tmp/dictate/ (audio, pid, log).
 # Needs: ffmpeg, whisper-cli (brew install whisper-cpp). The terminal or
 # skhd needs Microphone and Accessibility permission (for the paste).
@@ -39,7 +40,13 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	osascript -e 'tell application "System Events" to keystroke "v" using command down'
 else
 	rm -f "$wav"
-	ffmpeg -loglevel error -f avfoundation -i ":default" -ar 16000 -ac 1 "$wav" \
+	# First real input: skip virtual loopback devices (Teams, Zoom, BlackHole).
+	mic="${DICTATE_MIC:-$(ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 |
+		sed -n '/audio devices/,$p' | sed -n 's/.*\] \[[0-9]*\] //p' | sed 's/ *\[uid:.*//' |
+		rg -vi 'teams|zoom|blackhole|loopback|soundflower' | head -1)}"
+	[[ -z $mic ]] && { echo "dictate: no microphone found" >&2; exit 1; }
+	echo "mic: $mic" >>"$dir/log"
+	ffmpeg -loglevel error -f avfoundation -i ":$mic" -ar 16000 -ac 1 "$wav" \
 		</dev/null >>"$dir/log" 2>&1 &
 	echo $! >"$pidf"
 	afplay /System/Library/Sounds/Tink.aiff &
