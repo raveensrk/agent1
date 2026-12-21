@@ -1,6 +1,7 @@
 // Dictate - press F14 to talk, F14 again to paste the text. Menu bar app.
 // Esc cancels: while recording, nothing is sent; while transcribing, nothing
-// is pasted. Esc is taken only during those two states.
+// is pasted. Esc is taken only during those two states. The menu's "Delete
+// Recordings and Logs…" moves every clip and the log to the Trash.
 //
 // Mixed Tamil and English speech comes out as Tanglish. The clip goes to a
 // Gemini model on OpenRouter first; offline, local whisper.cpp plus an Ollama
@@ -421,10 +422,38 @@ let hk = RegisterEventHotKey(UInt32(kVK_F14), 0, EventHotKeyID(signature: OSType
 	GetApplicationEventTarget(), 0, &hotKey)
 if hk != noErr { log("F14 hotkey not registered: \(hk)") }
 
+/// Menu actions. Delete is off while recording or transcribing.
+final class Actions: NSObject, NSMenuItemValidation {
+	func validateMenuItem(_ m: NSMenuItem) -> Bool { controller.state == .idle }
+
+	@objc func deleteAll() {
+		let fm = FileManager.default
+		let clips = ((try? fm.contentsOfDirectory(atPath: clipsDir)) ?? []).map { "\(clipsDir)/\($0)" }
+		let count = clips.filter { $0.hasSuffix(".wav") }.count
+		let alert = NSAlert()
+		alert.messageText = "Delete \(count) recordings and the log?"
+		alert.informativeText = "They go to the Trash, so you can get them back until you empty it."
+		alert.addButton(withTitle: "Delete")
+		alert.addButton(withTitle: "Cancel")
+		NSApp.activate(ignoringOtherApps: true)
+		guard alert.runModal() == .alertFirstButtonReturn, controller.state == .idle else { return }
+		var failed = 0
+		for path in clips + [logFile] where fm.fileExists(atPath: path) {
+			do { try fm.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) } catch { failed += 1 }
+		}
+		log("deleted \(count) recordings and the log (to Trash), \(failed) failed")
+		sound(failed == 0 ? "Glass" : "Basso")
+	}
+}
+let actions = Actions()
+
 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Dictate")
 let menu = NSMenu()
 menu.addItem(NSMenuItem(title: "Dictate: press F14, Esc cancels", action: nil, keyEquivalent: ""))
+let del = NSMenuItem(title: "Delete Recordings and Logs…", action: #selector(Actions.deleteAll), keyEquivalent: "")
+del.target = actions
+menu.addItem(del)
 menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 item.menu = menu
 
