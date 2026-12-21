@@ -66,11 +66,15 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	spin.repeatCount = .infinity
 	grad.add(spin, forKey: "spin")
 	shine.addSublayer(grad)
-	shine.shadowColor = NSColor.white.cgColor
-	shine.shadowRadius = 24
-	shine.shadowOffset = .zero
-	shine.shadowOpacity = 1
-	root.addSublayer(shine)
+	// A mask clips its layer's shadow, so the glow sits on a parent layer.
+	let glow = CALayer()
+	glow.frame = bounds
+	glow.addSublayer(shine)
+	glow.shadowColor = NSColor.white.cgColor
+	glow.shadowRadius = 24
+	glow.shadowOffset = .zero
+	glow.shadowOpacity = 1
+	root.addSublayer(glow)
 	return root
 }
 
