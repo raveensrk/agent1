@@ -1,0 +1,400 @@
+// Dictate - press F14 to talk, F14 again to paste the text. Menu bar app.
+//
+// Mixed Tamil and English speech comes out as Tanglish. The clip goes to a
+// Gemini model on OpenRouter first; offline, local whisper.cpp plus an Ollama
+// model do the same job. While it records, an animated white frame lights
+// the screen edges; it runs faster while transcribing.
+//
+// The mic stays open for 5 minutes after each use, so the next press is
+// instant (Bluetooth mics such as AirPods take ~2 s to wake). While it is
+// open, AirPods play in call quality. The Tink sound means: talk now.
+//
+// Env vars: DICTATE_CLOUD_MODEL (default google/gemini-3.8-flash).
+// Files: key from ~/dot_local/config/api_keys.sh (OPENROUTER_API_KEY);
+// models in ~/.local/share/whisper/; clips in ~/.local/share/dictate/clips/
+// (newest 100, wav + txt); log in ~/Library/Logs/dictate.log.
+// Needs: Microphone and Accessibility permission (Accessibility pastes).
+import AppKit
+import AVFoundation
+import Carbon.HIToolbox
+
+// MARK: - Settings
+
+let home = NSHomeDirectory()
+let cloudModel = ProcessInfo.processInfo.environment["DICTATE_CLOUD_MODEL"] ?? "google/gemini-3.8-flash"
+let keyFile = home + "/dot_local/config/api_keys.sh"
+let whisperModel = home + "/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin"
+let vadModel = home + "/.local/share/whisper/ggml-silero-v5.1.2.bin"
+let ollamaModel = "qwen3:14b"
+let clipsDir = home + "/.local/share/dictate/clips"
+let logFile = home + "/Library/Logs/dictate.log"
+let warmSeconds: TimeInterval = 300 // mic stays open this long after a use
+let keepClips = 100
+let tanglishRule = """
+	The speaker mixes Tamil and English. Write it in Tanglish: Tamil words in \
+	English letters the way Tamil speakers text, English words in normal English \
+	spelling. Output only the text, nothing else.
+	"""
+
+func log(_ s: String) {
+	let line = "\(Date()) \(s)\n"
+	if let h = FileHandle(forWritingAtPath: logFile) {
+		h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile()
+	} else {
+		try? line.write(toFile: logFile, atomically: true, encoding: .utf8)
+	}
+}
+
+func sound(_ name: String) { NSSound(named: NSSound.Name(name))?.play() }
+
+// MARK: - Recorder: system default mic, 16 kHz mono 16-bit
+
+final class Recorder {
+	private let engine = AVAudioEngine()
+	private let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
+		channels: 1, interleaved: true)!
+	private var converter: AVAudioConverter?
+	private let lock = NSLock()
+	private var samples: [Int16] = []
+	private var recording = false
+	private var live = false // a non-zero sample arrived since start
+	private var idle: Timer?
+	var onLive: (() -> Void)?
+
+	init() {
+		// A device change (AirPods on or off) stops the engine: rebuild on next start.
+		NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
+			object: engine, queue: .main) { [weak self] _ in self?.close() }
+	}
+
+	func start() throws {
+		idle?.invalidate()
+		lock.lock(); samples = []; live = false; recording = true; lock.unlock()
+		guard !engine.isRunning else { return }
+		let input = engine.inputNode
+		let format = input.outputFormat(forBus: 0)
+		converter = AVAudioConverter(from: format, to: target)
+		input.removeTap(onBus: 0)
+		input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buf, _ in
+			self?.take(buf)
+		}
+		engine.prepare()
+		try engine.start()
+	}
+
+	func stop() -> [Int16] {
+		lock.lock(); recording = false; let s = samples; samples = []; lock.unlock()
+		idle?.invalidate()
+		idle = Timer.scheduledTimer(withTimeInterval: warmSeconds, repeats: false) { [weak self] _ in
+			self?.close()
+		}
+		return s
+	}
+
+	func close() {
+		engine.stop()
+		engine.inputNode.removeTap(onBus: 0)
+		converter = nil
+	}
+
+	private func take(_ buf: AVAudioPCMBuffer) {
+		guard let conv = converter else { return }
+		let cap = AVAudioFrameCount(Double(buf.frameLength) * 16000 / buf.format.sampleRate) + 32
+		guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: cap) else { return }
+		var fed = false
+		var err: NSError?
+		conv.convert(to: out, error: &err) { _, status in
+			if fed { status.pointee = .noDataNow; return nil }
+			fed = true; status.pointee = .haveData; return buf
+		}
+		guard err == nil, let p = out.int16ChannelData?[0] else { return }
+		let chunk = UnsafeBufferPointer(start: p, count: Int(out.frameLength))
+		lock.lock(); defer { lock.unlock() }
+		guard recording else { return }
+		if !live {
+			// A waking Bluetooth mic sends exact zeros: drop them, start at real sound.
+			guard chunk.contains(where: { $0 > 8 || $0 < -8 }) else { return }
+			live = true
+			let cb = onLive
+			DispatchQueue.main.async { cb?() }
+		}
+		samples.append(contentsOf: chunk)
+	}
+}
+
+func wav(_ s: [Int16]) -> Data {
+	var d = Data()
+	func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+	let bytes = UInt32(s.count * 2)
+	d.append(contentsOf: Array("RIFF".utf8)); put(36 + bytes)
+	d.append(contentsOf: Array("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1))
+	put(UInt32(16000)); put(UInt32(32000)); put(UInt16(2)); put(UInt16(16))
+	d.append(contentsOf: Array("data".utf8)); put(bytes)
+	s.withUnsafeBytes { d.append(contentsOf: $0) }
+	return d
+}
+
+// MARK: - Speech to text
+
+func run(_ path: String, _ args: [String]) -> String {
+	let p = Process()
+	p.executableURL = URL(fileURLWithPath: path)
+	p.arguments = args
+	let out = Pipe()
+	p.standardOutput = out
+	p.standardError = FileHandle.nullDevice
+	do { try p.run() } catch { log("run \(path): \(error)"); return "" }
+	let data = out.fileHandleForReading.readDataToEndOfFile()
+	p.waitUntilExit()
+	return String(data: data, encoding: .utf8) ?? ""
+}
+
+func post(_ url: String, _ body: [String: Any], key: String? = nil, timeout: TimeInterval) -> [String: Any]? {
+	var req = URLRequest(url: URL(string: url)!, timeoutInterval: timeout)
+	req.httpMethod = "POST"
+	req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+	if let key { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+	req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+	var result: [String: Any]?
+	let done = DispatchSemaphore(value: 0)
+	URLSession.shared.dataTask(with: req) { data, _, error in
+		if let error { log("post \(url): \(error.localizedDescription)") }
+		if let data { result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] }
+		done.signal()
+	}.resume()
+	done.wait()
+	return result
+}
+
+func clean(_ s: String?) -> String? {
+	let t = (s ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
+		.trimmingCharacters(in: .whitespaces)
+	return t.isEmpty ? nil : t
+}
+
+/// Gemini on OpenRouter: hears the audio and writes Tanglish in one step.
+func cloud(_ audio: Data) -> String? {
+	let key = run("/bin/bash", ["-c", "source \"$1\" >/dev/null 2>&1; printf %s \"$OPENROUTER_API_KEY\"", "_", keyFile])
+	guard !key.isEmpty else { log("cloud: no OPENROUTER_API_KEY in \(keyFile)"); return nil }
+	let body: [String: Any] = [
+		"model": cloudModel, "temperature": 0,
+		"messages": [
+			["role": "system", "content": "Transcribe the speech. " + tanglishRule],
+			["role": "user", "content": [["type": "input_audio",
+				"input_audio": ["data": audio.base64EncodedString(), "format": "wav"]]]],
+		],
+	]
+	let r = post("https://openrouter.ai/api/v1/chat/completions", body, key: key, timeout: 20)
+	let msg = ((r?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String
+	if msg == nil { log("cloud: no answer \(String(describing: r?["error"]))") }
+	return clean(msg)
+}
+
+/// Offline: whisper.cpp in Tamil mode, then an Ollama model writes Tanglish.
+func local(_ path: String) -> (raw: String?, text: String?) {
+	let raw = clean(run("/opt/homebrew/bin/whisper-cli", ["-m", whisperModel, "-l", "ta", "-nt", "-np",
+		"-sns", "--vad", "-vm", vadModel, "-vp", "300", "-f", path]))
+	guard let raw else { return (nil, nil) }
+	let r = post("http://localhost:11434/api/generate", [
+		"model": ollamaModel, "think": false, "stream": false, "keep_alive": "30m",
+		"options": ["temperature": 0],
+		"system": "Convert dictated Tamil-script text to Tanglish. English loanwords written in Tamil script (மீட்டிங் = meeting) become the English word. " + tanglishRule,
+		"prompt": raw,
+	], timeout: 30)
+	return (raw, clean(r?["response"] as? String) ?? raw)
+}
+
+// MARK: - Border: animated white frame, square outside, rounded inside
+
+final class Overlay {
+	private var windows: [NSWindow] = []
+	let width: CGFloat = 12, radius: CGFloat = 14
+
+	func show(busy: Bool) {
+		hide()
+		let start = CACurrentMediaTime()
+		let fps = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
+		for screen in NSScreen.screens { // fresh each time, so new displays get one too
+			let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+			w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false
+			w.ignoresMouseEvents = true; w.level = .screenSaver; w.isReleasedWhenClosed = false
+			w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+			let view = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+			view.wantsLayer = true
+			view.layer?.addSublayer(frame(view.bounds, busy: busy, start: start, fps: fps))
+			w.contentView = view
+			w.orderFrontRegardless()
+			windows.append(w)
+		}
+	}
+
+	func hide() { windows.forEach { $0.orderOut(nil) }; windows = [] }
+
+	private func shape(_ b: CGRect) -> CAShapeLayer {
+		let s = CAShapeLayer()
+		s.frame = b
+		let path = CGMutablePath()
+		path.addRect(b)
+		path.addRoundedRect(in: b.insetBy(dx: width, dy: width), cornerWidth: radius, cornerHeight: radius)
+		s.path = path; s.fillRule = .evenOdd; s.fillColor = NSColor.white.cgColor
+		return s
+	}
+
+	private func frame(_ b: CGRect, busy: Bool, start: CFTimeInterval, fps: CAFrameRateRange) -> CALayer {
+		let root = CALayer(); root.frame = b
+		// Base: white frame with a glow that breathes.
+		let base = shape(b)
+		base.shadowColor = NSColor.white.cgColor; base.shadowRadius = 14
+		base.shadowOffset = .zero; base.shadowOpacity = 1
+		let breathe = CABasicAnimation(keyPath: "opacity")
+		breathe.fromValue = 0.3; breathe.toValue = 0.8
+		breathe.beginTime = start; breathe.preferredFrameRateRange = fps
+		breathe.duration = busy ? 0.5 : 1.6; breathe.autoreverses = true; breathe.repeatCount = .infinity
+		breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+		base.add(breathe, forKey: "breathe")
+		root.addSublayer(base)
+		// Shimmer: a conic gradient spun behind a frame-shaped mask.
+		let shine = CALayer(); shine.frame = b; shine.mask = shape(b)
+		let side = hypot(b.width, b.height)
+		let grad = CAGradientLayer()
+		grad.type = .conic
+		grad.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+		grad.position = CGPoint(x: b.midX, y: b.midY)
+		grad.startPoint = CGPoint(x: 0.5, y: 0.5); grad.endPoint = CGPoint(x: 0.5, y: 0)
+		let clear = NSColor.white.withAlphaComponent(0).cgColor, white = NSColor.white.cgColor
+		grad.colors = [clear, clear, white, clear, clear, white, clear]
+		grad.locations = [0, 0.1, 0.25, 0.4, 0.6, 0.75, 0.9]
+		let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+		spin.fromValue = 0; spin.toValue = -2 * Double.pi
+		spin.beginTime = start; spin.preferredFrameRateRange = fps
+		spin.duration = busy ? 0.9 : 3.0; spin.repeatCount = .infinity
+		grad.add(spin, forKey: "spin")
+		shine.addSublayer(grad)
+		// A mask clips its own layer's shadow, so the glow sits on a parent.
+		let glow = CALayer(); glow.frame = b; glow.addSublayer(shine)
+		glow.shadowColor = NSColor.white.cgColor; glow.shadowRadius = 24
+		glow.shadowOffset = .zero; glow.shadowOpacity = 1
+		root.addSublayer(glow)
+		return root
+	}
+}
+
+// MARK: - Controller: idle -> recording -> busy -> idle
+
+final class Controller {
+	enum State { case idle, recording, busy }
+	private(set) var state = State.idle
+	let recorder = Recorder()
+	let overlay = Overlay()
+
+	init() { recorder.onLive = { [weak self] in if self?.state == .recording { sound("Tink") } } }
+
+	func toggle() {
+		switch state {
+		case .idle:
+			do { try recorder.start() } catch {
+				log("mic: \(error)"); sound("Basso"); return
+			}
+			state = .recording
+			overlay.show(busy: false)
+		case .recording:
+			let samples = recorder.stop()
+			state = .busy
+			overlay.show(busy: true)
+			sound("Pop")
+			DispatchQueue.global(qos: .userInitiated).async { self.finish(samples) }
+		case .busy:
+			sound("Basso") // still transcribing: ignore the press
+		}
+	}
+
+	private func finish(_ samples: [Int16]) {
+		var text: String?, raw: String?, via = "none"
+		let audio = wav(samples)
+		let ts = DateFormatter.stamp.string(from: Date())
+		try? FileManager.default.createDirectory(atPath: clipsDir, withIntermediateDirectories: true)
+		let path = "\(clipsDir)/\(ts).wav"
+		try? audio.write(to: URL(fileURLWithPath: path))
+		if samples.count >= 16000 / 3 { // under 1/3 s of sound is a miss, not speech
+			text = cloud(audio); via = "cloud"
+			if text == nil { (raw, text) = local(path); via = "local" }
+		}
+		let note = "via: \(via)\nwhisper: \(raw ?? "")\nfinal: \(text ?? "")\n"
+		try? note.write(toFile: "\(clipsDir)/\(ts).txt", atomically: true, encoding: .utf8)
+		prune()
+		DispatchQueue.main.async {
+			self.overlay.hide()
+			self.state = .idle
+			if let text { paste(text + " ") } else { sound("Basso") }
+		}
+	}
+
+	private func prune() {
+		let fm = FileManager.default
+		let wavs = ((try? fm.contentsOfDirectory(atPath: clipsDir)) ?? []).filter { $0.hasSuffix(".wav") }.sorted()
+		for old in wavs.dropLast(keepClips) {
+			try? fm.removeItem(atPath: "\(clipsDir)/\(old)")
+			try? fm.removeItem(atPath: "\(clipsDir)/\(old.dropLast(4)).txt")
+		}
+	}
+}
+
+extension DateFormatter {
+	static let stamp: DateFormatter = {
+		let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss-SSS"; return f
+	}()
+}
+
+/// Paste with Cmd+V, then put the old clipboard back.
+func paste(_ text: String) {
+	let pb = NSPasteboard.general
+	let old = pb.string(forType: .string)
+	pb.clearContents(); pb.setString(text, forType: .string)
+	let src = CGEventSource(stateID: .combinedSessionState)
+	for down in [true, false] {
+		let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: down)
+		e?.flags = .maskCommand
+		e?.post(tap: .cghidEventTap)
+	}
+	DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+		pb.clearContents()
+		if let old { pb.setString(old, forType: .string) }
+	}
+}
+
+// MARK: - App: F14 hotkey and a menu bar item
+
+if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].contains($0) }) {
+	print("""
+		usage: Dictate [-h|--help|help]
+		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
+		Env: DICTATE_CLOUD_MODEL. Log: ~/Library/Logs/dictate.log
+		""")
+	exit(0)
+}
+
+let controller = Controller()
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+
+var hotKey: EventHotKeyRef?
+var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+	DispatchQueue.main.async { controller.toggle() }
+	return noErr
+}, 1, &spec, nil, nil)
+let hk = RegisterEventHotKey(UInt32(kVK_F14), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 1),
+	GetApplicationEventTarget(), 0, &hotKey)
+if hk != noErr { log("F14 hotkey not registered: \(hk)") }
+
+let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Dictate")
+let menu = NSMenu()
+menu.addItem(NSMenuItem(title: "Dictate: press F14", action: nil, keyEquivalent: ""))
+menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+item.menu = menu
+
+// Ask for Accessibility (needed to paste) once, at launch.
+_ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+log("started, cloud model \(cloudModel)")
+app.run()
