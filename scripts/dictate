@@ -101,6 +101,11 @@ else
 		</dev/null >&2 &
 	echo $! >"$pidf"
 	border rec
-	sleep 0.8 # Bluetooth mics (AirPods) need a moment to switch on: talk after the tink
+	# Bluetooth mics (AirPods) send pure zeros for ~2 s while they switch on.
+	# Wait (max 5 s) until the newest audio has a non-zero byte: talk after the tink.
+	for _ in $(seq 50); do
+		sleep 0.1
+		[[ $(wc -c <"$wav" 2>/dev/null || echo 0) -gt 8000 ]] && grep -q "[1-9a-f]" < <(tail -c 1600 "$wav" | od -An -tx1) && break
+	done
 	afplay /System/Library/Sounds/Tink.aiff &
 fi
