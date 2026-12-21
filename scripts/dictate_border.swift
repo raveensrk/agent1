@@ -46,7 +46,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	let shine = CALayer()
 	shine.frame = bounds
 	let mask = strokeLayer(bounds)
-	mask.lineWidth = width + 2
+	mask.lineWidth = width + 4
 	shine.mask = mask
 	let side = hypot(bounds.width, bounds.height)
 	let grad = CAGradientLayer()
@@ -58,7 +58,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	let clear = NSColor.white.withAlphaComponent(0).cgColor
 	let white = NSColor.white.cgColor
 	grad.colors = [clear, clear, white, clear, clear, white, clear]
-	grad.locations = [0, 0.15, 0.25, 0.35, 0.65, 0.75, 0.85]
+	grad.locations = [0, 0.1, 0.25, 0.4, 0.6, 0.75, 0.9]
 	let spin = CABasicAnimation(keyPath: "transform.rotation.z")
 	spin.fromValue = 0
 	spin.toValue = -2 * Double.pi
@@ -67,7 +67,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	grad.add(spin, forKey: "spin")
 	shine.addSublayer(grad)
 	shine.shadowColor = NSColor.white.cgColor
-	shine.shadowRadius = 10
+	shine.shadowRadius = 24
 	shine.shadowOffset = .zero
 	shine.shadowOpacity = 1
 	root.addSublayer(shine)
