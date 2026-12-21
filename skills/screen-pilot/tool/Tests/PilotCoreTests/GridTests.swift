@@ -27,21 +27,30 @@ final class GridTests: XCTestCase {
     }
 }
 
-final class NudgeTests: XCTestCase {
+final class FitTests: XCTestCase {
     let area = CGRect(x: 0, y: 35, width: 1710, height: 990)
+    let small = CGSize(width: 300, height: 200)
+    let tall = CGSize(width: 400, height: 532)   // like Font Book
 
-    func testATooTallWindowMovesUpOffTheDock() {
-        let r = nudgeInside(CGRect(x: 855, y: 530, width: 855, height: 532), area)
-        XCTAssertEqual(r, CGRect(x: 855, y: 493, width: 855, height: 532))
-        XCTAssertTrue(area.contains(r))
+    func testFitsChecksEveryCell() throws {
+        let quad = try gridFrames("quad", in: area)
+        XCTAssertTrue(fits([small, small, small, small], quad))
+        XCTAssertFalse(fits([small, small, small, tall], quad))
+        XCTAssertFalse(fits([small], quad))
     }
 
-    func testAWindowInsideStaysPut() {
-        let r = CGRect(x: 0, y: 35, width: 855, height: 495)
-        XCTAssertEqual(nudgeInside(r, area), r)
+    func testSuggestionsPutTheTallAppInABigCellAndKeepIt() {
+        let got = gridSuggestions(except: "quad", mins: [small, small, small, tall], mustKeep: [3], in: area)
+        let byName = Dictionary(uniqueKeysWithValues: got)
+        XCTAssertEqual(byName["main-side"], [3, 0, 1])
+        XCTAssertEqual(byName["thirds"], [0, 1, 3])
+        XCTAssertEqual(byName["halves"], [0, 3])
+        XCTAssertNil(byName["stack"])   // 495 tall cells only
+        XCTAssertNil(byName["quad"])
     }
 
-    func testATooWideWindowMovesLeft() {
-        XCTAssertEqual(nudgeInside(CGRect(x: 1140, y: 35, width: 600, height: 640), area).minX, 1110)
+    func testNoSuggestionWhenTheAppFitsNowhere() {
+        let huge = CGSize(width: 2000, height: 2000)
+        XCTAssertTrue(gridSuggestions(except: "quad", mins: [small, huge], mustKeep: [1], in: area).isEmpty)
     }
 }

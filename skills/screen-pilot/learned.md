@@ -31,9 +31,10 @@ Read before every run. Rules for writing here are in
   Editor. A window cell is a test only with an app that resizes freely.
 - 2026-12-21: fixed or minimum sizes make a cell miss: Calculator keeps
   its size, Chess keeps its shape, Clock stays at least 600x640 and Font
-  Book at least 532 tall. `grid` prints `(asked ...)` beside each one.
-- 2026-12-21: `grid` moves such a window back inside the area above the
-  Dock, keeping its size; it then overlaps a neighbour cell a little.
+  Book at least 532 tall.
+- 2026-12-21: macOS gives no minimum size; asking a window for 1x1 and
+  reading it back does. `grid` then refuses a layout an app cannot fit,
+  puts every window back and prints `try:` presets that fit.
 - 2026-12-21: a tall window moved into a bottom cell was cut at the
   screen's bottom edge and kept that height. Setting the size before the
   move as well fixed it.

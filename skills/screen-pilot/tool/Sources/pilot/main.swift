@@ -175,7 +175,7 @@ let commands: [Cmd] = [
         }
     },
     Cmd(name: "grid", usage: "PRESET APP... [--screen other|left|right|main|N]",
-        summary: "Tile apps on a display in a preset grid, no gaps, never over the Dock: halves, stack, thirds, quad, main-side; a window too big for its cell is moved back inside. Print where each ended up.",
+        summary: "Tile apps on a display in a preset grid, no gaps, never over the Dock: halves, stack, thirds, quad, main-side. If an app cannot shrink to its cell, put every window back, stop, and print presets that fit.",
         example: "pilot grid quad Notes TextEdit Calculator Finder --screen left", values: ["screen"]) { args in
         let preset = try args.text(0, "PRESET")
         let screen = try display(named: args.opt["screen"] ?? "other")
@@ -184,27 +184,54 @@ let commands: [Cmd] = [
         guard apps.count == cells.count else {
             throw PilotError("grid \(preset) takes \(cells.count) apps, got \(apps.count)")
         }
-        for (name, want) in zip(apps, cells) {
-            if dryRun { print("  place \(name) at \(show(want))"); continue }
-            try activate(name)
+        if dryRun {
+            for (name, want) in zip(apps, cells) { print("  place \(name) at \(show(want))") }
+            return
+        }
+        // Save every frame first, so a layout that does not fit leaves the
+        // screen as it was.
+        var windows: [AXUIElement] = []
+        var before: [CGRect] = []
+        for name in apps {
             let window = try frontWindow(try axApp(name), name)
-            setFrame(window, want)
+            guard let now = frame(window) else { throw PilotError("cannot read the window of \(name)") }
+            windows.append(window)
+            before.append(now)
+        }
+        func restore() {
+            for (window, old) in zip(windows, before) { setFrame(window, old) }
+        }
+        // macOS does not tell an app's minimum size; ask for 1x1 and read it.
+        var mins: [CGSize] = []
+        var got: [CGRect] = []
+        for (i, name) in apps.enumerated() {
+            try activate(name)
+            setFrame(windows[i], CGRect(origin: cells[i].origin, size: CGSize(width: 1, height: 1)))
+            usleep(200_000)
+            mins.append(frame(windows[i])?.size ?? cells[i].size)
+            setFrame(windows[i], cells[i])
             usleep(300_000)
-            guard var got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
-            // An app with a minimum size can outgrow its cell; move it back
-            // inside the usable area so it never covers the Dock.
-            if !screen.usable.contains(got) {
-                setFrame(window, nudgeInside(got, screen.usable))
-                usleep(200_000)
-                got = frame(window) ?? got
-                if !screen.usable.insetBy(dx: -1, dy: -1).contains(got) {
-                    throw PilotError("the window of \(name) is at \(show(got)), bigger than the area above the Dock (\(show(screen.usable)))")
-                }
+            guard let now = frame(windows[i]) else { restore(); throw PilotError("cannot read the window of \(name) back") }
+            got.append(now)
+        }
+        let tooBig = Set(apps.indices.filter { !fits([mins[$0]], [cells[$0]]) })
+        if !tooBig.isEmpty {
+            restore()
+            func q(_ name: String) -> String { name.contains(" ") ? "\"\(name)\"" : name }
+            var lines = tooBig.sorted().map { i in
+                "\(apps[i]) needs \(Int(mins[i].width))x\(Int(mins[i].height)), its \(preset) cell is \(Int(cells[i].width))x\(Int(cells[i].height))"
             }
-            let off = abs(got.minX - want.minX) + abs(got.minY - want.minY) + abs(got.width - want.width) + abs(got.height - want.height)
-            print("place \(name) \(show(got))\(off > 4 ? " (asked \(show(want)))" : "")")
-            if !screen.frame.contains(CGPoint(x: got.midX, y: got.midY)) {
-                throw PilotError("the window of \(name) is at \(show(got)), not on the display asked for")
+            let tries = gridSuggestions(except: preset, mins: mins, mustKeep: tooBig, in: screen.usable)
+            lines += tries.map { name, order in
+                "  try: pilot grid \(name) \(order.map { q(apps[$0]) }.joined(separator: " "))\(args.opt["screen"].map { " --screen \($0)" } ?? "")"
+            }
+            if tries.isEmpty { lines.append("  no other preset fits these apps") }
+            throw PilotError(lines.joined(separator: "\n"))
+        }
+        for (i, name) in apps.enumerated() {
+            print("place \(name) \(show(got[i]))")
+            if !screen.usable.insetBy(dx: -1, dy: -1).contains(got[i]) {
+                throw PilotError("the window of \(name) is at \(show(got[i])), outside \(show(screen.usable))")
             }
         }
     },

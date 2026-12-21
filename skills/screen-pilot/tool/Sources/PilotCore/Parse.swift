@@ -284,12 +284,43 @@ public func gridFrames(_ preset: String, in area: CGRect) throws -> [CGRect] {
     }
 }
 
-/// Move a window back inside an area, keeping its size: a window too big for
-/// its grid cell would otherwise hang past the screen's edge or cover the
-/// Dock. A window bigger than the area sits at the area's top left.
-public func nudgeInside(_ rect: CGRect, _ area: CGRect) -> CGRect {
-    var r = rect
-    r.origin.x = max(area.minX, min(r.minX, area.maxX - r.width))
-    r.origin.y = max(area.minY, min(r.minY, area.maxY - r.height))
-    return r
+/// Does each app's minimum size fit the cell it is given, in order?
+public func fits(_ mins: [CGSize], _ cells: [CGRect]) -> Bool {
+    mins.count == cells.count && zip(mins, cells).allSatisfy { $0.width <= $1.width + 0.5 && $0.height <= $1.height + 0.5 }
+}
+
+func permutations(_ items: [Int]) -> [[Int]] {
+    if items.count <= 1 { return [items] }
+    return items.indices.flatMap { i -> [[Int]] in
+        var rest = items
+        let head = rest.remove(at: i)
+        return permutations(rest).map { [head] + $0 }
+    }
+}
+
+func combinations(_ n: Int, _ k: Int) -> [[Int]] {
+    if k == 0 { return [[]] }
+    if n < k { return [] }
+    return combinations(n - 1, k - 1).map { $0 + [n - 1] } + combinations(n - 1, k)
+}
+
+/// Other presets where every app fits: for each preset, the first set of
+/// apps (dropping only apps that fit, never one in `mustKeep`) and the first
+/// order, closest to the given order, whose minimum sizes fit the cells.
+/// Returns (preset, app indexes in cell order), in preset name order.
+public func gridSuggestions(except preset: String, mins: [CGSize], mustKeep: Set<Int>, in area: CGRect) -> [(String, [Int])] {
+    var out: [(String, [Int])] = []
+    for name in gridPresets.keys.sorted() where name != preset {
+        guard let cells = try? gridFrames(name, in: area), cells.count <= mins.count else { continue }
+        let sets = combinations(mins.count, cells.count).map { $0.sorted() }
+            .filter { mustKeep.isSubset(of: $0) }
+            .sorted { $0.lexicographicallyPrecedes($1) }
+        search: for set in sets {
+            for order in permutations(set) where fits(order.map { mins[$0] }, cells) {
+                out.append((name, order))
+                break search
+            }
+        }
+    }
+    return out
 }
