@@ -35,10 +35,14 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 TMP = Path.home() / "tmp" / "gl"
 APP = "Freeform"
-# The Colours panel opened by Format>Show Colours, in screen points. Set
-# for one display layout: on another Mac, read the panel's place from a
-# `pilot shot` and change PANEL_BOX and PANEL.
-PANEL_BOX = (-1805, 549, -1553, 971)
+# The Colours panel (Format>Show Colours), in screen points. find_panel()
+# sets both from pixels; until then PANEL_BOX hides nothing.
+PANEL_BOX = (0, 0, -1, -1)
+PANEL = {}
+# Panel size and its controls, as offsets from its top-left corner.
+PANEL_SIZE = (252, 422)
+PANEL_AT = {"sliders": (83, 38), "pencils": (213, 38), "popup": (112, 78),
+            "hex": (205, 269)}
 
 
 def sh(*cmd):
@@ -57,13 +61,19 @@ def window():
     sys.exit("calibrate: Freeform has no window; run: pilot place Freeform")
 
 
-def blobs(win, top=90, colour="5ac4f6", tol=45):
+def rect(win):
+    # By rectangle, not by app: with the Colours panel focused, `pilot shot
+    # Freeform` captures the panel instead of the board.
+    return ",".join(f"{v:.0f}" for v in win)
+
+
+def blobs(win, top=90, colour="5ac4f6", tol=45, bottom=80):
     """Boxes (x0,y0,x1,y1, screen points) of shapes of COLOUR on the
     canvas."""
     want = tuple(int(colour[i:i + 2], 16) for i in (0, 2, 4))
     TMP.mkdir(parents=True, exist_ok=True)
     png = TMP / "truth.png"
-    sh("pilot", "shot", APP, "--out", str(png))
+    sh("pilot", "shot", "--rect", rect(win), "--out", str(png))
     im = Image.open(png).convert("RGB")
     s = 3  # sample every 3 points
     W, H = im.size
@@ -77,7 +87,7 @@ def blobs(win, top=90, colour="5ac4f6", tol=45):
         return all(abs(c - w) <= tol for c, w in zip(px[x, y], want))
 
     seen, out = set(), []
-    for y in range(top, H - 80, s):
+    for y in range(top, H - bottom, s):
         for x in range(0, W, s):
             if (x, y) in seen or not blue(x, y):
                 continue
@@ -87,7 +97,7 @@ def blobs(win, top=90, colour="5ac4f6", tol=45):
                 cx, cy = stack.pop()
                 pts.append((cx, cy))
                 for nx, ny in ((cx+s, cy), (cx-s, cy), (cx, cy+s), (cx, cy-s)):
-                    if (0 <= nx < W and top <= ny < H - 80
+                    if (0 <= nx < W and top <= ny < H - bottom
                             and (nx, ny) not in seen and blue(nx, ny)):
                         seen.add((nx, ny))
                         stack.append((nx, ny))
@@ -239,8 +249,34 @@ def correct(p, cal):
     return cal["x"][0] * p[0] + cal["x"][1], cal["y"][0] * p[1] + cal["y"][1]
 
 
-PANEL = {  # the Colour Fill panel, where Format>Show Colours opened it
-    "sliders": (-1722, 587), "pencils": (-1592, 587), "hex": (-1600, 818)}
+def find_panel(win):
+    """Find the Colours panel by its dark background (1b1b21) in a shot of
+    the Freeform window, open it if needed, and set PANEL_BOX and PANEL.
+    It must sit over the Freeform window: it hides when Freeform is not in
+    front, and the shot covers only that window."""
+    global PANEL_BOX, PANEL
+    for attempt in range(2):
+        sh("pilot", "activate", APP)
+        time.sleep(0.4)
+        for b in blobs(win, top=0, bottom=0, colour="1b1b21", tol=30):
+            w, h = b[2] - b[0], b[3] - b[1]
+            if abs(w - PANEL_SIZE[0]) < 30 and abs(h - PANEL_SIZE[1]) < 40:
+                PANEL_BOX = b
+                PANEL = {k: (b[0] + dx, b[1] + dy)
+                         for k, (dx, dy) in PANEL_AT.items()}
+                return
+        if attempt == 0:
+            sh("pilot", "menu", APP, "Format>Show Colours")
+            time.sleep(0.8)
+    sys.exit("calibrate: cannot find the Colours panel; run: pilot menu "
+             "Freeform \"Format>Show Colours\", then drag the panel over "
+             "the Freeform window")
+
+
+def click_at(name):
+    sh("pilot", "activate", APP)
+    sh("pilot", "click", *(f"{v:.0f}" for v in PANEL[name]))
+    time.sleep(0.3)
 
 
 def ask_retry(q, tries=3):
@@ -253,8 +289,14 @@ def ask_retry(q, tries=3):
 
 def colour_exact(hexcol):
     """Path A: type the hex code into the panel's Hex Colour field."""
-    sh("pilot", "click", *map(str, PANEL["sliders"]))
-    sh("pilot", "click", *map(str, PANEL["hex"]))
+    click_at("sliders")
+    # The pop-up opens with the current item under the mouse, so pick RGB
+    # Sliders (where the Hex Colour field is) by typing, not by position.
+    click_at("popup")
+    sh("pilot", "type", "RGB")
+    sh("pilot", "key", "return")
+    time.sleep(0.3)
+    click_at("hex")
     sh("pilot", "key", "cmd+a")
     sh("pilot", "type", hexcol)
     sh("pilot", "key", "return")
@@ -263,7 +305,7 @@ def colour_exact(hexcol):
 
 def colour_gemini(name, win, cal):
     """Path B: Gemini finds the named pencil; pilot clicks its centre."""
-    sh("pilot", "click", *map(str, PANEL["pencils"]))
+    click_at("pencils")
     time.sleep(0.5)
     g, raw = gemini_box(f"{name} pencil in the Colour Fill panel", win)
     if not g:
@@ -277,6 +319,9 @@ def colour_gemini(name, win, cal):
 def house():
     win = window()
     cal = json.loads((TMP / "calibration.json").read_text())
+    clear(win)
+    insert("Rectangle")  # the panel needs a selected shape to open as Fill
+    find_panel(win)
     clear(win)
     # kind, Gemini's name, role, size, colour hex, how it is coloured
     parts = [
@@ -325,7 +370,7 @@ def house():
             entry.update(src=src, dst=dst)
         print(json.dumps(entry), flush=True)
     (TMP / "house.json").write_text(json.dumps(log, indent=1))
-    sh("pilot", "shot", APP, "--out", str(TMP / "house.png"))
+    sh("pilot", "shot", "--rect", rect(win), "--out", str(TMP / "house.png"))
     print(f"shot {TMP / 'house.png'}")
 
 
