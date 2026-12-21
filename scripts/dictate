@@ -24,6 +24,7 @@ help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
 esac
 
 export PATH="/opt/homebrew/bin:/usr/bin:/bin:$PATH"
+export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 # skhd sets none: pbcopy then garbles Tamil
 model="${DICTATE_MODEL:-$HOME/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin}"
 lang="${DICTATE_LANG:-auto}"
 vad="$HOME/.local/share/whisper/ggml-silero-v5.1.2.bin"
