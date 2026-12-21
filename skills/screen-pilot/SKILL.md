@@ -17,8 +17,10 @@ in this folder, and run `tool/.build/release/pilot`.
 
 ## 1. Rules
 
-1. **The user watches.** Every app you pilot is in front, on the display
-   that does not hold the terminal: start with `pilot place APP` (a
+1. **Observe before acting.** Complete the full workspace survey in
+   section 2 before any task action, including `place` or `grid`.
+   Keep the target app in front, on the display that does not hold the
+   terminal. After the survey, use `pilot place APP` (a
    simulator or emulator window: `pilot place APP --keep-size`; several
    apps side by side: `pilot grid PRESET APP...`). Never
    work in a hidden or covered window. `pilot run` refuses a steps file
@@ -38,9 +40,24 @@ in this folder, and run `tool/.build/release/pilot`.
 
 1. Read [learned.md](learned.md): what past runs found out about each
    app.
-2. `pilot place APP`, then `pilot tree APP` to see what the app shows.
-3. For an app with no entry in `learned.md`, explore first: `pilot menu
-   APP --list`, `pilot inspect --el ...` on the things you will touch.
+2. Survey the whole workspace before touching the target. Run
+   `pilot screens` and `pilot windows`. Inspect the full visible area
+   of every connected display, not just the active window. Inventory
+   every macOS desktop (Space), including full-screen Spaces, on every
+   display. Use Mission Control if needed for this survey only; do not
+   move, open, close or edit task windows while surveying. Restore the
+   original Space afterward. `pilot windows` alone does not show all
+   Spaces. If you cannot inspect a display or Space, stop and report
+   what is missing before taking any task action.
+3. Record the starting layout: active display and Space, front app,
+   target window and other window positions. Inspect only layout and
+   relevant controls; do not read or save unrelated private content.
+4. Now place the target if needed, then read `pilot tree APP` before
+   acting. Size windows to fill the usable screen when needed; never
+   enter macOS full-screen mode. For an unfamiliar app, use `pilot
+   menu APP --list` or `pilot inspect --el ...` on the target controls.
+5. Recheck the target after any focus, window or Space change and before
+   using coordinates. Repeat the survey if the layout changed unexpectedly.
 
 ## 3. Choosing how to act
 
@@ -75,8 +92,8 @@ check it with `pilot ios shot` and `pilot pixel`.
    time.
 6. When a step fails, read its message, look with `pilot tree`, fix the
    file, and run again from a clean state. Do not patch by hand-clicking.
-7. End with one `pilot shot` and look at it. Take another screenshot
-   mid-run only where nothing can be read back.
+7. End with one `pilot shot` and look at it. The workspace survey is
+   separate. Take a mid-run screenshot only where nothing can be read back.
 8. Close every app, simulator and emulator the run opened, unless the
    user wants it left open.
 
