@@ -49,6 +49,22 @@ Read before every run. Rules for writing here are in
 
 ## Freeform
 
+- 2026-12-22: this Freeform no longer puts canvas shapes in the tree:
+  `pilot tree` shows no `AXLayoutItem`, so every 2026-12-05 line below
+  that reads, sets or acts on a shape fails. Insert still works
+  (`menu Freeform "Insert>Shape>NAME"`; no Square, use Rectangle) but
+  only while Freeform is in front: `pilot activate Freeform` first. Find
+  shapes by their colour in a `pilot shot` (one pixel per point); a new
+  shape is blue `5ac4f6`, selected, about 150x150 near mid-window. Move
+  it with `drag` from its centre, size it with `drag` from its lower-right
+  corner while selected.
+- 2026-12-22: fill colour: select the shape, `menu Freeform
+  "Format>Show Colours"`, pick RGB Sliders in the panel's pop-up, click
+  the Hex Colour field, `key cmd+a`, `type RRGGBB`, `key return`; check
+  with `pixel`. After the panel had focus, the next `drag` only brings
+  Freeform back: `pilot activate Freeform` before it. The pencils are
+  about 10 pt wide; aiming at one by eye or by a vision model misses.
+
 - 2026-12-05: shapes are `AXLayoutItem` under one `AXLayoutArea`, named
   by shape (Rectangle, Square, Triangle), with exact frames. A new shape
   is last (`AXLayoutItem:#last`), selected, 150x150, mid-window.
