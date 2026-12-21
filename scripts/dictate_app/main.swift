@@ -365,6 +365,7 @@ extension DateFormatter {
 
 /// Paste with Cmd+V, then put the old clipboard back.
 func paste(_ text: String) {
+	if !AXIsProcessTrusted() { log("paste: no Accessibility permission, text not pasted") }
 	let pb = NSPasteboard.general
 	let old = pb.string(forType: .string)
 	pb.clearContents(); pb.setString(text, forType: .string)

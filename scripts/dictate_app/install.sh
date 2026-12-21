@@ -2,10 +2,10 @@
 # install.sh - build Dictate.app from main.swift and install it.
 #
 # Dry run by default: prints what it would do and writes nothing. With
-# --apply it builds, replaces the bundle in place, signs it ad hoc and starts
+# --apply it builds, replaces the bundle in place, signs it and starts
 # it. Default folder: ~/Applications/My_Apps/Others; give a folder to override.
-# A new build has a new ad hoc signature, so macOS may ask again for
-# Microphone and Accessibility permission.
+# Signs with the first Apple Development identity, or DICTATE_SIGN_ID, so
+# permissions stick; with none, ad hoc, and macOS asks again each build.
 # Exit codes: 0 ok, 1 failure.
 set -euo pipefail
 
@@ -35,7 +35,10 @@ mkdir -p "$app/Contents/MacOS"
 cp "$src/Info.plist" "$app/Contents/Info.plist"
 cp "$build/Dictate" "$app/Contents/MacOS/Dictate" # replace in place, never move the bundle
 rm -rf "$build"
-codesign --force --sign - "$app"
+# A fixed identity keeps Microphone and Accessibility granted across builds;
+# ad hoc signing (the fallback) changes every build, so macOS asks again.
+id=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')
+codesign --force --sign "${DICTATE_SIGN_ID:-${id:--}}" "$app"
 pkill -x Dictate || true
 open "$app"
 echo "installed: $app"
