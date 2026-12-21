@@ -1,18 +1,75 @@
-// dictate_border - draws a lit border around every screen until killed.
-// Built and run by `dictate`; not run by hand. Arg: rec (red) or busy (orange).
-// The windows are clear, click-through and on every Space.
+// dictate_border - draws an animated white border around every screen until
+// killed. Built and run by `dictate`; not run by hand. Arg: rec or busy.
+// A soft white glow breathes, and a bright highlight runs around the edge:
+// slow while recording, fast while transcribing. Core Animation draws it on
+// the GPU. The windows are clear, click-through and on every Space.
 import AppKit
 
 let busy = CommandLine.arguments.dropFirst().first == "busy"
-let color = busy ? NSColor.systemOrange : NSColor.systemRed
+let lap: CFTimeInterval = busy ? 0.9 : 3.0 // seconds for one trip around
+let width: CGFloat = 6
 
-final class Border: NSView {
-	override func draw(_ dirtyRect: NSRect) {
-		let path = NSBezierPath(rect: bounds.insetBy(dx: 4, dy: 4))
-		path.lineWidth = 8
-		color.setStroke()
-		path.stroke()
-	}
+func strokeLayer(_ bounds: CGRect) -> CAShapeLayer {
+	let s = CAShapeLayer()
+	s.frame = bounds
+	s.path = CGPath(rect: bounds.insetBy(dx: width / 2, dy: width / 2), transform: nil)
+	s.fillColor = nil
+	s.strokeColor = NSColor.white.cgColor
+	s.lineWidth = width
+	return s
+}
+
+func borderLayer(_ bounds: CGRect) -> CALayer {
+	let root = CALayer()
+	root.frame = bounds
+
+	// Base: soft white line with a glow that breathes.
+	let base = strokeLayer(bounds)
+	base.opacity = 0.55
+	base.shadowColor = NSColor.white.cgColor
+	base.shadowRadius = 14
+	base.shadowOffset = .zero
+	base.shadowOpacity = 1
+	let breathe = CABasicAnimation(keyPath: "opacity")
+	breathe.fromValue = 0.3
+	breathe.toValue = 0.8
+	breathe.duration = busy ? 0.5 : 1.6
+	breathe.autoreverses = true
+	breathe.repeatCount = .infinity
+	breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+	base.add(breathe, forKey: "breathe")
+	root.addSublayer(base)
+
+	// Shimmer: a conic gradient spun behind a mask shaped like the border.
+	let shine = CALayer()
+	shine.frame = bounds
+	let mask = strokeLayer(bounds)
+	mask.lineWidth = width + 2
+	shine.mask = mask
+	let side = hypot(bounds.width, bounds.height)
+	let grad = CAGradientLayer()
+	grad.type = .conic
+	grad.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+	grad.position = CGPoint(x: bounds.midX, y: bounds.midY)
+	grad.startPoint = CGPoint(x: 0.5, y: 0.5)
+	grad.endPoint = CGPoint(x: 0.5, y: 0)
+	let clear = NSColor.white.withAlphaComponent(0).cgColor
+	let white = NSColor.white.cgColor
+	grad.colors = [clear, clear, white, clear, clear, white, clear]
+	grad.locations = [0, 0.15, 0.25, 0.35, 0.65, 0.75, 0.85]
+	let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+	spin.fromValue = 0
+	spin.toValue = -2 * Double.pi
+	spin.duration = lap
+	spin.repeatCount = .infinity
+	grad.add(spin, forKey: "spin")
+	shine.addSublayer(grad)
+	shine.shadowColor = NSColor.white.cgColor
+	shine.shadowRadius = 10
+	shine.shadowOffset = .zero
+	shine.shadowOpacity = 1
+	root.addSublayer(shine)
+	return root
 }
 
 let app = NSApplication.shared
@@ -27,7 +84,10 @@ for screen in NSScreen.screens {
 	w.ignoresMouseEvents = true
 	w.level = .screenSaver
 	w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-	w.contentView = Border(frame: NSRect(origin: .zero, size: screen.frame.size))
+	let view = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+	view.wantsLayer = true
+	view.layer?.addSublayer(borderLayer(view.bounds))
+	w.contentView = view
 	w.orderFrontRegardless()
 	windows.append(w)
 }

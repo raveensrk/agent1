@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # dictate - toggle voice dictation with whisper.cpp, fully offline.
 #
-# First call starts recording the mic with ffmpeg and lights a red border
-# around every screen. Second call stops it, turns the border orange while
+# First call starts recording the mic with ffmpeg and lights an animated white
+# border around every screen. Second call stops it, speeds the border up while
 # whisper-cli transcribes, then copies the text, pastes it (Cmd+V) into the
 # front app and removes the border. Bind it to a hotkey (skhd or similar).
 #
