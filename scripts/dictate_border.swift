@@ -10,6 +10,7 @@ let lap: CFTimeInterval = busy ? 0.9 : 3.0 // seconds for one trip around
 let width: CGFloat = 12
 let radius: CGFloat = 14 // rounded corners
 let start = CACurrentMediaTime() // one clock, so every screen stays in step
+let fps = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30) // cheaper than 60+
 
 func strokeLayer(_ bounds: CGRect) -> CAShapeLayer {
 	let s = CAShapeLayer()
@@ -40,6 +41,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	breathe.fromValue = 0.3
 	breathe.toValue = 0.8
 	breathe.beginTime = start
+	breathe.preferredFrameRateRange = fps
 	breathe.duration = busy ? 0.5 : 1.6
 	breathe.autoreverses = true
 	breathe.repeatCount = .infinity
@@ -67,6 +69,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	spin.fromValue = 0
 	spin.toValue = -2 * Double.pi
 	spin.beginTime = start
+	spin.preferredFrameRateRange = fps
 	spin.duration = lap
 	spin.repeatCount = .infinity
 	grad.add(spin, forKey: "spin")
