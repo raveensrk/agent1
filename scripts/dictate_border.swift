@@ -9,15 +9,19 @@ let busy = CommandLine.arguments.dropFirst().first == "busy"
 let lap: CFTimeInterval = busy ? 0.9 : 3.0 // seconds for one trip around
 let width: CGFloat = 12
 let radius: CGFloat = 14 // rounded corners
+let start = CACurrentMediaTime() // one clock, so every screen stays in step
 
 func strokeLayer(_ bounds: CGRect) -> CAShapeLayer {
 	let s = CAShapeLayer()
 	s.frame = bounds
-	s.path = CGPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2),
-		cornerWidth: radius, cornerHeight: radius, transform: nil)
-	s.fillColor = nil
-	s.strokeColor = NSColor.white.cgColor
-	s.lineWidth = width
+	// A frame: square outer edge flush with the screen, rounded inner edge.
+	let path = CGMutablePath()
+	path.addRect(bounds)
+	path.addRoundedRect(in: bounds.insetBy(dx: width, dy: width),
+		cornerWidth: radius, cornerHeight: radius)
+	s.path = path
+	s.fillRule = .evenOdd
+	s.fillColor = NSColor.white.cgColor
 	return s
 }
 
@@ -35,6 +39,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	let breathe = CABasicAnimation(keyPath: "opacity")
 	breathe.fromValue = 0.3
 	breathe.toValue = 0.8
+	breathe.beginTime = start
 	breathe.duration = busy ? 0.5 : 1.6
 	breathe.autoreverses = true
 	breathe.repeatCount = .infinity
@@ -46,7 +51,6 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	let shine = CALayer()
 	shine.frame = bounds
 	let mask = strokeLayer(bounds)
-	mask.lineWidth = width + 4
 	shine.mask = mask
 	let side = hypot(bounds.width, bounds.height)
 	let grad = CAGradientLayer()
@@ -62,6 +66,7 @@ func borderLayer(_ bounds: CGRect) -> CALayer {
 	let spin = CABasicAnimation(keyPath: "transform.rotation.z")
 	spin.fromValue = 0
 	spin.toValue = -2 * Double.pi
+	spin.beginTime = start
 	spin.duration = lap
 	spin.repeatCount = .infinity
 	grad.add(spin, forKey: "spin")
