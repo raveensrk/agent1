@@ -48,8 +48,9 @@ Other question types can also be used if they fit the context.
 2. Prefer an MCQ, with the option you recommend marked "(recommended)".
 3. In an MCQ, label the choices A, B, C, D, and only the choices: the
    user answers with the letter.
-4. Never put more than one question on a line; split them into separate
-   questions.
+4. Ask for one decision only. Do not combine separate confirmations in
+   one sentence with “and” or “or”. Ask the first question, wait for the
+   answer, then ask the next only if still needed.
 5. Write in simple language, with short everyday words around the correct
    terms. Never swap a correct term for a vaguer word: define it in the
    sentence before its first use ([working_style.md](working_style.md)).
