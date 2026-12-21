@@ -26,6 +26,7 @@ esac
 export PATH="/opt/homebrew/bin:/usr/bin:/bin:$PATH"
 model="${DICTATE_MODEL:-$HOME/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin}"
 lang="${DICTATE_LANG:-auto}"
+vad="$HOME/.local/share/whisper/ggml-silero-v5.1.2.bin"
 dir="$HOME/tmp/dictate"
 mkdir -p "$dir"
 pidf="$dir/rec.pid" wav="$dir/rec.wav" bpidf="$dir/border.pid"
@@ -51,11 +52,12 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	rm -f "$pidf"
 	border busy
 	afplay /System/Library/Sounds/Pop.aiff &
-	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -f "$wav" |
+	# VAD cuts silence (else Whisper invents "you"); -sns drops tags like *Ding*.
+	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -sns --vad -vm "$vad" -f "$wav" |
 		tr '\n' ' ' | sed 's/^ *//; s/ *$//') || true
 	border off
 	[[ -z $text ]] && { echo "dictate: no speech found" >&2; exit 1; }
-	printf '%s' "$text" | pbcopy
+	printf '%s ' "$text" | pbcopy # trailing space keeps tries apart
 	osascript -e 'tell application "System Events" to keystroke "v" using command down'
 else
 	rm -f "$wav"
@@ -71,5 +73,6 @@ else
 		</dev/null >&2 &
 	echo $! >"$pidf"
 	border rec
+	sleep 0.8 # Bluetooth mics (AirPods) need a moment to switch on: talk after the tink
 	afplay /System/Library/Sounds/Tink.aiff &
 fi
