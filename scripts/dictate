@@ -1,53 +1,75 @@
 #!/usr/bin/env bash
 # dictate - toggle voice dictation with whisper.cpp, fully offline.
 #
-# First call starts recording the default mic with ffmpeg. Second call stops
-# it, transcribes with whisper-cli, copies the text to the clipboard and
-# pastes it (Cmd+V) into the front app. Bind it to a hotkey (skhd or similar).
+# First call starts recording the mic with ffmpeg and lights a red border
+# around every screen. Second call stops it, turns the border orange while
+# whisper-cli transcribes, then copies the text, pastes it (Cmd+V) into the
+# front app and removes the border. Bind it to a hotkey (skhd or similar).
 #
 # Env vars: DICTATE_MODEL (model file), DICTATE_LANG (default auto; en, ta),
 # DICTATE_MIC (input name; default: first input that is not a virtual one).
-# Files: ~/.local/share/whisper/ (model), ~/tmp/dictate/ (audio, pid, log).
-# Needs: ffmpeg, whisper-cli (brew install whisper-cpp). The terminal or
-# skhd needs Microphone and Accessibility permission (for the paste).
+# Files: ~/.local/share/whisper/ (model), ~/tmp/dictate/ (audio, pids, log),
+# ~/.cache/dictate/border (built from dictate_border.swift beside this file).
+# Needs: ffmpeg, whisper-cli (brew install whisper-cpp), swiftc. The hotkey
+# app needs Microphone and Accessibility permission (for the paste).
 # Exit codes: 0 ok, 1 failure.
 set -euo pipefail
 
 usage() { echo "usage: dictate [-h|--help|help]  (call once to start, again to stop)"; }
 case "${1:-}" in
 -h | --help) usage; echo "Toggle offline dictation: record, transcribe, paste."; exit 0 ;;
-help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
+help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
 "") ;;
 *) echo "dictate: '$1' is not an option, see 'dictate --help'" >&2; exit 1 ;;
 esac
 
-export PATH="/opt/homebrew/bin:$PATH"
+export PATH="/opt/homebrew/bin:/usr/bin:/bin:$PATH"
 model="${DICTATE_MODEL:-$HOME/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin}"
 lang="${DICTATE_LANG:-auto}"
 dir="$HOME/tmp/dictate"
 mkdir -p "$dir"
-pidf="$dir/rec.pid" wav="$dir/rec.wav"
+pidf="$dir/rec.pid" wav="$dir/rec.wav" bpidf="$dir/border.pid"
+exec 2>>"$dir/log"
+
+src="$(cd "$(dirname "$0")" && pwd)/dictate_border.swift"
+bin="$HOME/.cache/dictate/border"
+
+border() { # border rec|busy|off
+	[[ -f $bpidf ]] && kill "$(cat "$bpidf")" 2>/dev/null || true
+	rm -f "$bpidf"
+	[[ $1 == off ]] && return
+	if [[ ! -x $bin || $src -nt $bin ]]; then
+		mkdir -p "${bin%/*}" && swiftc -O -o "$bin" "$src" || return 0
+	fi
+	"$bin" "$1" </dev/null >/dev/null 2>&1 &
+	echo $! >"$bpidf"
+}
 
 if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	kill -INT "$(cat "$pidf")"
 	while kill -0 "$(cat "$pidf")" 2>/dev/null; do sleep 0.05; done
 	rm -f "$pidf"
+	border busy
 	afplay /System/Library/Sounds/Pop.aiff &
-	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -f "$wav" 2>>"$dir/log" |
-		tr '\n' ' ' | sed 's/^ *//; s/ *$//')
+	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -f "$wav" |
+		tr '\n' ' ' | sed 's/^ *//; s/ *$//') || true
+	border off
 	[[ -z $text ]] && { echo "dictate: no speech found" >&2; exit 1; }
 	printf '%s' "$text" | pbcopy
 	osascript -e 'tell application "System Events" to keystroke "v" using command down'
 else
 	rm -f "$wav"
 	# First real input: skip virtual loopback devices (Teams, Zoom, BlackHole).
-	mic="${DICTATE_MIC:-$(ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 |
-		sed -n '/audio devices/,$p' | sed -n 's/.*\] \[[0-9]*\] //p' | sed 's/ *\[uid:.*//' |
-		rg -vi 'teams|zoom|blackhole|loopback|soundflower' | head -1)}"
+	# ffmpeg exits 1 after listing devices, so the list ends with `|| true`.
+	devices=$(ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 || true)
+	mic="${DICTATE_MIC:-$(printf '%s\n' "$devices" | sed -n '/audio devices/,$p' |
+		sed -n 's/.*\] \[[0-9]*\] //p' | sed 's/ *\[uid:.*//' |
+		grep -viE 'teams|zoom|blackhole|loopback|soundflower' | head -1 || true)}"
 	[[ -z $mic ]] && { echo "dictate: no microphone found" >&2; exit 1; }
-	echo "mic: $mic" >>"$dir/log"
+	echo "mic: $mic" >&2
 	ffmpeg -loglevel error -f avfoundation -i ":$mic" -ar 16000 -ac 1 "$wav" \
-		</dev/null >>"$dir/log" 2>&1 &
+		</dev/null >&2 &
 	echo $! >"$pidf"
+	border rec
 	afplay /System/Library/Sounds/Tink.aiff &
 fi
