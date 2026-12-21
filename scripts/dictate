@@ -6,7 +6,8 @@
 # whisper-cli transcribes, then copies the text, pastes it (Cmd+V) into the
 # front app and removes the border. Bind it to a hotkey (skhd or similar).
 #
-# Env vars: DICTATE_MODEL (model file), DICTATE_LANG (default auto; en, ta),
+# Env vars: DICTATE_MODEL (model file), DICTATE_LANG (default ta; en, auto),
+# DICTATE_LLM (Ollama model for Tanglish, default qwen3:14b),
 # DICTATE_MIC (input name; default: first input that is not a virtual one).
 # Files: ~/.local/share/whisper/ (model), ~/tmp/dictate/ (audio, pids, log),
 # ~/.cache/dictate/border (built from dictate_border.swift beside this file).
@@ -19,7 +20,7 @@ set -euo pipefail
 usage() { echo "usage: dictate [-h|--help|help]  (call once to start, again to stop)"; }
 case "${1:-}" in
 -h | --help) usage; echo "Toggle offline dictation: record, transcribe, paste."; exit 0 ;;
-help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
+help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
 "") ;;
 *) echo "dictate: '$1' is not an option, see 'dictate --help'" >&2; exit 1 ;;
 esac
@@ -27,7 +28,8 @@ esac
 export PATH="/opt/homebrew/bin:/usr/bin:/bin:$PATH"
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 # skhd sets none: pbcopy then garbles Tamil
 model="${DICTATE_MODEL:-$HOME/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin}"
-lang="${DICTATE_LANG:-auto}"
+lang="${DICTATE_LANG:-ta}" # ta keeps the sound of English words too; see tanglish()
+llm="${DICTATE_LLM:-qwen3:14b}"
 vad="$HOME/.local/share/whisper/ggml-silero-v5.1.2.bin"
 dir="$HOME/tmp/dictate"
 mkdir -p "$dir"
@@ -49,6 +51,19 @@ border() { # border rec|busy|off
 	echo $! >"$bpidf"
 }
 
+# Tamil-script text to Tanglish (English letters, English words kept English)
+# with a local Ollama model. Text with no non-ASCII letters, a stopped Ollama
+# or an empty answer leaves the text as it is.
+tanglish() {
+	LC_ALL=C grep -q '[^ -~]' <<<"$1" || { printf '%s' "$1"; return; }
+	local sys out
+	sys='Convert dictated Tamil-script text to Tanglish: Tamil words written in English letters, the way Tamil speakers text. English loanwords written in Tamil script (மீட்டிங் = meeting, ரிமைண்டர் = reminder) become the correct English word. Fix obvious mishearings. Do not translate Tamil words. Output only the converted text.'
+	out=$(jq -n --arg m "$llm" --arg s "$sys" --arg p "$1" \
+		'{model:$m,think:false,stream:false,keep_alive:"30m",options:{temperature:0},system:$s,prompt:$p}' |
+		curl -s --max-time 30 localhost:11434/api/generate -d @- | jq -r '.response // empty') || true
+	printf '%s' "${out:-$1}"
+}
+
 if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	kill -INT "$(cat "$pidf")"
 	while kill -0 "$(cat "$pidf")" 2>/dev/null; do sleep 0.05; done
@@ -58,12 +73,14 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	# VAD cuts silence (else Whisper invents "you"); -sns drops tags like *Ding*.
 	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -sns --vad -vm "$vad" -f "$wav" |
 		tr '\n' ' ' | sed 's/^ *//; s/ *$//') || true
+	raw=$text
+	text=$(tanglish "$text" | tr '\n' ' ' | sed 's/^ *//; s/ *$//')
 	border off
 	# Keep each clip with its text for debugging; only the newest 100 stay.
 	ts=$(date +%Y%m%d-%H%M%S)
 	mkdir -p "$clips"
 	cp "$wav" "$clips/$ts.wav"
-	printf '%s\n' "$text" >"$clips/$ts.txt"
+	printf 'whisper: %s\nfinal:   %s\n' "$raw" "$text" >"$clips/$ts.txt"
 	# shellcheck disable=SC2012 # names are timestamps
 	ls -1t "$clips"/*.wav | tail -n +101 | while read -r old; do rm -f "$old" "${old%.wav}.txt"; done
 	[[ -z $text ]] && { echo "dictate: no speech found" >&2; exit 1; }
