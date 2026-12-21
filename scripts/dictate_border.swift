@@ -8,11 +8,13 @@ import AppKit
 let busy = CommandLine.arguments.dropFirst().first == "busy"
 let lap: CFTimeInterval = busy ? 0.9 : 3.0 // seconds for one trip around
 let width: CGFloat = 6
+let radius: CGFloat = 14 // rounded corners
 
 func strokeLayer(_ bounds: CGRect) -> CAShapeLayer {
 	let s = CAShapeLayer()
 	s.frame = bounds
-	s.path = CGPath(rect: bounds.insetBy(dx: width / 2, dy: width / 2), transform: nil)
+	s.path = CGPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2),
+		cornerWidth: radius, cornerHeight: radius, transform: nil)
 	s.fillColor = nil
 	s.strokeColor = NSColor.white.cgColor
 	s.lineWidth = width
