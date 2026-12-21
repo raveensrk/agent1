@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# dictate - toggle voice dictation with whisper.cpp, fully offline.
+#
+# First call starts recording the default mic with ffmpeg. Second call stops
+# it, transcribes with whisper-cli, copies the text to the clipboard and
+# pastes it (Cmd+V) into the front app. Bind it to a hotkey (skhd or similar).
+#
+# Env vars: DICTATE_MODEL (model file), DICTATE_LANG (default auto; en, ta).
+# Files: ~/.local/share/whisper/ (model), ~/tmp/dictate/ (audio, pid, log).
+# Needs: ffmpeg, whisper-cli (brew install whisper-cpp). The terminal or
+# skhd needs Microphone and Accessibility permission (for the paste).
+# Exit codes: 0 ok, 1 failure.
+set -euo pipefail
+
+usage() { echo "usage: dictate [-h|--help|help]  (call once to start, again to stop)"; }
+case "${1:-}" in
+-h | --help) usage; echo "Toggle offline dictation: record, transcribe, paste."; exit 0 ;;
+help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
+"") ;;
+*) echo "dictate: '$1' is not an option, see 'dictate --help'" >&2; exit 1 ;;
+esac
+
+export PATH="/opt/homebrew/bin:$PATH"
+model="${DICTATE_MODEL:-$HOME/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin}"
+lang="${DICTATE_LANG:-auto}"
+dir="$HOME/tmp/dictate"
+mkdir -p "$dir"
+pidf="$dir/rec.pid" wav="$dir/rec.wav"
+
+if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
+	kill -INT "$(cat "$pidf")"
+	while kill -0 "$(cat "$pidf")" 2>/dev/null; do sleep 0.05; done
+	rm -f "$pidf"
+	afplay /System/Library/Sounds/Pop.aiff &
+	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -f "$wav" 2>>"$dir/log" |
+		tr '\n' ' ' | sed 's/^ *//; s/ *$//')
+	[[ -z $text ]] && { echo "dictate: no speech found" >&2; exit 1; }
+	printf '%s' "$text" | pbcopy
+	osascript -e 'tell application "System Events" to keystroke "v" using command down'
+else
+	rm -f "$wav"
+	ffmpeg -loglevel error -f avfoundation -i ":default" -ar 16000 -ac 1 "$wav" \
+		</dev/null >>"$dir/log" 2>&1 &
+	echo $! >"$pidf"
+	afplay /System/Library/Sounds/Tink.aiff &
+fi
