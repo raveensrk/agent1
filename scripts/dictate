@@ -10,6 +10,7 @@
 # DICTATE_MIC (input name; default: first input that is not a virtual one).
 # Files: ~/.local/share/whisper/ (model), ~/tmp/dictate/ (audio, pids, log),
 # ~/.cache/dictate/border (built from dictate_border.swift beside this file).
+# Clips: ~/.local/share/dictate/clips/ keeps the newest 100 (wav + txt).
 # Needs: ffmpeg, whisper-cli (brew install whisper-cpp), swiftc. The hotkey
 # app needs Microphone and Accessibility permission (for the paste).
 # Exit codes: 0 ok, 1 failure.
@@ -18,7 +19,7 @@ set -euo pipefail
 usage() { echo "usage: dictate [-h|--help|help]  (call once to start, again to stop)"; }
 case "${1:-}" in
 -h | --help) usage; echo "Toggle offline dictation: record, transcribe, paste."; exit 0 ;;
-help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
+help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; usage; exit 0 ;;
 "") ;;
 *) echo "dictate: '$1' is not an option, see 'dictate --help'" >&2; exit 1 ;;
 esac
@@ -31,6 +32,7 @@ vad="$HOME/.local/share/whisper/ggml-silero-v5.1.2.bin"
 dir="$HOME/tmp/dictate"
 mkdir -p "$dir"
 pidf="$dir/rec.pid" wav="$dir/rec.wav" bpidf="$dir/border.pid"
+clips="$HOME/.local/share/dictate/clips"
 exec 2>>"$dir/log"
 
 src="$(cd "$(dirname "$0")" && pwd)/dictate_border.swift"
@@ -57,6 +59,13 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 	text=$(whisper-cli -m "$model" -l "$lang" -nt -np -sns --vad -vm "$vad" -f "$wav" |
 		tr '\n' ' ' | sed 's/^ *//; s/ *$//') || true
 	border off
+	# Keep each clip with its text for debugging; only the newest 100 stay.
+	ts=$(date +%Y%m%d-%H%M%S)
+	mkdir -p "$clips"
+	cp "$wav" "$clips/$ts.wav"
+	printf '%s\n' "$text" >"$clips/$ts.txt"
+	# shellcheck disable=SC2012 # names are timestamps
+	ls -1t "$clips"/*.wav | tail -n +101 | while read -r old; do rm -f "$old" "${old%.wav}.txt"; done
 	[[ -z $text ]] && { echo "dictate: no speech found" >&2; exit 1; }
 	printf '%s ' "$text" | pbcopy # trailing space keeps tries apart
 	osascript -e 'tell application "System Events" to keystroke "v" using command down'
