@@ -1,4 +1,6 @@
 // Dictate - press F14 to talk, F14 again to paste the text. Menu bar app.
+// Esc cancels: while recording, nothing is sent; while transcribing, nothing
+// is pasted. Esc is taken only during those two states.
 //
 // Mixed Tamil and English speech comes out as Tanglish. The clip goes to a
 // Gemini model on OpenRouter first; offline, local whisper.cpp plus an Ollama
@@ -284,6 +286,7 @@ final class Overlay {
 final class Controller {
 	enum State { case idle, recording, busy }
 	private(set) var state = State.idle
+	private var run = 0 // bumped on cancel, so a late transcript is dropped
 	let recorder = Recorder()
 	let overlay = Overlay()
 
@@ -296,19 +299,32 @@ final class Controller {
 				log("mic: \(error)"); sound("Basso"); return
 			}
 			state = .recording
+			escKey(on: true)
 			overlay.show(busy: false)
 		case .recording:
 			let samples = recorder.stop()
 			state = .busy
 			overlay.show(busy: true)
 			sound("Pop")
-			DispatchQueue.global(qos: .userInitiated).async { self.finish(samples) }
+			let id = run
+			DispatchQueue.global(qos: .userInitiated).async { self.finish(samples, id) }
 		case .busy:
 			sound("Basso") // still transcribing: ignore the press
 		}
 	}
 
-	private func finish(_ samples: [Int16]) {
+	func cancel() {
+		guard state != .idle else { return }
+		if state == .recording { _ = recorder.stop() }
+		run += 1
+		state = .idle
+		escKey(on: false)
+		overlay.hide()
+		sound("Funk")
+		log("cancelled")
+	}
+
+	private func finish(_ samples: [Int16], _ id: Int) {
 		var text: String?, raw: String?, via = "none"
 		let audio = wav(samples)
 		let ts = DateFormatter.stamp.string(from: Date())
@@ -323,6 +339,8 @@ final class Controller {
 		try? note.write(toFile: "\(clipsDir)/\(ts).txt", atomically: true, encoding: .utf8)
 		prune()
 		DispatchQueue.main.async {
+			guard id == self.run else { return } // cancelled meanwhile
+			escKey(on: false)
 			self.overlay.hide()
 			self.state = .idle
 			if let text { paste(text + " ") } else { sound("Basso") }
@@ -364,10 +382,22 @@ func paste(_ text: String) {
 
 // MARK: - App: F14 hotkey and a menu bar item
 
+var escRef: EventHotKeyRef?
+/// Esc is a hotkey only while dictating; otherwise it reaches apps as usual.
+func escKey(on: Bool) {
+	if on, escRef == nil {
+		RegisterEventHotKey(UInt32(kVK_Escape), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 2),
+			GetApplicationEventTarget(), 0, &escRef)
+	} else if !on, let r = escRef {
+		UnregisterEventHotKey(r); escRef = nil
+	}
+}
+
 if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].contains($0) }) {
 	print("""
 		usage: Dictate [-h|--help|help]
 		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
+		Esc cancels while recording or transcribing.
 		Env: DICTATE_CLOUD_MODEL. Log: ~/Library/Logs/dictate.log
 		""")
 	exit(0)
@@ -379,8 +409,11 @@ app.setActivationPolicy(.accessory)
 
 var hotKey: EventHotKeyRef?
 var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-	DispatchQueue.main.async { controller.toggle() }
+InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+	var hid = EventHotKeyID()
+	GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+		nil, MemoryLayout<EventHotKeyID>.size, nil, &hid)
+	DispatchQueue.main.async { hid.id == 2 ? controller.cancel() : controller.toggle() }
 	return noErr
 }, 1, &spec, nil, nil)
 let hk = RegisterEventHotKey(UInt32(kVK_F14), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 1),
@@ -390,7 +423,7 @@ if hk != noErr { log("F14 hotkey not registered: \(hk)") }
 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Dictate")
 let menu = NSMenu()
-menu.addItem(NSMenuItem(title: "Dictate: press F14", action: nil, keyEquivalent: ""))
+menu.addItem(NSMenuItem(title: "Dictate: press F14, Esc cancels", action: nil, keyEquivalent: ""))
 menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 item.menu = menu
 
