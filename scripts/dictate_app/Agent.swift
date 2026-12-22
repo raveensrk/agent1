@@ -1,9 +1,16 @@
 // Agent - one hidden Claude Code session, kept open for spoken commands.
-// It talks JSON lines over stdin and stdout. A tool that is not on the safe
-// list arrives as a permission question; nothing runs until it is answered.
+// It talks JSON lines over stdin and stdout, in Claude Code's auto mode. With
+// "Ask Before Deleting" on, a command on the ask list arrives as a permission
+// question, and it does not run until that is answered.
 import Foundation
 
-let agentRules = """
+/// The menu's switch. On unless the user turned it off.
+var askBeforeDelete: Bool {
+	get { UserDefaults.standard.object(forKey: "askBeforeDelete") as? Bool ?? true }
+	set { UserDefaults.standard.set(newValue, forKey: "askBeforeDelete") }
+}
+
+func agentRules() -> String { """
 	You carry out short spoken commands on this Mac for its owner. Each message is a \
 	speech transcript, so a word may be misheard. These rules win over other instructions:
 	1. Reply in plain text, one or two short sentences, no Markdown, no startup summary. \
@@ -14,7 +21,7 @@ let agentRules = """
 	3. Check the result once before you say it is done.
 	4. Refuse jobs that use an account: mail, messages, payments, sign-ins, passwords, \
 	web forms. Never open a password manager.
-	5. Before you delete anything, by command or by clicking, ask.
+	5. \(askBeforeDelete ? deleteAsk : deleteFree)
 	6. To ask the user, end your turn with this one line and nothing after it: \
 	ASK: the question | label of the yes button | label of the no button
 	7. If the job is refused, failed, or the words are not a clear command, do nothing \
@@ -22,13 +29,20 @@ let agentRules = """
 	8. Temporary files go in ~/tmp/dictate. Do not edit repos, commit, write learned.md \
 	or file improvement ideas.
 	"""
+}
+let deleteAsk = "To delete files, run plain rm or trash and do not ask first: the app itself asks the user. "
+	+ "Before you delete in any other way, such as by clicking or in a script, ask."
+let deleteFree = "Delete only what the user named, and do not ask first. If it is not clear which one, ask."
 
 final class Agent {
-	// Runs without a question. Everything else asks in the panel.
+	// Runs without a check. Auto mode judges everything else.
 	static let safe = ["Read", "Glob", "Grep", "Skill", "Write(~/tmp/dictate/**)",
 		"Bash(pilot *)", "Bash(open -a *)", "Bash(mdfind *)", "Bash(sleep *)",
 		"Bash(task-router-2 add *)", "Bash(task-router-2 list *)", "Bash(task-router-2 search *)",
 		"Bash(task-router-2 show *)", "Bash(task-router-2 skill show)"]
+	// Waits for the user's click while "Ask Before Deleting" is on.
+	static let ask = ["rm *", "rmdir *", "unlink *", "trash *", "find * -delete*", "find * -exec rm*", "xargs *rm *",
+		"osascript *delete*", "sudo *", "git push", "git push *"].map { "Bash(\($0))" }
 	static let never = ["Read(~/dot_local/**)", "Read(~/.ssh/**)", "Bash(himalaya *)", "Bash(bw *)"]
 
 	var onStep: ((String) -> Void)?
@@ -51,10 +65,13 @@ final class Agent {
 		let p = Process(), i = Pipe(), o = Pipe(), e = Pipe()
 		p.executableURL = URL(fileURLWithPath: env["DICTATE_CLAUDE"] ?? home + "/.local/bin/claude")
 		p.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-			"--no-session-persistence", "--strict-mcp-config", "--permission-mode", "manual",
+			"--no-session-persistence", "--strict-mcp-config", "--permission-mode", "auto",
 			"--permission-prompt-tool", "stdio", "--tools", "Bash,Read,Glob,Grep,Write,Skill",
 			"--allowedTools"] + Agent.safe + ["--disallowedTools"] + Agent.never
-			+ ["--append-system-prompt", agentRules]
+			+ ["--append-system-prompt", agentRules()]
+		if askBeforeDelete, let d = try? JSONSerialization.data(withJSONObject: ["permissions": ["ask": Agent.ask]]) {
+			p.arguments! += ["--settings", String(decoding: d, as: UTF8.self)]
+		}
 		p.environment = env.merging(["PATH":
 			"\(home)/.local/bin:\(home)/dot/script:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"]) { $1 }
 		p.currentDirectoryURL = URL(fileURLWithPath: home)

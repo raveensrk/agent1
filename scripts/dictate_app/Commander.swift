@@ -83,7 +83,8 @@ final class Commander {
 		}
 	}
 
-	func quit() { agent.stop() }
+	/// Close the session; the next command starts one with the new settings.
+	func reset() { agent.stop() }
 
 	// MARK: Running
 

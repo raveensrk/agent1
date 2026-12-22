@@ -445,7 +445,7 @@ if CommandLine.arguments.dropFirst().first == "--command" {
 		guard [.done, .failed, .question, .permission].contains(state) else { return }
 		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
 			if !texts.isEmpty { commander.heard(texts.removeFirst()) }
-			else if state == .done || state == .failed { commander.quit(); exit(failed ? 1 : 0) }
+			else if state == .done || state == .failed { commander.reset(); exit(failed ? 1 : 0) }
 		}
 	}
 	signal(SIGUSR1, SIG_IGN)
@@ -473,9 +473,18 @@ let ck = RegisterEventHotKey(UInt32(kVK_F15), 0, EventHotKeyID(signature: OSType
 	GetApplicationEventTarget(), 0, &commandKey)
 if ck != noErr { log("F15 hotkey not registered: \(ck)") }
 
-/// Menu actions. Delete is off while recording or transcribing.
+/// Menu actions. Off while recording or transcribing; the switch also while a command runs.
 final class Actions: NSObject, NSMenuItemValidation {
-	func validateMenuItem(_ m: NSMenuItem) -> Bool { controller.state == .idle }
+	func validateMenuItem(_ m: NSMenuItem) -> Bool {
+		controller.state == .idle && (m.action != #selector(toggleAsk) || [.idle, .done, .failed].contains(commander.state))
+	}
+
+	@objc func toggleAsk(_ m: NSMenuItem) {
+		askBeforeDelete.toggle()
+		m.state = askBeforeDelete ? .on : .off
+		commander.reset()
+		log("ask before deleting: \(askBeforeDelete)")
+	}
 
 	@objc func deleteAll() {
 		let fm = FileManager.default
@@ -503,6 +512,10 @@ item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: 
 let menu = NSMenu()
 menu.addItem(NSMenuItem(title: "Dictate: press F14, Esc cancels", action: nil, keyEquivalent: ""))
 menu.addItem(NSMenuItem(title: "Command: press F15, Esc stops", action: nil, keyEquivalent: ""))
+let ask = NSMenuItem(title: "Ask Before Deleting", action: #selector(Actions.toggleAsk), keyEquivalent: "")
+ask.target = actions
+ask.state = askBeforeDelete ? .on : .off
+menu.addItem(ask)
 let del = NSMenuItem(title: "Delete Recordings and Logs…", action: #selector(Actions.deleteAll), keyEquivalent: "")
 del.target = actions
 menu.addItem(del)
