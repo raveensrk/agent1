@@ -205,6 +205,13 @@ func clean(_ s: String?) -> String? {
 	return t.isEmpty ? nil : t
 }
 
+/// Whether someone speaks in the clip. A model asked to write down silence makes
+/// words up. When the detector is missing or fails, the answer is yes.
+func hasSpeech(_ path: String) -> Bool {
+	!run("/opt/homebrew/bin/whisper-vad-speech-segments", ["-vm", vadModel, "-vt", "0.3", "-np", "-f", path])
+		.contains("Detected 0 speech segments")
+}
+
 /// Gemini on OpenRouter: hears the audio and writes Tanglish in one step.
 func cloud(_ audio: Data) -> String? {
 	let key = run("/bin/bash", ["-c", "source \"$1\" >/dev/null 2>&1; printf %s \"$OPENROUTER_API_KEY\"", "_", keyFile])
@@ -372,7 +379,7 @@ final class Controller {
 		try? FileManager.default.createDirectory(atPath: clipsDir, withIntermediateDirectories: true)
 		let path = "\(clipsDir)/\(ts).wav"
 		try? audio.write(to: URL(fileURLWithPath: path))
-		if samples.count >= 16000 / 3 { // under 1/3 s of sound is a miss, not speech
+		if samples.count >= 16000 / 3, hasSpeech(path) { // under 1/3 s of sound is a miss, not speech
 			text = cloud(audio); via = "cloud"
 			if text == nil, !command { (raw, text) = local(path); via = "local" }
 		}
