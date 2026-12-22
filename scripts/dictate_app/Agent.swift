@@ -26,7 +26,8 @@ func agentRules() -> String { """
 	ASK: the question | label of the yes button | label of the no button
 	7. If the job is refused, failed, or the words are not a clear command, do nothing \
 	more and start the reply with FAIL: and the reason.
-	8. Temporary files go in ~/tmp/dictate. Do not edit repos, commit, write learned.md \
+	8. Temporary files go in ~/tmp/dictate, which is emptied after the session; a file the \
+	user wants to keep goes elsewhere. Do not edit repos, commit, write learned.md \
 	or file improvement ideas.
 	"""
 }
@@ -76,7 +77,7 @@ final class Agent {
 			"\(home)/.local/bin:\(home)/dot/script:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"]) { $1 }
 		p.currentDirectoryURL = URL(fileURLWithPath: home)
 		p.standardInput = i; p.standardOutput = o; p.standardError = e
-		try? FileManager.default.createDirectory(atPath: home + "/tmp/dictate", withIntermediateDirectories: true)
+		sweep()
 		buffer = Data()
 		o.fileHandleForReading.readabilityHandler = { [weak self] h in
 			let d = h.availableData
@@ -107,6 +108,19 @@ final class Agent {
 		process = nil
 		try? input?.close(); input = nil
 		p?.terminate()
+		sweep()
+	}
+
+	/// The scratch folder can hold pictures of the screen: its files go to the
+	/// Trash when a session starts or closes.
+	private func sweep() {
+		let fm = FileManager.default, dir = home + "/tmp/dictate"
+		try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+		for f in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] {
+			do { try fm.trashItem(at: URL(fileURLWithPath: "\(dir)/\(f)"), resultingItemURL: nil) } catch {
+				log("agent: scratch file not moved to the Trash: \(error.localizedDescription)")
+			}
+		}
 	}
 
 	/// False when there is no session to send to.

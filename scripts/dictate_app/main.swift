@@ -22,7 +22,8 @@
 // DICTATE_CLAUDE (the claude program, default ~/.local/bin/claude).
 // Files: key from ~/dot_local/config/api_keys.sh (OPENROUTER_API_KEY);
 // models in ~/.local/share/whisper/; clips in ~/.local/share/dictate/clips/
-// (newest 100, wav + txt); log in ~/Library/Logs/dictate.log.
+// (newest 100, wav + txt); log in ~/Library/Logs/dictate.log; a command's
+// scratch files in ~/tmp/dictate, moved to the Trash with its session.
 // Needs: Microphone and Accessibility permission (Accessibility pastes), and
 // Screen Recording for commands. Commands need the internet; F14 does not.
 import AppKit
