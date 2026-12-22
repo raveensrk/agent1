@@ -23,6 +23,7 @@ final class LivePanel: NSObject, NSTextFieldDelegate {
 	private let talk = NSTextView(), scroll = NSScrollView(), field = NSTextField(), foot = NSTextField(labelWithString: "")
 	private let voice = PanelButton(), close = PanelButton()
 	private var who: Who? // whose words the last paragraph holds; nil starts a new one
+	private var hidden = false // the shared window is off screen: the status keeps saying so
 	private let outline = LiveOutline()
 
 	override init() {
@@ -81,7 +82,7 @@ final class LivePanel: NSObject, NSTextFieldDelegate {
 		switch s {
 		case .connecting:
 			talk.string = ""; who = nil; field.stringValue = ""
-			view.click = nil
+			view.click = nil; hidden = false
 			set("◌ Connecting", Panel.amber)
 			foot.stringValue = "Esc twice ends"
 			drawVoice(); shows(live.target)
@@ -106,6 +107,7 @@ final class LivePanel: NSObject, NSTextFieldDelegate {
 
 	func shows(_ t: LiveTarget?) {
 		guard let t else { return }
+		if hidden { paused(false) }
 		outline.show(t)
 		switch t {
 		case .displays: sees.stringValue = "Sees every display"
@@ -114,13 +116,14 @@ final class LivePanel: NSObject, NSTextFieldDelegate {
 	}
 
 	func paused(_ yes: Bool) {
+		hidden = yes
 		set(yes ? "◐ Window hidden" : "● Listening", yes ? Panel.amber : Panel.blue)
 		foot.stringValue = yes ? "No picture is sent; the mic is still on" : "Esc twice ends"
 	}
 
 	func heard(_ s: String) { add(.user, s) }
-	func said(_ s: String) { set("● Answering", Panel.green); add(.gemini, s) }
-	func turn() { who = nil; if live.state == .live { set("● Listening", Panel.blue) } }
+	func said(_ s: String) { if !hidden { set("● Answering", Panel.green) }; add(.gemini, s) }
+	func turn() { who = nil; if live.state == .live, !hidden { set("● Listening", Panel.blue) } }
 
 	// MARK: Typing
 
