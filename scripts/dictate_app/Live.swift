@@ -2,7 +2,7 @@
 // you, and answers in voice and text. idle -> connecting -> live -> idle.
 //
 // Nothing is saved: no picture, no sound, no words, in files or in the log.
-// This file has no look of its own; what is shown hangs on the callbacks.
+// This file has no look of its own: LivePanel.swift shows it, through the callbacks.
 import AppKit
 import Carbon.HIToolbox
 
@@ -17,6 +17,9 @@ final class Live {
 	var onHeard: ((String) -> Void)?
 	var onSaid: ((String) -> Void)?
 	var onTurn: (() -> Void)?
+	var onTarget: ((LiveTarget) -> Void)? // changed during a session
+	var onPaused: ((Bool) -> Void)? // the window is off screen, so no picture goes out
+	private(set) var endedByUser = false
 	/// For tests only: what goes to Gemini and what comes back. The app never sets it.
 	enum Tape { case sent(Data), said(Data), picture(Int), interrupted }
 	var tape: ((Tape) -> Void)?
@@ -38,7 +41,7 @@ final class Live {
 		"""
 
 	init() {
-		esc.onDouble = { [weak self] in self?.end("Esc twice") }
+		esc.onDouble = { [weak self] in self?.end("Esc twice", byUser: true) }
 		voice.onMic = { [weak self] in if self?.useMic == true { self?.hear($0) } }
 		socket.onReady = { [weak self] in self?.connected() }
 		socket.onAudio = { [weak self] in self?.tape?(.said($0)); self?.voice.play($0) }
@@ -55,7 +58,7 @@ final class Live {
 	}
 
 	/// Shift + F14: start on the window in front, or end.
-	func toggle() { state == .idle ? start(nil) : end("the hotkey") }
+	func toggle() { state == .idle ? start(nil) : end("the hotkey", byUser: true) }
 
 	/// nil: the window in front. In a session this changes what Gemini sees.
 	func start(_ wanted: LiveTarget?, mic: Bool = true, speaker: Bool = true) {
@@ -64,7 +67,7 @@ final class Live {
 		}
 		target = t
 		missing = 0; failures = 0
-		if state != .idle { return }
+		if state != .idle { onTarget?(t); return }
 		guard CGPreflightScreenCaptureAccess() else { return refuse("no Screen Recording permission") }
 		let key = run("/bin/bash", ["-c", """
 			for f in "$@"; do [ -f "$f" ] && . "$f" >/dev/null 2>&1; done; printf %s "$GEMINI_API_KEY"
@@ -87,8 +90,9 @@ final class Live {
 	/// Sound from the mic, or from a file in tests: 16 kHz mono 16-bit.
 	func hear(_ d: Data) { tape?(.sent(d)); socket.send(audio: d) }
 
-	func end(_ why: String, failed: Bool = false) {
+	func end(_ why: String, failed: Bool = false, byUser: Bool = false) {
 		guard state != .idle else { return }
+		endedByUser = byUser
 		turn += 1
 		frames?.cancel(); frames = nil
 		socket.close()
@@ -136,7 +140,9 @@ final class Live {
 			if missing == 2, case .window(let w) = t, Date().timeIntervalSince(spaceChanged) > 4, !LiveScreen.putAway(w) {
 				return end("the window was closed")
 			}
+			if missing == 1 { onPaused?(true) }
 		case .frame(let d):
+			if missing > 0 { onPaused?(false) }
 			missing = 0
 			tape?(.picture(d.count))
 			socket.send(frame: d)
@@ -151,7 +157,7 @@ final class Live {
 	private func refuse(_ why: String) {
 		log("live: not started: \(why)")
 		sound("Basso")
-		onState?(state, why)
+		if state == .idle { endedByUser = false; onState?(state, why) }
 	}
 
 	private func go(_ s: State, _ why: String = "") {

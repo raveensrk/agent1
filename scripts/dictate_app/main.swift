@@ -22,7 +22,8 @@
 // main.swift holds dictation, the keys and the menu; Commander.swift runs a
 // command, Agent.swift is the Claude Code session, Panel.swift is the box.
 // Live.swift is a Gemini Live session, with LiveScreen.swift (pictures),
-// LiveVoice.swift (mic and speaker) and LiveSocket.swift (the connection).
+// LiveVoice.swift (mic and speaker), LiveSocket.swift (the connection),
+// LivePanel.swift (its box) and LiveOutline.swift (the blue glow).
 //
 // Env vars: DICTATE_CLOUD_MODEL (default google/gemini-3.8-flash),
 // DICTATE_CLAUDE (the claude program, default ~/.local/bin/claude),
@@ -426,8 +427,8 @@ if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].
 	print("""
 		usage: Dictate [-h|--help|help] [--command TEXT...]
 		       Dictate --live [--window ID|--displays] [--wav FILE]
-		               [--record DIR] [--speaker] [TEXT...]
-		       Dictate --live-frame FILE [--window ID|--displays]
+		               [--record DIR] [--speaker] [--panel] [TEXT...]
+		       Dictate --live-frame FILE [--window ID|--displays] [--panel]
 		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
 		F15 starts a spoken command, F15 again runs it with Claude Code.
 		Esc cancels while recording or transcribing, and stops a command.
@@ -437,6 +438,7 @@ if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].
 		                   or play FILE (16 kHz mono 16-bit wav) as speech, print, exit
 		--record DIR       with --live: save sent.wav and answer.wav, on one clock
 		--speaker          with --live: play the answers too
+		--panel            with --live: show the panel and the outline too
 		--live-frame FILE  save the one picture Gemini would get, and exit
 		--window ID        that window, not the front one; --displays: every display
 		example: Dictate --command "Open Calculator"
@@ -483,7 +485,7 @@ if CommandLine.arguments.dropFirst().first == "--command" {
 if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"].contains(mode) {
 	func die(_ s: String) -> Never { FileHandle.standardError.write(Data("Dictate: \(s)\n".utf8)); exit(1) }
 	var args = Array(CommandLine.arguments.dropFirst(2)), texts: [String] = []
-	var target: LiveTarget?, wavFile: String?, frameFile: String?, recordDir: String?, speaker = false
+	var target: LiveTarget?, wavFile: String?, frameFile: String?, recordDir: String?, speaker = false, box: LivePanel?
 	if mode == "--live-frame" {
 		guard !args.isEmpty, !args[0].hasPrefix("-") else { die("missing FILE") }
 		frameFile = args.removeFirst()
@@ -499,6 +501,7 @@ if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"
 			guard let f = args.first else { die("--wav needs a FILE") }
 			wavFile = f; args.removeFirst()
 		case "--speaker": speaker = true
+		case "--panel": box = LivePanel()
 		case "--record":
 			guard let d = args.first else { die("--record needs a DIR") }
 			recordDir = d; args.removeFirst()
@@ -510,8 +513,10 @@ if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"
 	setvbuf(stdout, nil, _IOLBF, 0)
 	if let frameFile {
 		guard let t = target ?? LiveScreen.frontWindow().map(LiveTarget.window) else { die("no window in front") }
+		box?.state(.connecting, ""); box?.shows(t) // on screen, to check they are not in the picture
 		Task {
 			do {
+				try await Task.sleep(for: .seconds(box == nil ? 0 : 1.5))
 				switch try await LiveScreen.look(t) {
 				case .frame(let d): try d.write(to: URL(fileURLWithPath: frameFile)); print(frameFile); exit(0)
 				case .hidden: die("the window is not on screen")
@@ -566,14 +571,16 @@ if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"
 		} catch { die("cannot record: \(error.localizedDescription)") }
 	}
 	func next() {
-		if !texts.isEmpty { let t = texts.removeFirst(); say("asked: \(t)"); return live.ask(t) }
+		if !texts.isEmpty { let t = texts.removeFirst(); say("asked: \(t)"); if let box { if !box.type(t) { die("the panel did not take the keyboard") } } else { live.ask(t) }; return }
 		ended = true
 		let left = speaker ? max(0, Double(back.samples.count) / 24000 - Date().timeIntervalSince(zero)) + 0.5 : 0
-		DispatchQueue.main.asyncAfter(deadline: .now() + left) { live.end("no more questions") }
+		DispatchQueue.main.asyncAfter(deadline: .now() + left) { live.end("no more questions", byUser: true) }
 	}
-	live.onHeard = { say("heard: \($0)") }
-	live.onSaid = { answer += $0 }
+	live.onHeard = { say("heard: \($0)"); box?.heard($0) }
+	live.onSaid = { answer += $0; box?.said($0) }
+	live.onPaused = { say($0 ? "paused" : "back"); box?.paused($0) }
 	live.onTurn = {
+		box?.turn()
 		speaking = false
 		guard !answer.isEmpty else { return }
 		say("answer: \(answer)"); answer = ""
@@ -582,7 +589,11 @@ if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"
 	}
 	live.onState = { state, why in
 		say("\(state.rawValue)\(why.isEmpty ? "" : ": \(why)")")
-		if state == .idle { saveTracks(); exit(ended ? 0 : 1) }
+		box?.state(state, why)
+		if state == .idle {
+			saveTracks()
+			DispatchQueue.main.asyncAfter(deadline: .now() + (box == nil ? 0 : 4)) { exit(ended ? 0 : 1) } // time to read the panel
+		}
 		guard state == .live else { return }
 		if sound.isEmpty { return next() }
 		Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { t in // as fast as a mic
@@ -592,7 +603,7 @@ if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"
 	}
 	signal(SIGUSR1, SIG_IGN)
 	let press = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-	press.setEventHandler { live.end("Esc twice") }
+	press.setEventHandler { live.end("Esc twice", byUser: true) }
 	press.resume()
 	DispatchQueue.main.async { live.start(target, mic: false, speaker: speaker) }
 	app.run()
@@ -641,7 +652,7 @@ final class Actions: NSObject, NSMenuItemValidation {
 
 	@objc func shareWindow() { live.start(nil) }
 	@objc func shareDisplays() { live.start(.displays) }
-	@objc func endLive() { live.end("the menu") }
+	@objc func endLive() { live.end("the menu", byUser: true) }
 
 	@objc func toggleAsk(_ m: NSMenuItem) {
 		askBeforeDelete.toggle()
@@ -683,8 +694,15 @@ for (title, action) in [("Show Gemini the Front Window", #selector(Actions.share
 	m.target = actions
 	menu.addItem(m)
 }
-live.onState = { state, _ in // the icon shows that Gemini sees and hears
+let livePanel = LivePanel()
+live.onHeard = livePanel.heard
+live.onSaid = livePanel.said
+live.onTurn = livePanel.turn
+live.onTarget = livePanel.shows
+live.onPaused = livePanel.paused
+live.onState = { state, why in // the icon shows that Gemini sees and hears
 	item.button?.image = NSImage(systemSymbolName: state == .idle ? "mic" : "eye.fill", accessibilityDescription: "Dictate")
+	livePanel.state(state, why)
 	if state == .connecting { controller.recorder.close() } // one engine on the mic at a time
 }
 let ask = NSMenuItem(title: "Ask Before Deleting", action: #selector(Actions.toggleAsk), keyEquivalent: "")

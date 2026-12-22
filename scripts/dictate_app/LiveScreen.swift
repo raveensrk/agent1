@@ -25,6 +25,18 @@ enum LiveScreen {
 		}?[kCGWindowNumber as String] as? CGWindowID
 	}
 
+	/// Where the window is on screen, counted from the bottom as AppKit does; nil when it is not shown.
+	static func frame(_ id: CGWindowID) -> CGRect? {
+		guard let w = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+			w[kCGWindowIsOnscreen as String] as? Bool == true, let dict = w[kCGWindowBounds as String] as? NSDictionary,
+			let b = CGRect(dictionaryRepresentation: dict), let main = NSScreen.screens.first else { return nil }
+		return CGRect(x: b.minX, y: main.frame.height - b.maxY, width: b.width, height: b.height)
+	}
+
+	static func appName(_ id: CGWindowID) -> String? {
+		(CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first?[kCGWindowOwnerName as String] as? String
+	}
+
 	/// The window's app is hidden or has a minimized window, so it can come back.
 	static func putAway(_ id: CGWindowID) -> Bool {
 		guard let w = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]])?
