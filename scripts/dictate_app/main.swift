@@ -2,6 +2,10 @@
 // Press F15 to speak a command instead: after a 3 second countdown a hidden
 // Claude Code session carries it out, and a small panel shows how it goes.
 //
+// Press Shift + F14 for Gemini Live: it sees the window in front, hears you and
+// answers by voice, until Shift + F14 again or two quick Escs. Nothing of a
+// session is saved. The keys for dictation and commands rest meanwhile.
+//
 // Esc cancels: while recording, nothing is sent; while transcribing, nothing
 // is pasted. Esc is taken only during those two states. The menu's "Delete
 // Recordings and Logs…" moves every clip and the log to the Trash.
@@ -17,15 +21,20 @@
 //
 // main.swift holds dictation, the keys and the menu; Commander.swift runs a
 // command, Agent.swift is the Claude Code session, Panel.swift is the box.
+// Live.swift is a Gemini Live session, with LiveScreen.swift (pictures),
+// LiveVoice.swift (mic and speaker) and LiveSocket.swift (the connection).
 //
 // Env vars: DICTATE_CLOUD_MODEL (default google/gemini-3.8-flash),
-// DICTATE_CLAUDE (the claude program, default ~/.local/bin/claude).
-// Files: key from ~/dot_local/config/api_keys.sh (OPENROUTER_API_KEY);
+// DICTATE_CLAUDE (the claude program, default ~/.local/bin/claude),
+// DICTATE_LIVE_MODEL (default gemini-live-1).
+// Files: keys from ~/dot_local/config/api_keys.sh (OPENROUTER_API_KEY, and
+// GEMINI_API_KEY for Gemini Live, which also looks in api_key.sh beside it);
 // models in ~/.local/share/whisper/; clips in ~/.local/share/dictate/clips/
 // (newest 100, wav + txt); log in ~/Library/Logs/dictate.log; a command's
 // scratch files in ~/tmp/dictate, moved to the Trash with its session.
 // Needs: Microphone and Accessibility permission (Accessibility pastes), and
-// Screen Recording for commands. Commands need the internet; F14 does not.
+// Screen Recording for commands and Gemini Live. Both need the internet; F14
+// does not.
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
@@ -134,13 +143,13 @@ final class Recorder {
 	}
 }
 
-func wav(_ s: [Int16]) -> Data {
+func wav(_ s: [Int16], rate: UInt32 = 16000) -> Data {
 	var d = Data()
 	func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
 	let bytes = UInt32(s.count * 2)
 	d.append(contentsOf: Array("RIFF".utf8)); put(36 + bytes)
 	d.append(contentsOf: Array("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1))
-	put(UInt32(16000)); put(UInt32(32000)); put(UInt16(2)); put(UInt16(16))
+	put(rate); put(rate * 2); put(UInt16(2)); put(UInt16(16))
 	d.append(contentsOf: Array("data".utf8)); put(bytes)
 	s.withUnsafeBytes { d.append(contentsOf: $0) }
 	return d
@@ -305,6 +314,7 @@ final class Controller {
 
 	/// F14, or F15 for a command. Either key ends a recording.
 	func toggle(command asCommand: Bool = false) {
+		guard live.state == .idle else { sound("Basso"); return } // Gemini Live has the mic
 		switch state {
 		case .idle:
 			if asCommand, !commander.ready { sound("Basso"); return }
@@ -415,18 +425,29 @@ func escKey(on: Bool) {
 if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].contains($0) }) {
 	print("""
 		usage: Dictate [-h|--help|help] [--command TEXT...]
+		       Dictate --live [--window ID|--displays] [--wav FILE]
+		               [--record DIR] [--speaker] [TEXT...]
+		       Dictate --live-frame FILE [--window ID|--displays]
 		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
 		F15 starts a spoken command, F15 again runs it with Claude Code.
 		Esc cancels while recording or transcribing, and stops a command.
+		Shift+F14 starts Gemini Live on the front window; again, or Esc twice, ends it.
 		--command TEXT...  run each TEXT as if it was spoken, print the steps, exit
+		--live             test Gemini Live without the mic: ask each TEXT,
+		                   or play FILE (16 kHz mono 16-bit wav) as speech, print, exit
+		--record DIR       with --live: save sent.wav and answer.wav, on one clock
+		--speaker          with --live: play the answers too
+		--live-frame FILE  save the one picture Gemini would get, and exit
+		--window ID        that window, not the front one; --displays: every display
 		example: Dictate --command "Open Calculator"
-		Env: DICTATE_CLOUD_MODEL, DICTATE_CLAUDE. Log: ~/Library/Logs/dictate.log
+		Env: DICTATE_CLOUD_MODEL, DICTATE_CLAUDE, DICTATE_LIVE_MODEL. Log: ~/Library/Logs/dictate.log
 		""")
 	exit(0)
 }
 
 let controller = Controller()
 let commander = Commander()
+let live = Live()
 signal(SIGPIPE, SIG_IGN) // a closed session must not take the app with it
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
@@ -457,13 +478,139 @@ if CommandLine.arguments.dropFirst().first == "--command" {
 	app.run()
 }
 
+// --live and --live-frame: the same path as a session, without the mic.
+// SIGUSR1 ends it the way two Escs do.
+if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"].contains(mode) {
+	func die(_ s: String) -> Never { FileHandle.standardError.write(Data("Dictate: \(s)\n".utf8)); exit(1) }
+	var args = Array(CommandLine.arguments.dropFirst(2)), texts: [String] = []
+	var target: LiveTarget?, wavFile: String?, frameFile: String?, recordDir: String?, speaker = false
+	if mode == "--live-frame" {
+		guard !args.isEmpty, !args[0].hasPrefix("-") else { die("missing FILE") }
+		frameFile = args.removeFirst()
+	}
+	while !args.isEmpty {
+		let a = args.removeFirst()
+		switch a {
+		case "--displays": target = .displays
+		case "--window":
+			guard let id = args.first.flatMap(CGWindowID.init) else { die("--window needs a window ID") }
+			target = .window(id); args.removeFirst()
+		case "--wav":
+			guard let f = args.first else { die("--wav needs a FILE") }
+			wavFile = f; args.removeFirst()
+		case "--speaker": speaker = true
+		case "--record":
+			guard let d = args.first else { die("--record needs a DIR") }
+			recordDir = d; args.removeFirst()
+		default:
+			if a.hasPrefix("--") { die("'\(a)' is not an option, see 'Dictate --help'") }
+			texts.append(a)
+		}
+	}
+	setvbuf(stdout, nil, _IOLBF, 0)
+	if let frameFile {
+		guard let t = target ?? LiveScreen.frontWindow().map(LiveTarget.window) else { die("no window in front") }
+		Task {
+			do {
+				switch try await LiveScreen.look(t) {
+				case .frame(let d): try d.write(to: URL(fileURLWithPath: frameFile)); print(frameFile); exit(0)
+				case .hidden: die("the window is not on screen")
+				case .gone: die("no such window")
+				}
+			} catch { die(error.localizedDescription) }
+		}
+		app.run()
+	}
+	var sound = Data()
+	if let wavFile {
+		guard let d = FileManager.default.contents(atPath: wavFile), let at = d.range(of: Data("data".utf8)),
+			d.count > at.upperBound + 4 else { die("cannot read \(wavFile)") }
+		sound = d[(at.upperBound + 4)...] + Data(count: 64000) // 2 s of silence: you stopped talking
+	}
+	guard !texts.isEmpty || !sound.isEmpty else { die("missing TEXT or --wav FILE") }
+	var answer = "", ended = false
+	let zero = Date()
+	func say(_ s: String) { print(String(format: "%6.2f  ", Date().timeIntervalSince(zero)) + s) }
+	/// Sound on the clock: a piece starts now, or when the one before it ends.
+	struct Track {
+		let rate: Int
+		var samples: [Int16] = []
+		mutating func add(_ d: Data, at t: TimeInterval) {
+			samples += [Int16](repeating: 0, count: max(0, Int(t * Double(rate)) - samples.count))
+			samples += d.withUnsafeBytes { raw in
+				(0..<d.count / 2).map { Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self)) }
+			}
+		}
+	}
+	var sent = Track(rate: 16000), back = Track(rate: 24000), speaking = false, cut = false
+	live.tape = { step in
+		let t = Date().timeIntervalSince(zero)
+		switch step {
+		case .sent(let d): sent.add(d, at: t)
+		case .said(let d):
+			if !speaking { speaking = true; say("voice starts") }
+			back.add(d, at: t)
+		case .picture(let n): say("picture, \(n / 1024) KB")
+		case .interrupted: // the speaker stops here
+			say("interrupted"); cut = true
+			back.samples = Array(back.samples.prefix(Int(t * 24000)))
+		}
+	}
+	func saveTracks() {
+		guard let recordDir else { return }
+		do {
+			try FileManager.default.createDirectory(atPath: recordDir, withIntermediateDirectories: true)
+			for (name, t) in [("sent", sent), ("answer", back)] {
+				try wav(t.samples, rate: UInt32(t.rate)).write(to: URL(fileURLWithPath: "\(recordDir)/\(name).wav"))
+			}
+		} catch { die("cannot record: \(error.localizedDescription)") }
+	}
+	func next() {
+		if !texts.isEmpty { let t = texts.removeFirst(); say("asked: \(t)"); return live.ask(t) }
+		ended = true
+		let left = speaker ? max(0, Double(back.samples.count) / 24000 - Date().timeIntervalSince(zero)) + 0.5 : 0
+		DispatchQueue.main.asyncAfter(deadline: .now() + left) { live.end("no more questions") }
+	}
+	live.onHeard = { say("heard: \($0)") }
+	live.onSaid = { answer += $0 }
+	live.onTurn = {
+		speaking = false
+		guard !answer.isEmpty else { return }
+		say("answer: \(answer)"); answer = ""
+		if cut { cut = false; return } // the answer to what cut in comes next
+		next()
+	}
+	live.onState = { state, why in
+		say("\(state.rawValue)\(why.isEmpty ? "" : ": \(why)")")
+		if state == .idle { saveTracks(); exit(ended ? 0 : 1) }
+		guard state == .live else { return }
+		if sound.isEmpty { return next() }
+		Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { t in // as fast as a mic
+			live.hear(Data(sound.prefix(3200))); sound = Data(sound.dropFirst(3200))
+			if sound.isEmpty { t.invalidate() }
+		}
+	}
+	signal(SIGUSR1, SIG_IGN)
+	let press = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+	press.setEventHandler { live.end("Esc twice") }
+	press.resume()
+	DispatchQueue.main.async { live.start(target, mic: false, speaker: speaker) }
+	app.run()
+}
+
 var hotKey: EventHotKeyRef?
 var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
 InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
 	var hid = EventHotKeyID()
 	GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
 		nil, MemoryLayout<EventHotKeyID>.size, nil, &hid)
-	DispatchQueue.main.async { hid.id == 2 ? controller.cancel() : controller.toggle(command: hid.id == 3) }
+	DispatchQueue.main.async {
+		switch hid.id {
+		case 2: controller.cancel()
+		case 4: live.state != .idle || liveReady() ? live.toggle() : sound("Basso")
+		default: controller.toggle(command: hid.id == 3)
+		}
+	}
 	return noErr
 }, 1, &spec, nil, nil)
 let hk = RegisterEventHotKey(UInt32(kVK_F14), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 1),
@@ -473,12 +620,28 @@ var commandKey: EventHotKeyRef?
 let ck = RegisterEventHotKey(UInt32(kVK_F15), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 3),
 	GetApplicationEventTarget(), 0, &commandKey)
 if ck != noErr { log("F15 hotkey not registered: \(ck)") }
+var liveKey: EventHotKeyRef?
+let lk = RegisterEventHotKey(UInt32(kVK_F14), UInt32(shiftKey), EventHotKeyID(signature: OSType(0x4443_5454), id: 4),
+	GetApplicationEventTarget(), 0, &liveKey)
+if lk != noErr { log("Shift + F14 hotkey not registered: \(lk)") }
+
+/// Gemini Live may take the mic and Esc: no dictation and no command is running.
+func liveReady() -> Bool { controller.state == .idle && [.idle, .done, .failed].contains(commander.state) }
 
 /// Menu actions. Off while recording or transcribing; the switch also while a command runs.
 final class Actions: NSObject, NSMenuItemValidation {
 	func validateMenuItem(_ m: NSMenuItem) -> Bool {
-		controller.state == .idle && (m.action != #selector(toggleAsk) || [.idle, .done, .failed].contains(commander.state))
+		switch m.action {
+		case #selector(endLive): return live.state != .idle
+		case #selector(shareWindow), #selector(shareDisplays): return live.state != .idle || liveReady()
+		case #selector(toggleAsk): return liveReady()
+		default: return controller.state == .idle
+		}
 	}
+
+	@objc func shareWindow() { live.start(nil) }
+	@objc func shareDisplays() { live.start(.displays) }
+	@objc func endLive() { live.end("the menu") }
 
 	@objc func toggleAsk(_ m: NSMenuItem) {
 		askBeforeDelete.toggle()
@@ -513,6 +676,17 @@ item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: 
 let menu = NSMenu()
 menu.addItem(NSMenuItem(title: "Dictate: press F14, Esc cancels", action: nil, keyEquivalent: ""))
 menu.addItem(NSMenuItem(title: "Command: press F15, Esc stops", action: nil, keyEquivalent: ""))
+menu.addItem(NSMenuItem(title: "Gemini Live: press Shift + F14, Esc twice ends", action: nil, keyEquivalent: ""))
+for (title, action) in [("Show Gemini the Front Window", #selector(Actions.shareWindow)),
+	("Show Gemini Every Display", #selector(Actions.shareDisplays)), ("End Gemini Live", #selector(Actions.endLive))] {
+	let m = NSMenuItem(title: title, action: action, keyEquivalent: "")
+	m.target = actions
+	menu.addItem(m)
+}
+live.onState = { state, _ in // the icon shows that Gemini sees and hears
+	item.button?.image = NSImage(systemSymbolName: state == .idle ? "mic" : "eye.fill", accessibilityDescription: "Dictate")
+	if state == .connecting { controller.recorder.close() } // one engine on the mic at a time
+}
 let ask = NSMenuItem(title: "Ask Before Deleting", action: #selector(Actions.toggleAsk), keyEquivalent: "")
 ask.target = actions
 ask.state = askBeforeDelete ? .on : .off

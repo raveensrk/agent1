@@ -15,6 +15,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Dictate records your voice while dictation is on, to turn it into text.</string>
+	<string>Dictate records your voice while dictation is on, to turn it into text, and sends it to Gemini while Gemini Live is on.</string>
 </dict>
 </plist>
