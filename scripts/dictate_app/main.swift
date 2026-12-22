@@ -48,7 +48,9 @@ let keyFile = home + "/dot_local/config/api_keys.sh"
 let whisperModel = home + "/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin"
 let vadModel = home + "/.local/share/whisper/ggml-silero-v5.1.2.bin"
 let ollamaModel = "qwen3:14b"
-let clipsDir = home + "/.local/share/dictate/clips"
+/// A test keeps its clips apart, so it never pushes out a real one.
+let clipsDir = CommandLine.arguments.dropFirst().first == "--dictate"
+	? NSTemporaryDirectory() + "dictate-test-\(getpid())" : home + "/.local/share/dictate/clips"
 let logFile = home + "/Library/Logs/dictate.log"
 let warmSeconds: TimeInterval = 300 // mic stays open this long after a use
 let keepClips = 100
@@ -82,6 +84,7 @@ final class Recorder {
 	private var live = false // a non-zero sample arrived since start
 	private var idle: Timer?
 	var onLive: (() -> Void)?
+	var clip: [Int16]? // for tests: this in place of the mic
 
 	init() {
 		// A device change (AirPods on or off) stops the engine: rebuild on next start.
@@ -91,6 +94,7 @@ final class Recorder {
 
 	func start() throws {
 		idle?.invalidate()
+		if let clip { samples = clip; return }
 		lock.lock(); samples = []; live = false; recording = true; lock.unlock()
 		guard !engine.isRunning else { return }
 		let input = engine.inputNode
@@ -154,6 +158,13 @@ func wav(_ s: [Int16], rate: UInt32 = 16000) -> Data {
 	d.append(contentsOf: Array("data".utf8)); put(bytes)
 	s.withUnsafeBytes { d.append(contentsOf: $0) }
 	return d
+}
+
+/// The sound in a 16-bit wav file, as it lies there.
+func sound(inWav path: String) -> Data? {
+	guard let d = FileManager.default.contents(atPath: path), let at = d.range(of: Data("data".utf8)),
+		d.count > at.upperBound + 4 else { return nil }
+	return Data(d[(at.upperBound + 4)...])
 }
 
 // MARK: - Speech to text
@@ -310,6 +321,7 @@ final class Controller {
 	private var run = 0 // bumped on cancel, so a late transcript is dropped
 	let recorder = Recorder()
 	let overlay = Overlay()
+	var onText: ((String?, String) -> Void)? // for tests: gets the text, so nothing is pasted
 
 	init() { recorder.onLive = { [weak self] in if self?.state == .recording { sound("Tink") } } }
 
@@ -372,7 +384,7 @@ final class Controller {
 			escKey(on: false)
 			self.overlay.hide()
 			self.state = .idle
-			if command { commander.heard(text) } else if let text { paste(text + " ") } else { sound("Basso") }
+			if let f = self.onText { f(text, via) } else if command { commander.heard(text) } else if let text { paste(text + " ") } else { sound("Basso") }
 		}
 	}
 
@@ -426,6 +438,7 @@ func escKey(on: Bool) {
 if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].contains($0) }) {
 	print("""
 		usage: Dictate [-h|--help|help] [--command TEXT...]
+		       Dictate --dictate FILE
 		       Dictate --live [--window ID|--displays] [--wav FILE]
 		               [--record DIR] [--speaker] [--panel] [TEXT...]
 		       Dictate --live-frame FILE [--window ID|--displays] [--panel]
@@ -434,6 +447,8 @@ if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].
 		Esc cancels while recording or transcribing, and stops a command.
 		Shift+F14 starts Gemini Live on the front window; again, or Esc twice, ends it.
 		--command TEXT...  run each TEXT as if it was spoken, print the steps, exit
+		--dictate FILE     dictate FILE (16 kHz mono 16-bit wav) in place of the mic,
+		                   print the text and exit; nothing is pasted
 		--live             test Gemini Live without the mic: ask each TEXT,
 		                   or play FILE (16 kHz mono 16-bit wav) as speech, print, exit
 		--record DIR       with --live: save sent.wav and answer.wav, on one clock
@@ -477,6 +492,24 @@ if CommandLine.arguments.dropFirst().first == "--command" {
 	press.setEventHandler { commander.cancel() }
 	press.resume()
 	DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { commander.heard(texts.removeFirst()) }
+	app.run()
+}
+
+// --dictate: the same path as F14, F14, with a voice clip in place of the mic.
+if CommandLine.arguments.dropFirst().first == "--dictate" {
+	guard let path = CommandLine.arguments.dropFirst(2).first, let d = sound(inWav: path) else {
+		FileHandle.standardError.write(Data("Dictate: missing FILE, or not a wav\n".utf8)); exit(1)
+	}
+	controller.recorder.clip = d.withUnsafeBytes { raw in
+		(0..<d.count / 2).map { Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self)) }
+	}
+	controller.onText = { text, via in
+		print("\(via): \(text ?? "no text")")
+		try? FileManager.default.removeItem(atPath: clipsDir)
+		exit(text == nil ? 1 : 0)
+	}
+	DispatchQueue.main.async { controller.toggle() }
+	DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { controller.toggle() }
 	app.run()
 }
 
@@ -528,9 +561,8 @@ if let mode = CommandLine.arguments.dropFirst().first, ["--live", "--live-frame"
 	}
 	var sound = Data()
 	if let wavFile {
-		guard let d = FileManager.default.contents(atPath: wavFile), let at = d.range(of: Data("data".utf8)),
-			d.count > at.upperBound + 4 else { die("cannot read \(wavFile)") }
-		sound = d[(at.upperBound + 4)...] + Data(count: 64000) // 2 s of silence: you stopped talking
+		guard let d = Dictate.sound(inWav: wavFile) else { die("cannot read \(wavFile)") }
+		sound = d + Data(count: 64000) // 2 s of silence: you stopped talking
 	}
 	guard !texts.isEmpty || !sound.isEmpty else { die("missing TEXT or --wav FILE") }
 	var answer = "", ended = false
