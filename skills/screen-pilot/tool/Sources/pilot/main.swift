@@ -139,6 +139,10 @@ let commands: [Cmd] = [
         }
         if shown == 0, let name = args.pos.first { throw PilotError("no window of '\(name)' is on screen") }
     },
+    Cmd(name: "spaces", usage: "", summary: "List every desktop (Space) on every display, hidden ones too, with the apps open on it.",
+        example: "pilot spaces") { _ in
+        for space in try spaces() { print(space.line) }
+    },
     Cmd(name: "activate", usage: "APP", summary: "Bring an app to the front.",
         example: "pilot activate Freeform") { args in
         try activate(try args.text(0, "APP"))
