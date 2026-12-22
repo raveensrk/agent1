@@ -41,14 +41,13 @@ in this folder, and run `tool/.build/release/pilot`.
 1. Read [learned.md](learned.md): what past runs found out about each
    app.
 2. Survey the whole workspace before touching the target. Run
-   `pilot screens` and `pilot windows`. Inspect the full visible area
-   of every connected display, not just the active window. Inventory
-   every macOS desktop (Space), including full-screen Spaces, on every
-   display. Use Mission Control if needed for this survey only; do not
-   move, open, close or edit task windows while surveying. Restore the
-   original Space afterward. `pilot windows` alone does not show all
-   Spaces. If you cannot inspect a display or Space, stop and report
-   what is missing before taking any task action.
+   `pilot screens`, `pilot windows` and `pilot spaces`: together they list
+   every display, each window on screen, and every macOS desktop (Space),
+   hidden and full-screen ones too. Take no picture for the survey; it
+   would show private content. Do not move, open, close or edit task
+   windows while surveying. Only if `pilot spaces` fails, look in Mission
+   Control and restore the original Space afterward; if that fails too,
+   stop and report what is missing before taking any task action.
 3. Record the starting layout: active display and Space, front app,
    target window and other window positions. Inspect only layout and
    relevant controls; do not read or save unrelated private content.
