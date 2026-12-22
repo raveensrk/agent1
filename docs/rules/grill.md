@@ -44,8 +44,9 @@ Question types to pick from:
 
 Other question types can also be used if they fit the context.
 
-1. Ask one question at a time.
-2. Prefer an MCQ, with the option you recommend marked "(recommended)".
+1. In every reply, ask at most one question and wait for the answer.
+2. Ask yes/no only for one named action. For alternatives, use a lettered
+   MCQ, with the option you recommend marked "(recommended)".
 3. In an MCQ, label the choices A, B, C, D, and only the choices: the
    user answers with the letter.
 4. Ask for one decision only. Do not combine separate confirmations in
