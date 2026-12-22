@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh - build Dictate.app from main.swift and install it.
+# install.sh - build Dictate.app from the Swift files here and install it.
 #
 # Dry run by default: prints what it would do and writes nothing. With
 # --apply it builds, replaces the bundle in place, signs it and starts
@@ -24,13 +24,13 @@ done
 src=$(cd "$(dirname "$0")" && pwd)
 app="$dest/Dictate.app"
 if ((!apply)); then
-	echo "would build $src/main.swift"
+	echo "would build $src/*.swift"
 	echo "would install $app (and start it)"
 	exit 0
 fi
 
 build=$(mktemp -d "$HOME/tmp/dictate-build.XXXX")
-swiftc -O -o "$build/Dictate" "$src/main.swift"
+swiftc -O -o "$build/Dictate" "$src"/*.swift
 mkdir -p "$app/Contents/MacOS"
 cp "$src/Info.plist" "$app/Contents/Info.plist"
 cp "$build/Dictate" "$app/Contents/MacOS/Dictate" # replace in place, never move the bundle

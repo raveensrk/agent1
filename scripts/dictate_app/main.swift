@@ -1,4 +1,7 @@
 // Dictate - press F14 to talk, F14 again to paste the text. Menu bar app.
+// Press F15 to speak a command instead: after a 3 second countdown a hidden
+// Claude Code session carries it out, and a small panel shows how it goes.
+//
 // Esc cancels: while recording, nothing is sent; while transcribing, nothing
 // is pasted. Esc is taken only during those two states. The menu's "Delete
 // Recordings and Logs…" moves every clip and the log to the Trash.
@@ -12,11 +15,16 @@
 // instant (Bluetooth mics such as AirPods take ~2 s to wake). While it is
 // open, AirPods play in call quality. The Tink sound means: talk now.
 //
-// Env vars: DICTATE_CLOUD_MODEL (default google/gemini-3.8-flash).
+// main.swift holds dictation, the keys and the menu; Commander.swift runs a
+// command, Agent.swift is the Claude Code session, Panel.swift is the box.
+//
+// Env vars: DICTATE_CLOUD_MODEL (default google/gemini-3.8-flash),
+// DICTATE_CLAUDE (the claude program, default ~/.local/bin/claude).
 // Files: key from ~/dot_local/config/api_keys.sh (OPENROUTER_API_KEY);
 // models in ~/.local/share/whisper/; clips in ~/.local/share/dictate/clips/
 // (newest 100, wav + txt); log in ~/Library/Logs/dictate.log.
-// Needs: Microphone and Accessibility permission (Accessibility pastes).
+// Needs: Microphone and Accessibility permission (Accessibility pastes), and
+// Screen Recording for commands. Commands need the internet; F14 does not.
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
@@ -287,25 +295,31 @@ final class Overlay {
 final class Controller {
 	enum State { case idle, recording, busy }
 	private(set) var state = State.idle
+	private var command = false // this recording is a command, not text to paste
 	private var run = 0 // bumped on cancel, so a late transcript is dropped
 	let recorder = Recorder()
 	let overlay = Overlay()
 
 	init() { recorder.onLive = { [weak self] in if self?.state == .recording { sound("Tink") } } }
 
-	func toggle() {
+	/// F14, or F15 for a command. Either key ends a recording.
+	func toggle(command asCommand: Bool = false) {
 		switch state {
 		case .idle:
+			if asCommand, !commander.ready { sound("Basso"); return }
 			do { try recorder.start() } catch {
 				log("mic: \(error)"); sound("Basso"); return
 			}
 			state = .recording
+			command = asCommand
+			if command { commander.listening() }
 			escKey(on: true)
 			overlay.show(busy: false)
 		case .recording:
 			let samples = recorder.stop()
 			state = .busy
 			overlay.show(busy: true)
+			if command { commander.transcribing() }
 			sound("Pop")
 			let id = run
 			DispatchQueue.global(qos: .userInitiated).async { self.finish(samples, id) }
@@ -321,11 +335,13 @@ final class Controller {
 		state = .idle
 		escKey(on: false)
 		overlay.hide()
+		if command { commander.dropped() }
 		sound("Funk")
 		log("cancelled")
 	}
 
 	private func finish(_ samples: [Int16], _ id: Int) {
+		let command = self.command
 		var text: String?, raw: String?, via = "none"
 		let audio = wav(samples)
 		let ts = DateFormatter.stamp.string(from: Date())
@@ -334,7 +350,7 @@ final class Controller {
 		try? audio.write(to: URL(fileURLWithPath: path))
 		if samples.count >= 16000 / 3 { // under 1/3 s of sound is a miss, not speech
 			text = cloud(audio); via = "cloud"
-			if text == nil { (raw, text) = local(path); via = "local" }
+			if text == nil, !command { (raw, text) = local(path); via = "local" }
 		}
 		let note = "via: \(via)\nwhisper: \(raw ?? "")\nfinal: \(text ?? "")\n"
 		try? note.write(toFile: "\(clipsDir)/\(ts).txt", atomically: true, encoding: .utf8)
@@ -344,7 +360,7 @@ final class Controller {
 			escKey(on: false)
 			self.overlay.hide()
 			self.state = .idle
-			if let text { paste(text + " ") } else { sound("Basso") }
+			if command { commander.heard(text) } else if let text { paste(text + " ") } else { sound("Basso") }
 		}
 	}
 
@@ -397,17 +413,48 @@ func escKey(on: Bool) {
 
 if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].contains($0) }) {
 	print("""
-		usage: Dictate [-h|--help|help]
+		usage: Dictate [-h|--help|help] [--command TEXT...]
 		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
-		Esc cancels while recording or transcribing.
-		Env: DICTATE_CLOUD_MODEL. Log: ~/Library/Logs/dictate.log
+		F15 starts a spoken command, F15 again runs it with Claude Code.
+		Esc cancels while recording or transcribing, and stops a command.
+		--command TEXT...  run each TEXT as if it was spoken, print the steps, exit
+		example: Dictate --command "Open Calculator"
+		Env: DICTATE_CLOUD_MODEL, DICTATE_CLAUDE. Log: ~/Library/Logs/dictate.log
 		""")
 	exit(0)
 }
 
 let controller = Controller()
+let commander = Commander()
+signal(SIGPIPE, SIG_IGN) // a closed session must not take the app with it
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+
+// --command: the same path as a spoken command, from the words on. A TEXT that
+// comes while a question is open is its spoken answer. SIGUSR1 presses Esc.
+if CommandLine.arguments.dropFirst().first == "--command" {
+	var texts = Array(CommandLine.arguments.dropFirst(2))
+	guard !texts.isEmpty else {
+		FileHandle.standardError.write(Data("Dictate: missing TEXT\n".utf8)); exit(1)
+	}
+	setvbuf(stdout, nil, _IOLBF, 0)
+	var failed = false
+	commander.onState = { state, detail in
+		print("\(state.rawValue): \(detail)")
+		if state == .failed { failed = true }
+		guard [.done, .failed, .question, .permission].contains(state) else { return }
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+			if !texts.isEmpty { commander.heard(texts.removeFirst()) }
+			else if state == .done || state == .failed { commander.quit(); exit(failed ? 1 : 0) }
+		}
+	}
+	signal(SIGUSR1, SIG_IGN)
+	let press = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+	press.setEventHandler { commander.cancel() }
+	press.resume()
+	DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { commander.heard(texts.removeFirst()) }
+	app.run()
+}
 
 var hotKey: EventHotKeyRef?
 var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -415,12 +462,16 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
 	var hid = EventHotKeyID()
 	GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
 		nil, MemoryLayout<EventHotKeyID>.size, nil, &hid)
-	DispatchQueue.main.async { hid.id == 2 ? controller.cancel() : controller.toggle() }
+	DispatchQueue.main.async { hid.id == 2 ? controller.cancel() : controller.toggle(command: hid.id == 3) }
 	return noErr
 }, 1, &spec, nil, nil)
 let hk = RegisterEventHotKey(UInt32(kVK_F14), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 1),
 	GetApplicationEventTarget(), 0, &hotKey)
 if hk != noErr { log("F14 hotkey not registered: \(hk)") }
+var commandKey: EventHotKeyRef?
+let ck = RegisterEventHotKey(UInt32(kVK_F15), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 3),
+	GetApplicationEventTarget(), 0, &commandKey)
+if ck != noErr { log("F15 hotkey not registered: \(ck)") }
 
 /// Menu actions. Delete is off while recording or transcribing.
 final class Actions: NSObject, NSMenuItemValidation {
@@ -451,6 +502,7 @@ let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Dictate")
 let menu = NSMenu()
 menu.addItem(NSMenuItem(title: "Dictate: press F14, Esc cancels", action: nil, keyEquivalent: ""))
+menu.addItem(NSMenuItem(title: "Command: press F15, Esc stops", action: nil, keyEquivalent: ""))
 let del = NSMenuItem(title: "Delete Recordings and Logs…", action: #selector(Actions.deleteAll), keyEquivalent: "")
 del.target = actions
 menu.addItem(del)
@@ -459,5 +511,6 @@ item.menu = menu
 
 // Ask for Accessibility (needed to paste) once, at launch.
 _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() } // commands look at the screen
 log("started, cloud model \(cloudModel)")
 app.run()
