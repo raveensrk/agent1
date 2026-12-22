@@ -4,11 +4,11 @@
 import AppKit
 
 /// Takes the keyboard for typing without bringing Dictate to the front.
-private final class KeyPanel: NSPanel {
+final class KeyPanel: NSPanel {
 	override var canBecomeKey: Bool { true }
 }
 
-private final class DragView: NSView {
+final class DragView: NSView {
 	var click: (() -> Void)?
 	override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 	override var mouseDownCanMoveWindow: Bool { true }

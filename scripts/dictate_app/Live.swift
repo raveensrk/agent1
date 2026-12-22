@@ -69,9 +69,7 @@ final class Live {
 		missing = 0; failures = 0
 		if state != .idle { onTarget?(t); return }
 		guard CGPreflightScreenCaptureAccess() else { return refuse("no Screen Recording permission") }
-		let key = run("/bin/bash", ["-c", """
-			for f in "$@"; do [ -f "$f" ] && . "$f" >/dev/null 2>&1; done; printf %s "$GEMINI_API_KEY"
-			""", "_", home + "/dot_local/config/api_key.sh", keyFile])
+		let key = geminiKey()
 		guard !key.isEmpty else { return refuse("no GEMINI_API_KEY in \(keyFile)") }
 		useMic = mic; useSpeaker = speaker
 		turn += 1

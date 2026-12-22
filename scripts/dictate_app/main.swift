@@ -1,10 +1,11 @@
 // Dictate - press F14 to talk, F14 again to paste the text. Menu bar app.
-// Press F15 to speak a command instead: after a 3 second countdown a hidden
-// Claude Code session carries it out, and a small panel shows how it goes.
+// Press F15 for Autopilot: you talk, and it works on the screen with the real
+// mouse and keyboard, until F15 again or two quick Escs. Nothing runs in the
+// background. So far it does apps and windows.
 //
 // Press Shift + F14 for Gemini Live: it sees the window in front, hears you and
 // answers by voice, until Shift + F14 again or two quick Escs. Nothing of a
-// session is saved. The keys for dictation and commands rest meanwhile.
+// session is saved. Only one of the three uses the mic at a time.
 //
 // Esc cancels: while recording, nothing is sent; while transcribing, nothing
 // is pasted. Esc is taken only during those two states. The menu's "Delete
@@ -19,23 +20,24 @@
 // instant (Bluetooth mics such as AirPods take ~2 s to wake). While it is
 // open, AirPods play in call quality. The Tink sound means: talk now.
 //
-// main.swift holds dictation, the keys and the menu; Commander.swift runs a
-// command, Agent.swift is the Claude Code session, Panel.swift is the box.
+// main.swift holds dictation, the keys and the menu. Autopilot.swift is an
+// Autopilot session, with PilotMind.swift (the model), PilotEyes.swift (names of
+// windows), PilotHands.swift (mouse and keys), PilotPanel.swift (its box) and
+// PilotMarks.swift (what it draws on the screen).
 // Live.swift is a Gemini Live session, with LiveScreen.swift (pictures),
 // LiveVoice.swift (mic and speaker), LiveSocket.swift (the connection),
 // LivePanel.swift (its box) and LiveOutline.swift (the blue glow).
 //
 // Env vars: DICTATE_CLOUD_MODEL (default google/gemini-3.8-flash),
-// DICTATE_CLAUDE (the claude program, default ~/.local/bin/claude),
+// DICTATE_PILOT_MODEL (default gemini-3.6-flash, on Google's own service),
 // DICTATE_LIVE_MODEL (default gemini-live-1).
 // Files: keys from ~/dot_local/config/api_keys.sh (OPENROUTER_API_KEY, and
-// GEMINI_API_KEY for Gemini Live, which also looks in api_key.sh beside it);
+// GEMINI_API_KEY for Autopilot and Gemini Live, also in api_key.sh beside it);
 // models in ~/.local/share/whisper/; clips in ~/.local/share/dictate/clips/
-// (newest 100, wav + txt); log in ~/Library/Logs/dictate.log; a command's
-// scratch files in ~/tmp/dictate, moved to the Trash with its session.
-// Needs: Microphone and Accessibility permission (Accessibility pastes), and
-// Screen Recording for commands and Gemini Live. Both need the internet; F14
-// does not.
+// (newest 100, wav + txt); log in ~/Library/Logs/dictate.log.
+// Needs: Microphone and Accessibility permission, and Screen Recording for
+// Gemini Live and for window titles in Autopilot. Those two need the internet;
+// F14 does not.
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
@@ -324,7 +326,6 @@ final class Overlay {
 final class Controller {
 	enum State { case idle, recording, busy }
 	private(set) var state = State.idle
-	private var command = false // this recording is a command, not text to paste
 	private var run = 0 // bumped on cancel, so a late transcript is dropped
 	let recorder = Recorder()
 	let overlay = Overlay()
@@ -332,25 +333,21 @@ final class Controller {
 
 	init() { recorder.onLive = { [weak self] in if self?.state == .recording { sound("Tink") } } }
 
-	/// F14, or F15 for a command. Either key ends a recording.
-	func toggle(command asCommand: Bool = false) {
-		guard live.state == .idle else { sound("Basso"); return } // Gemini Live has the mic
+	/// F14.
+	func toggle() {
+		guard live.state == .idle, !pilot.on else { sound("Basso"); return } // they have the mic
 		switch state {
 		case .idle:
-			if asCommand, !commander.ready { sound("Basso"); return }
 			do { try recorder.start() } catch {
 				log("mic: \(error)"); sound("Basso"); return
 			}
 			state = .recording
-			command = asCommand
-			if command { commander.listening() }
 			escKey(on: true)
 			overlay.show(busy: false)
 		case .recording:
 			let samples = recorder.stop()
 			state = .busy
 			overlay.show(busy: true)
-			if command { commander.transcribing() }
 			sound("Pop")
 			let id = run
 			DispatchQueue.global(qos: .userInitiated).async { self.finish(samples, id) }
@@ -366,13 +363,11 @@ final class Controller {
 		state = .idle
 		escKey(on: false)
 		overlay.hide()
-		if command { commander.dropped() }
 		sound("Funk")
 		log("cancelled")
 	}
 
 	private func finish(_ samples: [Int16], _ id: Int) {
-		let command = self.command
 		var text: String?, raw: String?, via = "none"
 		let audio = wav(samples)
 		let ts = DateFormatter.stamp.string(from: Date())
@@ -381,7 +376,7 @@ final class Controller {
 		try? audio.write(to: URL(fileURLWithPath: path))
 		if samples.count >= 16000 / 3, hasSpeech(path) { // under 1/3 s of sound is a miss, not speech
 			text = cloud(audio); via = "cloud"
-			if text == nil, !command { (raw, text) = local(path); via = "local" }
+			if text == nil { (raw, text) = local(path); via = "local" }
 		}
 		let note = "via: \(via)\nwhisper: \(raw ?? "")\nfinal: \(text ?? "")\n"
 		try? note.write(toFile: "\(clipsDir)/\(ts).txt", atomically: true, encoding: .utf8)
@@ -391,7 +386,7 @@ final class Controller {
 			escKey(on: false)
 			self.overlay.hide()
 			self.state = .idle
-			if let f = self.onText { f(text, via) } else if command { commander.heard(text) } else if let text { paste(text + " ") } else { sound("Basso") }
+			if let f = self.onText { f(text, via) } else if let text { paste(text + " ") } else { sound("Basso") }
 		}
 	}
 
@@ -444,16 +439,20 @@ func escKey(on: Bool) {
 
 if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].contains($0) }) {
 	print("""
-		usage: Dictate [-h|--help|help] [--command TEXT...]
+		usage: Dictate [-h|--help|help]
 		       Dictate --dictate FILE
+		       Dictate --autopilot [--wav FILE]... [TEXT...]
 		       Dictate --live [--window ID|--displays] [--wav FILE]
 		               [--record DIR] [--speaker] [--panel] [TEXT...]
 		       Dictate --live-frame FILE [--window ID|--displays] [--panel]
 		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
-		F15 starts a spoken command, F15 again runs it with Claude Code.
-		Esc cancels while recording or transcribing, and stops a command.
+		F15 starts Autopilot: say what to do with apps and windows, and it does it
+		with the real mouse and keyboard. F15 again, or Esc twice, ends it.
+		Esc cancels while recording or transcribing.
 		Shift+F14 starts Gemini Live on the front window; again, or Esc twice, ends it.
-		--command TEXT...  run each TEXT as if it was spoken, print the steps, exit
+		--autopilot        test Autopilot without the mic: play each FILE (16 kHz mono
+		                   16-bit wav) as speech, then each TEXT as typed, print the
+		                   steps, exit. It moves the real mouse. SIGUSR1 clicks Yes
 		--dictate FILE     dictate FILE (16 kHz mono 16-bit wav) in place of the mic,
 		                   print the text and exit; nothing is pasted
 		--live             test Gemini Live without the mic: ask each TEXT,
@@ -463,42 +462,69 @@ if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].
 		--panel            with --live: show the panel and the outline too
 		--live-frame FILE  save the one picture Gemini would get, and exit
 		--window ID        that window, not the front one; --displays: every display
-		example: Dictate --command "Open Calculator"
-		Env: DICTATE_CLOUD_MODEL, DICTATE_CLAUDE, DICTATE_LIVE_MODEL. Log: ~/Library/Logs/dictate.log
+		example: Dictate --autopilot "Open Calculator"
+		Env: DICTATE_CLOUD_MODEL, DICTATE_PILOT_MODEL, DICTATE_LIVE_MODEL. Log: ~/Library/Logs/dictate.log
 		""")
 	exit(0)
 }
 
 let controller = Controller()
-let commander = Commander()
+let pilot = Autopilot()
 let live = Live()
 signal(SIGPIPE, SIG_IGN) // a closed session must not take the app with it
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
-// --command: the same path as a spoken command, from the words on. A TEXT that
-// comes while a question is open is its spoken answer. SIGUSR1 presses Esc.
-if CommandLine.arguments.dropFirst().first == "--command" {
-	var texts = Array(CommandLine.arguments.dropFirst(2))
-	guard !texts.isEmpty else {
-		FileHandle.standardError.write(Data("Dictate: missing TEXT\n".utf8)); exit(1)
+// --autopilot: the same path as F15, with sound files and typed lines in place of the mic.
+if CommandLine.arguments.dropFirst().first == "--autopilot" {
+	func die(_ s: String) -> Never { FileHandle.standardError.write(Data("Dictate: \(s)\n".utf8)); exit(1) }
+	var args = Array(CommandLine.arguments.dropFirst(2)), wavs: [Data] = [], texts: [String] = []
+	while !args.isEmpty {
+		let a = args.removeFirst()
+		if a == "--wav" {
+			guard let f = args.first, let d = sound(inWav: f) else { die("--wav needs a wav FILE") }
+			wavs.append(d); args.removeFirst()
+		} else if a.hasPrefix("--") { die("'\(a)' is not an option, see 'Dictate --help'") } else { texts.append(a) }
 	}
+	guard !wavs.isEmpty || !texts.isEmpty else { die("missing TEXT or --wav FILE") }
 	setvbuf(stdout, nil, _IOLBF, 0)
-	var failed = false
-	commander.onState = { state, detail in
-		print("\(state.rawValue): \(detail)")
-		if state == .failed { failed = true }
-		guard [.done, .failed, .question, .permission].contains(state) else { return }
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-			if !texts.isEmpty { commander.heard(texts.removeFirst()) }
-			else if state == .done || state == .failed { commander.reset(); exit(failed ? 1 : 0) }
+	let zero = Date()
+	var shown: [String] = [], playing = Data(), idle = Date(), good = true
+	func say(_ s: String) { if shown.last != s { shown.append(s); print(String(format: "%6.2f  ", Date().timeIntervalSince(zero)) + s) } }
+	let box = PilotPanel(pilot)
+	var looks: [ObjectIdentifier: Autopilot.Look] = [:], lastNote = ""
+	pilot.useMic = false
+	pilot.onOff = { why, byUser in box.off(why, byUser: byUser); say("off: \(why)"); exit(byUser && good ? 0 : 1) }
+	pilot.onChange = {
+		box.draw()
+		for j in pilot.jobs where looks[ObjectIdentifier(j)] != j.look {
+			looks[ObjectIdentifier(j)] = j.look
+			if j.look == .failed { good = false }
+			say("\(j.look): \(j.title)\(j.note.isEmpty ? "" : " (\(j.note))")")
 		}
+		if let q = pilot.question { say("question: \(q)") }
+		if pilot.paused { say("paused") }
+		if pilot.note != lastNote { lastNote = pilot.note; if !lastNote.isEmpty { say("note: \(lastNote)") } }
 	}
 	signal(SIGUSR1, SIG_IGN)
 	let press = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-	press.setEventHandler { commander.cancel() }
+	press.setEventHandler { pilot.answer(true) }
 	press.resume()
-	DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { commander.heard(texts.removeFirst()) }
+	DispatchQueue.main.async {
+		pilot.start()
+		Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { _ in // as fast as a mic
+			let c = Data(playing.prefix(1280))
+			playing = Data(playing.dropFirst(1280))
+			pilot.ear.hear(c + Data(count: 1280 - c.count))
+			if !playing.isEmpty || pilot.thinking || pilot.ear.talking
+				|| (pilot.question == nil && pilot.jobs.contains { $0.look == .waiting || $0.look == .doing }) { idle = Date() }
+			guard Date().timeIntervalSince(idle) > 1.2 else { return }
+			idle = Date()
+			if !wavs.isEmpty { playing = wavs.removeFirst(); say("speech, \(playing.count / 32000) s") }
+			else if !texts.isEmpty { let t = texts.removeFirst(); say("typed: \(t)"); pilot.say(t) }
+			else { say("\(pilot.mind.asked) requests, \(pilot.mind.tokensIn) tokens in, \(pilot.mind.tokensOut) out, seconds \(pilot.mind.seconds.map { String(format: "%.1f", $0) }.joined(separator: " "))"); pilot.end("no more commands", byUser: true) }
+		}
+	}
 	app.run()
 }
 
@@ -657,8 +683,9 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
 	DispatchQueue.main.async {
 		switch hid.id {
 		case 2: controller.cancel()
-		case 4: live.state != .idle || liveReady() ? live.toggle() : sound("Basso")
-		default: controller.toggle(command: hid.id == 3)
+		case 3: pilot.on || micFree() ? pilotKey() : sound("Basso")
+		case 4: live.state != .idle || micFree() ? live.toggle() : sound("Basso")
+		default: controller.toggle()
 		}
 	}
 	return noErr
@@ -666,25 +693,29 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
 let hk = RegisterEventHotKey(UInt32(kVK_F14), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 1),
 	GetApplicationEventTarget(), 0, &hotKey)
 if hk != noErr { log("F14 hotkey not registered: \(hk)") }
-var commandKey: EventHotKeyRef?
+var pilotRef: EventHotKeyRef?
 let ck = RegisterEventHotKey(UInt32(kVK_F15), 0, EventHotKeyID(signature: OSType(0x4443_5454), id: 3),
-	GetApplicationEventTarget(), 0, &commandKey)
+	GetApplicationEventTarget(), 0, &pilotRef)
 if ck != noErr { log("F15 hotkey not registered: \(ck)") }
 var liveKey: EventHotKeyRef?
 let lk = RegisterEventHotKey(UInt32(kVK_F14), UInt32(shiftKey), EventHotKeyID(signature: OSType(0x4443_5454), id: 4),
 	GetApplicationEventTarget(), 0, &liveKey)
 if lk != noErr { log("Shift + F14 hotkey not registered: \(lk)") }
 
-/// Gemini Live may take the mic and Esc: no dictation and no command is running.
-func liveReady() -> Bool { controller.state == .idle && [.idle, .done, .failed].contains(commander.state) }
+/// Dictation, Gemini Live and Autopilot share the mic and Esc: one at a time.
+func micFree() -> Bool { controller.state == .idle && live.state == .idle && !pilot.on }
+func pilotKey() {
+	if !pilot.on { controller.recorder.close() } // one engine on the mic at a time
+	pilot.toggle()
+}
 
-/// Menu actions. Off while recording or transcribing; the switch also while a command runs.
+/// Menu actions. Off while something else has the mic.
 final class Actions: NSObject, NSMenuItemValidation {
 	func validateMenuItem(_ m: NSMenuItem) -> Bool {
 		switch m.action {
 		case #selector(endLive): return live.state != .idle
-		case #selector(shareWindow), #selector(shareDisplays): return live.state != .idle || liveReady()
-		case #selector(toggleAsk): return liveReady()
+		case #selector(shareWindow), #selector(shareDisplays): return live.state != .idle || micFree()
+		case #selector(togglePilot): return pilot.on || micFree()
 		default: return controller.state == .idle
 		}
 	}
@@ -693,12 +724,7 @@ final class Actions: NSObject, NSMenuItemValidation {
 	@objc func shareDisplays() { live.start(.displays) }
 	@objc func endLive() { live.end("the menu", byUser: true) }
 
-	@objc func toggleAsk(_ m: NSMenuItem) {
-		askBeforeDelete.toggle()
-		m.state = askBeforeDelete ? .on : .off
-		commander.reset()
-		log("ask before deleting: \(askBeforeDelete)")
-	}
+	@objc func togglePilot() { pilotKey() }
 
 	@objc func deleteAll() {
 		let fm = FileManager.default
@@ -725,9 +751,9 @@ let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Dictate")
 let menu = NSMenu()
 menu.addItem(NSMenuItem(title: "Dictate: press F14, Esc cancels", action: nil, keyEquivalent: ""))
-menu.addItem(NSMenuItem(title: "Command: press F15, Esc stops", action: nil, keyEquivalent: ""))
+menu.addItem(NSMenuItem(title: "Autopilot: press F15, Esc twice ends", action: nil, keyEquivalent: ""))
 menu.addItem(NSMenuItem(title: "Gemini Live: press Shift + F14, Esc twice ends", action: nil, keyEquivalent: ""))
-for (title, action) in [("Show Gemini the Front Window", #selector(Actions.shareWindow)),
+for (title, action) in [("Start or End Autopilot", #selector(Actions.togglePilot)), ("Show Gemini the Front Window", #selector(Actions.shareWindow)),
 	("Show Gemini Every Display", #selector(Actions.shareDisplays)), ("End Gemini Live", #selector(Actions.endLive))] {
 	let m = NSMenuItem(title: title, action: action, keyEquivalent: "")
 	m.target = actions
@@ -744,10 +770,15 @@ live.onState = { state, why in // the icon shows that Gemini sees and hears
 	livePanel.state(state, why)
 	if state == .connecting { controller.recorder.close() } // one engine on the mic at a time
 }
-let ask = NSMenuItem(title: "Ask Before Deleting", action: #selector(Actions.toggleAsk), keyEquivalent: "")
-ask.target = actions
-ask.state = askBeforeDelete ? .on : .off
-menu.addItem(ask)
+let pilotPanel = PilotPanel(pilot)
+pilot.onChange = {
+	pilotPanel.draw()
+	item.button?.image = NSImage(systemSymbolName: "cursorarrow.rays", accessibilityDescription: "Dictate")
+}
+pilot.onOff = { why, byUser in
+	pilotPanel.off(why, byUser: byUser)
+	item.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Dictate")
+}
 let del = NSMenuItem(title: "Delete Recordings and Logs…", action: #selector(Actions.deleteAll), keyEquivalent: "")
 del.target = actions
 menu.addItem(del)
@@ -756,6 +787,6 @@ item.menu = menu
 
 // Ask for Accessibility (needed to paste) once, at launch.
 _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() } // commands look at the screen
+if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() } // for Gemini Live, and window titles
 log("started, cloud model \(cloudModel)")
 app.run()
