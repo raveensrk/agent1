@@ -62,8 +62,10 @@ Read before every run. Rules for writing here are in
   "Format>Show Colours"`, pick RGB Sliders in the panel's pop-up, click
   the Hex Colour field, `key cmd+a`, `type RRGGBB`, `key return`; check
   with `pixel`. After the panel had focus, the next `drag` only brings
-  Freeform back: `pilot activate Freeform` before it. The pencils are
-  about 10 pt wide; aiming at one by eye or by a vision model misses.
+  the board back, even after `pilot activate Freeform`: size and move a
+  shape first, colour it last, then `click` empty canvas and wait 700 ms.
+  The pencils are about 10 pt wide; aiming at one by eye or by a vision
+  model misses.
 - 2026-12-22: the Colours panel hides while Freeform is not in front, and
   while it has focus `pilot shot Freeform` captures the panel, not the
   board: shoot the board with `--rect`. Its slider pop-up opens with the
