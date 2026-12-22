@@ -14,8 +14,11 @@
       "config/pi/extensions/session-name/index.ts",
       "config/pi/extensions/plan_mode/index.ts",
       "!config/pi/extensions/max_context.ts",
+      "!harness/extensions/install_drift.ts",
       "!harness/extensions/model_pick.ts",
-      "!harness/extensions/startup_read.ts"
+      "!harness/extensions/repo_rules.ts",
+      "!harness/extensions/startup_read.ts",
+      "!harness/extensions/tmp_sweep.ts"
     ],
     "skills": [
       "skills",

@@ -2,7 +2,8 @@
 name: learn-from-session
 metadata:
   scope: global
-description: Review the current session as a coach, in any harness (Claude Code, pi, Codex) - find patterns, errors, inefficiencies, gotchas and improvements; turn the repeatable ones into deterministic checks and guards and build them; research better approaches online; interview the user until the goal is clear; rank the findings and merge durable rules into the right rule file or AGENTS.md. Use when the user asks to learn from this session, improve the workflow from it, update an AGENTS.md with its lessons, add a check for a mistake that keeps happening, or runs /learn-from-session. Short pass over failed calls only, with quick fixes: learn from failure, what failed, why did that fail, or /learn-from-session failures. Asks before writing and shows diffs. For a read-only look back, use retrospective-ant.
+description: >-
+  Review the current session as a coach, in any harness (Claude Code, pi, Codex) - find patterns, errors, inefficiencies, gotchas and improvements; turn the repeatable ones into deterministic checks and guards and build them; research better approaches online; interview the user until the goal is clear; rank the findings and merge durable rules into the right rule file or AGENTS.md. Use when the user asks to learn from this session, improve the workflow from it, update an AGENTS.md with its lessons, add a check for a mistake that keeps happening, or runs /learn-from-session. Short pass over failed calls only, with quick fixes: learn from failure, what failed, why did that fail, or /learn-from-session failures. Asks before writing and shows diffs. For a read-only look back, use retrospective-ant.
 argument-hint: "[failures | path to AGENTS.md or a rule file]"
 ---
 
