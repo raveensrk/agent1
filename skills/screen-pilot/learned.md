@@ -66,6 +66,8 @@ Read before every run. Rules for writing here are in
   shape first, colour it last, then `click` empty canvas and wait 700 ms.
   The pencils are about 10 pt wide; aiming at one by eye or by a vision
   model misses.
+- 2026-12-22: a board scrolls between runs, so a shape's old position is
+  wrong later: find it in a new `pilot shot --rect` before `pixel`.
 - 2026-12-22: the Colours panel hides while Freeform is not in front, and
   while it has focus `pilot shot Freeform` captures the panel, not the
   board: shoot the board with `--rect`. Its slider pop-up opens with the
