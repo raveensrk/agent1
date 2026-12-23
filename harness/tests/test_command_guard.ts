@@ -328,3 +328,37 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`environment guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }
+
+// A plugin test session must not load the user's real rules and data.
+{
+	const blocked = [
+		'claude --plugin-dir ~/demo/mod "make 3 tasks"',
+		"claude --model haiku --plugin-dir=~/demo/mod",
+		"cd ~/tmp/x && claude -p hi --plugin-dir ~/demo/mod",
+		"rex run --focus=false --json -- claude --model haiku --plugin-dir ~/demo/mod",
+		'J=$(rex run -c ~/tmp/x -- claude --plugin-dir ~/demo/mod "hi"); echo "$J"',
+		"J=$(claude -p hi --plugin-dir ~/demo/mod)",
+		"timeout 50 claude -p hi --plugin-dir ~/demo/mod",
+		"FOO=1 /opt/homebrew/bin/claude --plugin-dir ~/demo/mod",
+		"claude --model haiku \\\n  --plugin-dir ~/demo/mod",
+	];
+	const allowed = [
+		"claude --restricted --strict-mcp-config --plugin-dir ~/demo/mod",
+		"claude --plugin-dir ~/demo/mod --restricted",
+		"claude",
+		'claude --model haiku "hi"',
+		"claude plugin test ~/demo/mod",
+		"claude plugin validate ~/demo/mod",
+		"claude --help | rg -- --plugin-dir",
+		"rg -n claude --plugin-dir docs",
+		"echo 'claude --plugin-dir ~/demo/mod'",
+		"cat > note.md <<'E'\nclaude --plugin-dir ~/demo/mod\nE",
+	];
+	for (const command of blocked) {
+		const hit = guardHit(command);
+		assert.match(hit?.name ?? "", /^a plugin test session/, command);
+		assert.equal(guardHit((hit?.fix ?? "").split("\n")[1]), null, command);
+	}
+	for (const command of allowed) assert.equal(guardHit(command), null, command);
+	console.log(`plugin test guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}

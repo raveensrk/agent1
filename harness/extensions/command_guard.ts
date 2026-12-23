@@ -208,6 +208,25 @@ function environmentDump(command: string): string | null {
 	return null;
 }
 
+/**
+ * True for `claude --plugin-dir DIR` with no --restricted: a test session that
+ * loads the user's real rules, skills and hooks. It reads literal flags only, so
+ * a session started without --plugin-dir, or with flags in a variable, passes.
+ */
+export function openPluginTest(command: string): boolean {
+	for (const words of wordsOf(command.replace(/\\\n/g, " "))) {
+		const at = words.findIndex((word, i) => {
+			const lead = words[i - 1] ?? "";
+			const starts = i === 0 || LEADS.has(lead) || lead === "--" || lead === "env" || lead === "exec";
+			return /(?:^|[/(`])claude$/.test(word) && (starts || /[(`]/.test(word) || /^\d+[smh]?$|^[A-Za-z_]\w*=/.test(lead));
+		});
+		if (at === -1) continue;
+		const flags = words.slice(at + 1);
+		if (flags.some((word) => /^--plugin-dir(=|$)/.test(word)) && !flags.some((word) => /^--restricted\b/.test(word))) return true;
+	}
+	return false;
+}
+
 type Hit = { name: string; measured: string; fix: string };
 
 function isRecursiveFlag(word: string): boolean {
@@ -355,6 +374,21 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"  env | cut -s -d= -f1 | rg -i session",
 				"  printenv PATH",
 				`  if [ -n "$${dump === "all" ? "BW_SESSION" : dump}" ]; then echo set; else echo unset; fi`,
+			].join("\n"),
+		};
+	}
+	if (openPluginTest(command)) {
+		const typed = command.trim();
+		const isShort = !typed.includes("\n") && typed.length <= 200;
+		return {
+			name: "a plugin test session with the user's real rules, skills and data",
+			measured: "Seen 2026-12-23: one added 3 tasks to the live task database.",
+			fix: [
+				"--restricted leaves out the user's settings, hooks and Bash, and the plugin still loads:",
+				isShort
+					? `  ${typed.replace("--plugin-dir", "--restricted --strict-mcp-config --plugin-dir")}`
+					: "  claude --restricted --strict-mcp-config --plugin-dir DIR",
+				"Add --tools Bash,Edit only when the test needs them, on sample files.",
 			].join("\n"),
 		};
 	}
