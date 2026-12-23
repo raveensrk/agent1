@@ -1231,6 +1231,25 @@ def run_md_check(name, path):
     return [line.split(":")[1] for line in proc.stdout.splitlines()], proc.stdout
 
 
+def test_markdown_swallowed_list_flags_only_lists_pandoc_joins_to_a_paragraph():
+    with tempfile.TemporaryDirectory() as tmp:
+        doc = os.path.join(tmp, "list.md")
+        with open(doc, "w") as fh:
+            fh.write("Probes:\n1. a\n2. b\n\n")           # 1-4 bad at 2, reported once
+            fh.write("> Quote:\n> - a\n\n")               # 5-7 bad at 6
+            fh.write("Good:\n\n- a\n  more\n    - b\n\n")  # 8-13 blank line above, nested
+            fh.write("- p\n\n  para\n- q\n\n")           # 14-18 item after a paragraph
+            fh.write("```\nT:\n- code\n```\n")           # 19-22 fenced
+        flagged, out = run_md_check("markdown_swallowed_list.py", doc)
+        assert flagged == ["2", "6"], out
+        assert "fix:" in out, out
+
+        with open(doc, "w") as fh:
+            fh.write("Probes:\n\n1. a\n2. b\n")
+        flagged, out = run_md_check("markdown_swallowed_list.py", doc)
+        assert flagged == [], out
+
+
 def test_markdown_line_length_flags_long_lines_but_not_one_long_token():
     long = "word " * 17                                   # 85 columns
     with tempfile.TemporaryDirectory() as tmp:

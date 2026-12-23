@@ -29,6 +29,9 @@ trigger: "*.md, *.markdown"
 7. Indent nested list items 4 spaces per level, with one space after the
    marker: `- a`, then `    - b`. Checked by
    [markdown_list_indent.py](../../harness/checks/markdown_list_indent.py).
+   Leave a blank line above a list, or Pandoc joins it to the paragraph.
+   Checked by
+   [markdown_swallowed_list.py](../../harness/checks/markdown_swallowed_list.py).
 8. A table of contents in Pandoc HTML needs the `--toc` flag. `toc: true` in
    a YAML title block alone builds an empty `<nav id="TOC">` (Pandoc 3.13).
    Check a published page by screenshot, not by a grep for its markup.
