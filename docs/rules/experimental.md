@@ -181,8 +181,8 @@ Before you add a rule, search every rule file (`rg -i` over agent1's
 `docs/rules/`, agent2 and the repo's own rules) for the same or a similar
 rule. If one exists, update it instead of adding a second one.
 
-Dictate's `F14` (dictation, Gemini Live) and `F15` (Autopilot): keep the
-expense low and always optimize for token efficiency. Send a model only what
+Dictate's `F14` (dictation): keep the expense low and always optimize for
+token efficiency. Send a model only what
 the step needs, and when two ways are equally right, take the cheaper one. A
 paid test runs only the essential cases, and its cost is in the report.
 
