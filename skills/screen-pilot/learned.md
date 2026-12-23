@@ -171,3 +171,11 @@ Read before every run. Rules for writing here are in
 - 2026-12-23: the add-filter menu does not show in `pilot tree`; read it
   from a cropped `pilot shot`. The filter's value field takes a click,
   cmd+a, the number, then tab, and reads back in the tree.
+- 2026-12-23: after the Mac sleeps (lid closed), Screen Capture stays
+  frozen, with no system audio, while the timer counts. Reopen OBS, and
+  check that the clock in a recorded frame is the current time.
+
+## Microsoft Teams
+
+- 2026-12-23: Settings does not show in `pilot tree`. Open it with `pilot
+  menu`, then click by a `pilot shot` and read the result from another.
