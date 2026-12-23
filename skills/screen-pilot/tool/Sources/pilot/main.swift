@@ -33,6 +33,18 @@ struct Args {
         return value
     }
 
+    func app() throws -> String {
+        guard let name = opt["app"] else { throw PilotError("--el needs --app APP") }
+        return name
+    }
+
+    func lines() throws -> Int {
+        guard ["up", "down", "left", "right"].contains(try text(0, "up, down, left or right")) else { throw PilotError("scroll wants up, down, left or right, got '\(pos[0])'") }
+        guard pos.count > 1 else { return 5 }
+        guard let n = Int(pos[1]), n > 0 else { throw PilotError("LINES must be a whole number above 0, got '\(pos[1])'") }
+        return n
+    }
+
     func mods() throws -> Set<String> { try parseMods(opt["mod"] ?? "") }
 }
 
@@ -53,7 +65,7 @@ struct BareCall: Error {}
 
 let shortOptions = ["-o": "--out", "-h": "--help"]
 
-func parse(_ tokens: [String], for cmd: Cmd) throws -> Args {
+func parse(_ tokens: [String], for cmd: Cmd, _ path: String) throws -> Args {
     var args = Args()
     var index = 0
     var literal = false
@@ -73,7 +85,7 @@ func parse(_ tokens: [String], for cmd: Cmd) throws -> Args {
             } else if cmd.flags.contains(name) {
                 args.flag.insert(name)
             } else {
-                throw PilotError("'\(cmd.name)' has no option --\(name), see 'pilot \(cmd.name) --help'")
+                throw PilotError("'\(path)' has no option --\(name), see 'pilot \(path) --help'")
             }
         }
     }
@@ -93,7 +105,7 @@ func activate(_ name: String) throws {
 /// The element a command points at with --el QUERY --app APP.
 func target(_ args: Args) throws -> Found {
     let query = args.opt["el"]!
-    guard let name = args.opt["app"] else { throw PilotError("--el needs --app APP") }
+    let name = try args.app()
     let window = try frontWindow(try axApp(name), name)
     guard let found = find(query, in: window) else {
         throw PilotError("no element '\(query)' in the front window of \(name), see 'pilot tree \(name)'")
@@ -116,7 +128,8 @@ let commands: [Cmd] = [
     Cmd(name: "screens", usage: "", summary: "List the displays, left to right, in screen points.",
         example: "pilot screens") { _ in
         for (n, d) in displays().enumerated() {
-            print("\(n + 1) \(show(d.frame)) usable \(show(d.usable))\(d.isMain ? " main" : "")")
+            say("\(n + 1) \(show(d.frame)) usable \(show(d.usable))\(d.isMain ? " main" : "")",
+                ["display": n + 1, "frame": fields(d.frame), "usable": fields(d.usable), "main": d.isMain])
         }
     },
     Cmd(name: "windows", usage: "[APP]", summary: "List the windows on screen: app, title, frame, display.",
@@ -134,19 +147,21 @@ let commands: [Cmd] = [
             if let filter, !owner.lowercased().contains(filter) { continue }
             let title = window[kCGWindowName as String] as? String ?? ""
             let on = displayIndex(of: CGPoint(x: rect.midX, y: rect.midY)).map { "display \($0)" } ?? "off screen"
-            print("\(owner) | \(title) | \(show(rect)) | \(on)")
+            say("\(owner) | \(title) | \(show(rect)) | \(on)", ["app": owner, "title": title, "frame": fields(rect), "on": on])
             shown += 1
         }
         if shown == 0, let name = args.pos.first { throw PilotError("no window of '\(name)' is on screen") }
     },
     Cmd(name: "spaces", usage: "", summary: "List every desktop (Space) on every display, hidden ones too, with the apps open on it.",
         example: "pilot spaces") { _ in
-        for space in try spaces() { print(space.line) }
+        for space in try spaces() { say(space.line, ["display": space.display ?? 0, "now": space.now, "fullScreen": space.fullScreen, "apps": space.apps]) }
     },
     Cmd(name: "activate", usage: "APP", summary: "Bring an app to the front.",
         example: "pilot activate Freeform") { args in
-        try activate(try args.text(0, "APP"))
-        print("\(dryRun ? "  " : "")activate \(try args.text(0, "APP"))")
+        let name = try args.text(0, "APP")
+        try activate(name)
+        if !dryRun { try point(at: windowFrame(name), "Show \(name)") }
+        say("\(dryRun ? "  " : "")activate \(name)", ["app": name])
     },
     Cmd(name: "place", usage: "APP [--screen other|left|right|main|N] [--frame X,Y,W,H] [--keep-size]",
         summary: "Bring an app to the front on a display (default: the one without this terminal) and fill it; print where it ended up.",
@@ -159,7 +174,7 @@ let commands: [Cmd] = [
             want = CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
         }
         if dryRun {
-            print("  place \(name) at \(show(want))")
+            say("  place \(name) at \(show(want))")
             return
         }
         try activate(name)
@@ -169,11 +184,12 @@ let commands: [Cmd] = [
         if args.flag.contains("keep-size"), args.opt["frame"] == nil, let now = frame(window) {
             want = CGRect(origin: CGPoint(x: screen.usable.minX + 20, y: screen.usable.minY + 20), size: now.size)
         }
+        try showMove(frame(window), want, "Move \(name)")
         setFrame(window, want)
-        usleep(300_000)
+        try rest(300)
         guard let got = frame(window) else { throw PilotError("cannot read the window of \(name) back") }
         let on = displayIndex(of: CGPoint(x: got.midX, y: got.midY))
-        print("place \(name) \(show(got)) display \(on.map(String.init) ?? "?")")
+        say("place \(name) \(show(got)) display \(on.map(String.init) ?? "?")", ["app": name, "frame": fields(got), "display": on ?? 0])
         if !screen.frame.contains(CGPoint(x: got.midX, y: got.midY)) {
             throw PilotError("the window of \(name) is at \(show(got)), not on the display asked for (\(show(screen.frame)))")
         }
@@ -189,7 +205,7 @@ let commands: [Cmd] = [
             throw PilotError("grid \(preset) takes \(cells.count) apps, got \(apps.count)")
         }
         if dryRun {
-            for (name, want) in zip(apps, cells) { print("  place \(name) at \(show(want))") }
+            for (name, want) in zip(apps, cells) { say("  place \(name) at \(show(want))") }
             return
         }
         // Save every frame first, so a layout that does not fit leaves the
@@ -212,11 +228,12 @@ let commands: [Cmd] = [
         var mins: [CGSize] = []
         for (i, name) in apps.enumerated() {
             try activate(name)
+            try showMove(before[i], cells[i], "Move \(name)")
             setFrame(windows[i], CGRect(origin: cells[i].origin, size: CGSize(width: 1, height: 1)))
-            usleep(200_000)
+            try rest(200)
             mins.append(frame(windows[i])?.size ?? cells[i].size)
             setFrame(windows[i], cells[i])
-            usleep(300_000)
+            try rest(300)
         }
         let tooBig = Set(apps.indices.filter { !fits([mins[$0]], [cells[$0]]) })
         if !tooBig.isEmpty {
@@ -241,7 +258,7 @@ let commands: [Cmd] = [
             throw PilotError("grid \(preset) did not fit: \(apps[i]) is at \(show(got[i])), expected \(show(cells[i])); restoring prior frames")
         }
         complete = true
-        for (name, actual) in zip(apps, got) { print("place \(name) \(show(actual))") }
+        for (name, actual) in zip(apps, got) { say("place \(name) \(show(actual))", ["app": name, "frame": fields(actual)]) }
     },
     Cmd(name: "tree", usage: "APP [--find TEXT] [--depth N]",
         summary: "Print the elements of an app's front window: id, role, label, frame.",
@@ -255,7 +272,7 @@ let commands: [Cmd] = [
             if let filter, filter.match(id: found.id, role: role(found.element), label: label(found.element)) == .none {
                 return true
             }
-            print(describe(found))
+            say(describe(found), fields(found))
             shown += 1
             return true
         }
@@ -266,7 +283,7 @@ let commands: [Cmd] = [
         example: "pilot inspect --el AXLayoutItem:Triangle --app Freeform", values: ["el", "app"]) { args in
         guard args.opt["el"] != nil else { throw PilotError("missing --el QUERY") }
         let found = try target(args)
-        print(describe(found))
+        say(describe(found), fields(found))
         var names: CFArray?
         AXUIElementCopyAttributeNames(found.element, &names)
         for name in (names as? [String] ?? []).sorted() {
@@ -276,11 +293,12 @@ let commands: [Cmd] = [
             if let rect = frame(found.element), name == kAXPositionAttribute { value = show(rect.origin) }
             if let rect = frame(found.element), name == kAXSizeAttribute { value = "\(show(rect.width))x\(show(rect.height))" }
             if value.count > 70 { value = String(value.prefix(70)) + "..." }
-            print("  \(name)\(settable.boolValue ? " (settable)" : "") = \(value.replacingOccurrences(of: "\n", with: " "))")
+            say("  \(name)\(settable.boolValue ? " (settable)" : "") = \(value.replacingOccurrences(of: "\n", with: " "))",
+                ["attribute": name, "settable": settable.boolValue, "value": value])
         }
         var actions: CFArray?
         AXUIElementCopyActionNames(found.element, &actions)
-        print("  actions: \((actions as? [String] ?? []).joined(separator: ", "))")
+        say("  actions: \((actions as? [String] ?? []).joined(separator: ", "))", ["actions": actions as? [String] ?? []])
     },
     Cmd(name: "set", usage: "--el QUERY --app APP [--frame X,Y,W,H] [--pos X,Y] [--size W,H] [--selected yes|no]",
         summary: "Move, size or select an element directly, where the app allows it, and print what it reads back.",
@@ -288,9 +306,10 @@ let commands: [Cmd] = [
         values: ["el", "app", "frame", "pos", "size", "selected"]) { args in
         guard let query = args.opt["el"] else { throw PilotError("missing --el QUERY") }
         if dryRun {
-            print("  set '\(query)' \(["frame", "pos", "size", "selected"].compactMap { key in args.opt[key].map { "\(key) \($0)" } }.joined(separator: " "))")
+            say("  set '\(query)' \(["frame", "pos", "size", "selected"].compactMap { key in args.opt[key].map { "\(key) \($0)" } }.joined(separator: " "))")
             return
         }
+        if let name = args.opt["app"] { try activate(name) }
         let found = try target(args)
         var origin: CGPoint?
         var size: CGSize?
@@ -312,6 +331,12 @@ let commands: [Cmd] = [
             return raw == "yes"
         }
         if origin == nil && size == nil && selected == nil { throw PilotError("nothing to set: give --frame, --pos, --size or --selected") }
+        if let now = frame(found.element) {
+            let what = String(label(found.element).prefix(30))
+            if origin == nil && size == nil { try point(at: now, "Select \(what)") } else {
+                try showMove(now, CGRect(origin: origin ?? now.origin, size: size ?? now.size), "Move \(what)")
+            }
+        }
         func put(_ name: String, _ value: CFTypeRef) throws {
             let status = AXUIElementSetAttributeValue(found.element, name as CFString, value)
             if status != .success { throw PilotError("\(role(found.element)) \"\(label(found.element))\" does not let \(name) be set (error \(status.rawValue)); use drag or click instead") }
@@ -324,7 +349,6 @@ let commands: [Cmd] = [
                 usleep(100_000)
             }
         }
-        if let name = args.opt["app"] { try activate(name) }
         if let selected {
             try put(kAXSelectedAttribute, selected as CFBoolean)
             usleep(60_000)
@@ -366,7 +390,8 @@ let commands: [Cmd] = [
         }
         guard let got = frame(found.element) else { throw PilotError("cannot read the element back") }
         let nowSelected = isSelected()
-        print("set \(role(found.element)) \"\(label(found.element))\" \(show(got))\(nowSelected.map { $0 ? " selected" : " not selected" } ?? "")")
+        say("set \(role(found.element)) \"\(label(found.element))\" \(show(got))\(nowSelected.map { $0 ? " selected" : " not selected" } ?? "")",
+            ["role": role(found.element), "label": label(found.element), "frame": fields(got)])
         if let origin, abs(got.origin.x - origin.x) > 1 || abs(got.origin.y - origin.y) > 1 {
             throw PilotError("asked for position \(show(origin)), the element is at \(show(got.origin))")
         }
@@ -383,7 +408,7 @@ let commands: [Cmd] = [
         guard let query = args.opt["el"] else { throw PilotError("missing --el QUERY") }
         let want = args.opt["action"] ?? "AXPress"
         if dryRun {
-            print("  act \(want) on '\(query)'")
+            say("  act \(want) on '\(query)'")
             return
         }
         if let name = args.opt["app"] { try activate(name) }
@@ -394,9 +419,10 @@ let commands: [Cmd] = [
         guard let action = all.first(where: { $0 == want }) ?? all.first(where: { $0.lowercased().contains(want.lowercased()) }) else {
             throw PilotError("\(describe(found)) has no action '\(want)'; see 'pilot inspect'")
         }
+        try point(at: frame(found.element), (action == "AXPress" ? "Press " : action.replacingOccurrences(of: "AX", with: "") + " ") + label(found.element))
         let status = AXUIElementPerformAction(found.element, action as CFString)
         if status != .success { throw PilotError("the action '\(want)' failed on \(describe(found)) (error \(status.rawValue))") }
-        print("act \(want) on \(role(found.element)) \"\(label(found.element))\"")
+        say("act \(want) on \(role(found.element)) \"\(label(found.element))\"", ["action": action, "role": role(found.element), "label": label(found.element)])
     },
     Cmd(name: "menu", usage: "APP \"A>B>C\" [--list]",
         summary: "Press a menu item by its path, or list what a menu holds.",
@@ -408,7 +434,7 @@ let commands: [Cmd] = [
             for item in menuChildren(try menuItem(app, path)) {
                 guard let title = text(item, kAXTitleAttribute) else { continue }
                 let enabled = attribute(item, kAXEnabledAttribute) as? Bool ?? true
-                print(enabled ? title : "\(title) (off)")
+                say(enabled ? title : "\(title) (off)", ["title": title, "enabled": enabled])
             }
             return
         }
@@ -417,13 +443,14 @@ let commands: [Cmd] = [
         let joined = path.joined(separator: ">")
         if attribute(item, kAXEnabledAttribute) as? Bool == false { throw PilotError("the menu item '\(joined)' is switched off") }
         if dryRun {
-            print("  menu \(joined)")
+            say("  menu \(joined)")
             return
         }
         try activate(name)
+        try point(at: (try? menuItem(app, [path[0]])).flatMap(frame), path.joined(separator: "  ›  "))
         let status = AXUIElementPerformAction(item, kAXPressAction as CFString)
         if status != .success { throw PilotError("the menu item '\(joined)' did not press (error \(status.rawValue))") }
-        print("menu \(joined)")
+        say("menu \(joined)", ["app": name, "path": path])
     },
     Cmd(name: "click", usage: "X Y | --el QUERY --app APP  [--mod KEYS] [--count N] [--right]",
         summary: "Click a screen point, or the middle of an element.",
@@ -431,7 +458,7 @@ let commands: [Cmd] = [
         var note = ""
         var point = CGPoint.zero
         if let query = args.opt["el"], dryRun {
-            print("  click the middle of '\(query)'")
+            say("  click the middle of '\(query)'")
             return
         } else if args.opt["el"] != nil {
             let found = try target(args)
@@ -441,7 +468,7 @@ let commands: [Cmd] = [
             point = try args.point(0)
         }
         try click(point, mods: try args.mods(), count: try args.whole("count", 1), right: args.flag.contains("right"))
-        print("click \(show(point))\(note)")
+        say("click \(show(point))\(note)", ["point": fields(point)])
     },
     Cmd(name: "drag", usage: "X1 Y1 X2 Y2 [--mod KEYS] [--steps N] [--step-ms N] [--hold-ms N]",
         summary: "Press at one point, move to another, let go. --mod option pinches in the iPhone Simulator.",
@@ -450,13 +477,27 @@ let commands: [Cmd] = [
         let to = try args.point(2)
         try drag(from: from, to: to, mods: try args.mods(), steps: try args.whole("steps", 20),
                  stepMs: try args.whole("step-ms", 20), holdMs: try args.whole("hold-ms", 200))
-        print("drag \(show(from)) to \(show(to))")
+        say("drag \(show(from)) to \(show(to))", ["from": fields(from), "to": fields(to)])
+    },
+    Cmd(name: "scroll", usage: "up|down|left|right [LINES] [--at X,Y | --el QUERY --app APP]",
+        summary: "Scroll what is under the mouse, or first move the mouse to a point or an element. A line is 40 points; the default is 5.",
+        example: "pilot scroll down 10 --at 900,500", values: ["at", "el", "app"]) { args in
+        let direction = try args.text(0, "up, down, left or right"), lines = try args.lines()
+        var at: CGPoint?
+        if let raw = args.opt["at"] {
+            let n = try parseNumbers(raw, count: 2, name: "--at")
+            at = CGPoint(x: n[0], y: n[1])
+        } else if args.opt["el"] != nil, !dryRun {
+            at = try centre(try target(args))
+        }
+        try scroll(direction, lines: lines, at: at)
+        say("scroll \(direction) \(lines) lines", ["direction": direction, "lines": lines])
     },
     Cmd(name: "key", usage: "CHORD", summary: "Press a key, with modifiers joined by +.",
         example: "pilot key cmd+shift+z") { args in
         let chord = try parseChord(try args.text(0, "CHORD"))
         try pressKey(chord)
-        print("key \((chord.mods.sorted() + [chord.key]).joined(separator: "+"))")
+        say("key \((chord.mods.sorted() + [chord.key]).joined(separator: "+"))")
     },
     Cmd(name: "type", usage: "TEXT [--allow-secure]",
         summary: "Type text into whatever has the keyboard. Refuses a password field unless --allow-secure.",
@@ -465,27 +506,28 @@ let commands: [Cmd] = [
         if focusIsSecure() && !args.flag.contains("allow-secure") {
             throw PilotError("the keyboard is in a password field; ask the user, then repeat with --allow-secure")
         }
-        try typeText(words)
-        print("type \(words.count) characters")
+        try typeText(words, secret: focusIsSecure())
+        say("type \(words.count) characters", ["characters": words.count])
     },
     Cmd(name: "pixel", usage: "X Y [--expect RRGGBB] [--tol N]",
         summary: "Print the colour at a screen point; with --expect, fail when it differs.",
         example: "pilot pixel 1050 650 --expect 2f6bee", values: ["expect", "tol"]) { args in
         let point = try args.point(0)
         guard let expect = args.opt["expect"] else {
-            print("pixel \(show(point)) \(try pixel(at: point).hex)")
+            let seen = try pixel(at: point)
+            say("pixel \(show(point)) \(seen.hex)", ["point": fields(point), "colour": seen.hex])
             return
         }
         let tolerance = try args.whole("tol", 24)
         if dryRun {
-            print("  check pixel \(show(point)) is \(try parseHex(expect).hex) within \(tolerance)")
+            say("  check pixel \(show(point)) is \(try parseHex(expect).hex) within \(tolerance)")
             return
         }
         let (seen, same) = try checkPixel(point, expect, tolerance: tolerance)
         if !same {
             throw PilotError("pixel \(show(point)) is \(seen.hex), expected \(try parseHex(expect).hex) (off by \(seen.distance(try parseHex(expect))), allowed \(tolerance))")
         }
-        print("pixel \(show(point)) \(seen.hex) ok")
+        say("pixel \(show(point)) \(seen.hex) ok", ["point": fields(point), "colour": seen.hex])
     },
     Cmd(name: "shot", usage: "[APP [--el QUERY] | --rect X,Y,W,H] --out FILE",
         summary: "Save a window, element or screen rectangle as PNG at one pixel per screen point.",
@@ -511,7 +553,7 @@ let commands: [Cmd] = [
             rect = found
         }
         try saveShot(rect, to: out)
-        print("shot \(out) \(show(rect))")
+        say("shot \(out) \(show(rect))", ["file": out, "frame": fields(rect)])
     },
     Cmd(name: "wait", usage: "MS | --pixel X,Y,RRGGBB | --el QUERY --app APP [--gone]  [--timeout MS] [--tol N]",
         summary: "Wait a fixed time, or until a pixel has a colour, or until an element is there (or gone).",
@@ -519,7 +561,7 @@ let commands: [Cmd] = [
         values: ["pixel", "el", "app", "timeout", "tol"], flags: ["gone"]) { args in
         let limit = try args.whole("timeout", 3000)
         if dryRun {
-            print("  wait \(args.pos.first.map { "\($0) ms" } ?? args.opt["pixel"].map { "for pixel \($0)" } ?? "for '\(args.opt["el"] ?? "")'\(args.flag.contains("gone") ? " to go" : "")")")
+            say("  wait \(args.pos.first.map { "\($0) ms" } ?? args.opt["pixel"].map { "for pixel \($0)" } ?? "for '\(args.opt["el"] ?? "")'\(args.flag.contains("gone") ? " to go" : "")")")
             return
         }
         let started = Date()
@@ -532,62 +574,46 @@ let commands: [Cmd] = [
             let point = CGPoint(x: x, y: y)
             var seen = try checkPixel(point, parts[2], tolerance: try args.whole("tol", 24))
             while !seen.1 && elapsed() < limit {
-                usleep(50_000)
+                try rest(50)
                 seen = try checkPixel(point, parts[2], tolerance: try args.whole("tol", 24))
             }
             if !seen.1 { throw PilotError("pixel \(show(point)) is still \(seen.0.hex) after \(limit) ms, expected \(parts[2])") }
-            print("wait pixel \(show(point)) \(seen.0.hex) after \(elapsed()) ms")
+            say("wait pixel \(show(point)) \(seen.0.hex) after \(elapsed()) ms")
         } else if let query = args.opt["el"] {
-            guard let name = args.opt["app"] else { throw PilotError("--el needs --app APP") }
+            let name = try args.app()
             let gone = args.flag.contains("gone")
             func present() throws -> Bool { find(query, in: try frontWindow(try axApp(name), name)) != nil }
             var there = try present()
             while there == gone && elapsed() < limit {
-                usleep(50_000)
+                try rest(50)
                 there = try present()
             }
             if there == gone { throw PilotError("the element '\(query)' is \(gone ? "still there" : "not there") after \(limit) ms") }
-            print("wait el '\(query)' \(gone ? "gone" : "there") after \(elapsed()) ms")
+            say("wait el '\(query)' \(gone ? "gone" : "there") after \(elapsed()) ms")
         } else {
             let ms = Int(try args.number(0, "MS"))
-            sleepMs(ms)
-            print("wait \(ms) ms")
+            try rest(ms)
+            say("wait \(ms) ms")
         }
     },
-    Cmd(name: "run", usage: "FILE [--settle MS] [-- TEXT ...]",
-        summary: "Run one command per line until failure. In the file, type-param 1 types the first TEXT argument.",
-        example: "pilot run ~/tmp/house.steps", values: ["settle"]) { args in
-        let path = (try args.text(0, "FILE") as NSString).expandingTildeInPath
-        guard let body = try? String(contentsOfFile: path, encoding: .utf8) else { throw PilotError("cannot read \(path)") }
-        let settle = try args.whole("settle", 80)
-        let started = Date()
-        var steps = 0
-        var placed = false
-        let values = Array(args.pos.dropFirst())
-        let stepsFile = try body.components(separatedBy: "\n").enumerated().map { n, line in
-            do { return try bindStep(splitLine(line), values: values) }
-            catch { throw PilotError("\(path):\(n + 1): \(error)") }
+    Cmd(name: "run", usage: "FILE|- [--from LINE] [--settle MS] [-- TEXT ...]",
+        summary: "Run one command per line, from a file or (-) from standard input. Checks every line before the first one runs, and stops at the first failure. type-param 1 types the first TEXT argument.",
+        example: "pilot run ~/tmp/house.steps", values: ["settle", "from"]) { args in
+        try runSteps(args)
+    },
+    Cmd(name: "done", usage: "", summary: "Say that the job is over: take the yellow edge away now, not after 30 seconds.",
+        example: "pilot done") { _ in
+        if !dryRun { Watch.done() }
+        say("done")
+    },
+    Cmd(name: "resume", usage: "", summary: "Allow pilot to work again after the user pressed Esc twice. Only after the user said yes.",
+        example: "pilot resume") { _ in
+        guard FileManager.default.fileExists(atPath: stopFile) else { return say("nothing was stopped") }
+        if !dryRun {
+            try FileManager.default.removeItem(atPath: stopFile)
+            Watch.done()   // the one that still says "Stopped by you"
         }
-        for (n, tokens) in stepsFile.enumerated() {
-            do {
-                if tokens.isEmpty { continue }
-                if tokens[0] == "run" { throw PilotError("a steps file cannot run another steps file") }
-                // The person at the terminal must be able to watch: nothing
-                // touches the Mac screen before a window has been placed.
-                if tokens[0] == "place" || tokens[0] == "grid" { placed = true }
-                let touches = ["click", "drag", "key", "type", "set", "act", "menu"].contains(tokens[0])
-                    || (tokens[0] == "ios" && tokens.count > 1 && ["tap", "swipe", "zoom"].contains(tokens[1]))
-                if touches && !placed {
-                    throw PilotError("'\(tokens[0])' comes before any 'place'; start the file with 'place APP' (a simulator: 'place Simulator --keep-size') so the app is in front on the display without the terminal")
-                }
-                try dispatch(tokens)
-                steps += 1
-                sleepMs(settle)
-            } catch {
-                throw PilotError("\(path):\(n + 1): \(error)")
-            }
-        }
-        print(String(format: "run %d steps in %.1f s", steps, Date().timeIntervalSince(started)))
+        say("pilot may work again")
     },
     Cmd(name: "ios", usage: "COMMAND [ARGS]", summary: "The iPhone Simulator: boot, screen, launch, tap, swipe, zoom, shot. Positions are device points.",
         example: "pilot ios tap 372 84", subs: iosCommands) { _ in },
@@ -596,6 +622,8 @@ let commands: [Cmd] = [
 ]
 
 // MARK: help
+
+func windowFrame(_ name: String) -> CGRect? { (try? frontWindow(try axApp(name), name)).flatMap(frame) }
 
 func help(_ cmd: Cmd, under parent: String = "pilot") -> String {
     var lines = ["usage: \(parent) \(cmd.name)\(cmd.usage.isEmpty ? "" : " " + cmd.usage)", "", cmd.summary]
@@ -609,7 +637,7 @@ func help(_ cmd: Cmd, under parent: String = "pilot") -> String {
 
 func shortHelp() -> String {
     var lines = [
-        "usage: pilot [--dry-run] COMMAND [ARGS]",
+        "usage: pilot [--dry-run] [--json] COMMAND [ARGS]",
         "",
         "Drive the Mac's screen from the terminal. Positions are screen points,",
         "0,0 at the top left of the main display.",
@@ -621,6 +649,7 @@ func shortHelp() -> String {
         "",
         "options:",
         "  --dry-run   print the events a command would post, and post none",
+        "  --json      print one JSON object: ok, command, results, and error when it failed",
         "  -h, --help  this help; after a command, that command's help",
         "",
         "example: pilot menu Freeform \"Insert>Shape>Triangle\"",
@@ -645,11 +674,23 @@ func longHelp() -> String {
         "",
         "steps file: one pilot command per line, without the word pilot. Blank",
         "lines and lines starting with # are skipped. Quote an argument that has",
-        "spaces. Write colours without a leading #.",
+        "spaces. Write colours without a leading #. `run -` reads the same lines",
+        "from standard input. `--from 12` starts at line 12 and first brings the",
+        "app of the lines before it to the front. For repeats and choices, call",
+        "pilot from a shell script.",
         "",
         "watching: `place APP` brings the app to the front on the display that",
         "does not hold this terminal. `run` refuses a steps file that touches",
-        "the screen before a `place`.",
+        "the screen before a `place`. Every action is shown in yellow, slower",
+        "for the first 20 steps of a job; the edge of the screen stays yellow",
+        "until 30 seconds after the last step, or until `pilot done`. On Android",
+        "only the edge shows.",
+        "",
+        "stopping: Esc twice stops the whole job. The mouse button and the keys",
+        "come up, and every later command that touches a screen refuses until",
+        "`pilot resume`. When the user moves the mouse or presses a key, pilot",
+        "waits until they are still for 2 seconds; after 45 seconds it gives up.",
+        "F13 to F15 do not count, so dictation can go on.",
         "",
         "checking: `pixel --expect` and `wait` fail when the screen is not as",
         "expected, so a steps file stops at the first wrong step.",
@@ -663,8 +704,9 @@ func longHelp() -> String {
         "with `ios shot` and `pixel`. Android: `android tree` reads the screen.",
         "",
         "environment: ANDROID_HOME, to find adb when it is not on PATH.",
-        "files: reads the steps file given to `run`; writes only the PNG named",
-        "by `shot --out`.",
+        "files: reads the steps file given to `run`; writes the PNG named by",
+        "`shot --out`, and in ~/.local/state/pilot the helper's socket and lock,",
+        "and `stopped` after Esc twice. It keeps nothing the user types.",
         "exit: 0 on success; 1 on any failure, with `pilot: <message>` on stderr.",
     ]
     return lines.joined(separator: "\n")
@@ -672,39 +714,35 @@ func longHelp() -> String {
 
 // MARK: entry
 
-func dispatch(_ tokens: [String], in table: [Cmd] = commands, under parent: String = "pilot") throws {
+/// Commands that touch a screen: they show marks, and Esc twice stops them.
+let touching: Set<String> = ["activate", "place", "grid", "set", "act", "menu", "click", "drag", "scroll", "key", "type",
+                             "ios boot", "ios launch", "ios tap", "ios swipe", "ios zoom",
+                             "android tap", "android swipe", "android text", "android key"]
+
+func dispatch(_ tokens: [String]) throws {
     guard let name = tokens.first else { return }
-    guard let cmd = table.first(where: { $0.name == name }) else {
-        throw PilotError("'\(name)' is not a command, see '\(parent) --help'")
-    }
-    let rest = Array(tokens.dropFirst())
-    let options = rest.prefix(while: { $0 != "--" })
-    if !cmd.subs.isEmpty {
-        if rest.isEmpty {
-            print(help(cmd, under: parent))
-            throw BareCall()
-        }
-        if ["-h", "--help", "help"].contains(rest[0]) {
-            print(help(cmd, under: parent))
-            return
-        }
-        try dispatch(rest, in: cmd.subs, under: "\(parent) \(cmd.name)")
+    guard let (cmd, path, rest) = try resolve(tokens) else {
+        let cmd = commands.first { $0.name == name }!
+        print(help(cmd))
+        if tokens.count == 1 { throw BareCall() }
         return
     }
-    if options.contains("-h") || options.contains("--help") {
+    let parent = path.contains(" ") ? "pilot \(name)" : "pilot"
+    if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "-h" || $0 == "--help" }) {
         print(help(cmd, under: parent))
         return
     }
-    do {
-        try cmd.run(try parse(rest, for: cmd))
-    } catch let error as PilotError where parent != "pilot" && error.description.contains("see 'pilot \(cmd.name) --help'") {
-        throw PilotError(error.description.replacingOccurrences(of: "see 'pilot \(cmd.name)", with: "see '\(parent) \(cmd.name)"))
-    }
+    let args = try check(cmd, path, rest)
+    let touches = touching.contains(path) && !args.flag.contains("list")
+    if touches { try Watch.begin(blind: ["click", "drag", "scroll", "key", "type"].contains(path) && args.opt["el"] == nil) }
+    defer { if touches { Watch.end() } }
+    try cmd.run(args)
 }
 
 var tokens = Array(CommandLine.arguments.dropFirst())
-while let first = tokens.first, first == "--dry-run" || first == "-n" {
-    dryRun = true
+if tokens == [helperName] { Helper().run() }
+while let first = tokens.first, ["--dry-run", "-n", "--json"].contains(first) {
+    if first == "--json" { asJSON = true } else { dryRun = true }
     tokens.removeFirst()
 }
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -719,9 +757,11 @@ case "help":
 default:
     do {
         try dispatch(tokens)
+        finish(tokens[0], nil)
     } catch is BareCall {
         exit(1)
     } catch {
+        finish(tokens[0], error)
         FileHandle.standardError.write("pilot: \(error)\n".data(using: .utf8)!)
         exit(1)
     }

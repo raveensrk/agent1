@@ -61,6 +61,13 @@ public struct Chord: Equatable {
         self.key = key
         self.mods = mods
     }
+    /// The way a Mac menu writes it: ⇧⌘S.
+    public var shown: String {
+        let signs = [("control", "⌃"), ("option", "⌥"), ("shift", "⇧"), ("cmd", "⌘")].filter { mods.contains($0.0) }.map(\.1)
+        let names = ["return": "↩", "enter": "↩", "tab": "⇥", "delete": "⌫", "backspace": "⌫", "forwarddelete": "⌦", "escape": "esc",
+                     "left": "←", "right": "→", "up": "↑", "down": "↓", "pageup": "page up", "pagedown": "page down"]
+        return (signs + [names[key] ?? (key.count == 1 ? key.uppercased() : key)]).joined(separator: " ")
+    }
 }
 
 /// "cmd+shift+z" -> key z with cmd and shift. The key is the last part.
@@ -345,4 +352,21 @@ public func gridSuggestions(except preset: String, mins: [CGSize], mustKeep: Set
         }
     }
     return out
+}
+
+/// The app that is in front after these steps, as far as the steps say.
+public func frontAppAfter(_ steps: [[String]]) -> String? {
+    for tokens in steps.reversed() {
+        switch tokens.first {
+        case "place", "activate", "menu": return tokens.dropFirst().first { !$0.hasPrefix("--") }
+        case "grid":
+            let end = tokens.firstIndex(of: "--screen") ?? tokens.count
+            if end > 2 { return tokens[end - 1] }
+        case "ios": return "Simulator"
+        case "set", "act":
+            if let at = tokens.firstIndex(of: "--app"), at + 1 < tokens.count { return tokens[at + 1] }
+        default: break
+        }
+    }
+    return nil
 }

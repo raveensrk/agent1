@@ -100,7 +100,7 @@ let iosCommands: [Cmd] = [
     Cmd(name: "boot", usage: "[DEVICE]", summary: "Boot a simulator (default: the one already booted), open its window, wait until it is ready.",
         example: "pilot ios boot \"iPhone 17 Pro\"") { args in
         if dryRun {
-            print("  ios boot \(args.pos.first ?? "")")
+            say("  ios boot \(args.pos.first ?? "")")
             return
         }
         if let device = args.pos.first {
@@ -112,22 +112,22 @@ let iosCommands: [Cmd] = [
         }
         for _ in 0..<60 where (try? bootedPhone()) == nil { usleep(100_000) }
         let phone = try bootedPhone()
-        print("ios boot \(phone.name) \(show(phone.width))x\(show(phone.height)) shown at \(show(phone.shown))")
+        say("ios boot \(phone.name) \(show(phone.width))x\(show(phone.height)) shown at \(show(phone.shown))")
     },
     Cmd(name: "screen", usage: "", summary: "Print the booted simulator's screen size in device points, and where the Mac shows it.",
         example: "pilot ios screen") { _ in
         let phone = try bootedPhone()
-        print("ios screen \(phone.name) \(show(phone.width))x\(show(phone.height)) shown at \(show(phone.shown))")
+        say("ios screen \(phone.name) \(show(phone.width))x\(show(phone.height)) shown at \(show(phone.shown))")
     },
     Cmd(name: "launch", usage: "BUNDLE_ID", summary: "Start an app in the booted simulator.",
         example: "pilot ios launch com.apple.mobileslideshow") { args in
         let bundle = try args.text(0, "BUNDLE_ID")
         if dryRun {
-            print("  ios launch \(bundle)")
+            say("  ios launch \(bundle)")
             return
         }
         try simctl(["launch", "booted", bundle])
-        print("ios launch \(bundle)")
+        say("ios launch \(bundle)")
     },
     Cmd(name: "tap", usage: "X Y [--count N]", summary: "Tap a point given in device points.",
         example: "pilot ios tap 372 84", values: ["count"]) { args in
@@ -135,7 +135,7 @@ let iosCommands: [Cmd] = [
         let point = try onMac(phone, try args.number(0, "X"), try args.number(1, "Y"))
         try activate("Simulator")
         try click(point, count: try args.whole("count", 1))
-        print("ios tap \(args.pos[0]),\(args.pos[1]) (Mac \(show(point)))")
+        say("ios tap \(args.pos[0]),\(args.pos[1]) (Mac \(show(point)))")
     },
     Cmd(name: "swipe", usage: "X1 Y1 X2 Y2 [--steps N] [--step-ms N] [--hold-ms N]", summary: "Put a finger down at one device point, move to another, lift.",
         example: "pilot ios swipe 40 410 390 410", values: ["steps", "step-ms", "hold-ms"]) { args in
@@ -144,7 +144,7 @@ let iosCommands: [Cmd] = [
         let to = try onMac(phone, try args.number(2, "X2"), try args.number(3, "Y2"))
         try activate("Simulator")
         try drag(from: from, to: to, steps: try args.whole("steps", 20), stepMs: try args.whole("step-ms", 20), holdMs: try args.whole("hold-ms", 200))
-        print("ios swipe \(args.pos[0]),\(args.pos[1]) to \(args.pos[2]),\(args.pos[3])")
+        say("ios swipe \(args.pos[0]),\(args.pos[1]) to \(args.pos[2]),\(args.pos[3])")
     },
     Cmd(name: "zoom", usage: "in|out [--by POINTS]", summary: "Pinch with two fingers around the middle of the screen: in spreads them, out closes them.",
         example: "pilot ios zoom in", values: ["by"]) { args in
@@ -158,7 +158,7 @@ let iosCommands: [Cmd] = [
         let far = CGPoint(x: phone.shown.midX + 25 + by, y: phone.shown.midY + 25 + by)
         try activate("Simulator")
         try drag(from: way == "in" ? near : far, to: way == "in" ? far : near, mods: ["option"], steps: 25, stepMs: 30)
-        print("ios zoom \(way)")
+        say("ios zoom \(way)")
     },
     Cmd(name: "shot", usage: "--out FILE", summary: "Save the simulator's screen as a PNG with one pixel per device point.",
         example: "pilot ios shot --out ~/tmp/phone.png", values: ["out"]) { args in
@@ -167,7 +167,7 @@ let iosCommands: [Cmd] = [
         let size = try bootedPhoneSize()
         try simctl(["io", "booted", "screenshot", path])
         try rescale(path, width: Int(size.width), height: Int(size.height))
-        print("ios shot \(out) \(show(size.width))x\(show(size.height))")
+        say("ios shot \(out) \(show(size.width))x\(show(size.height))")
     },
 ]
 
@@ -201,7 +201,7 @@ let androidCommands: [Cmd] = [
         let needle = args.opt["find"]?.lowercased()
         var shown = 0
         for node in try androidTree() where needle == nil || node.label.lowercased().contains(needle!) || node.kind.lowercased().contains(needle!) {
-            print("\(node.kind) \"\(node.label)\" \(show(node.rect))")
+            say("\(node.kind) \"\(node.label)\" \(show(node.rect))", ["kind": node.kind, "label": node.label, "frame": fields(node.rect)])
             shown += 1
         }
         if shown == 0 { throw PilotError("nothing\(needle.map { " matching '\($0)'" } ?? "") on the Android screen") }
@@ -213,7 +213,7 @@ let androidCommands: [Cmd] = [
         var note = ""
         if let query = args.opt["el"] {
             if dryRun {
-                print("  android tap the middle of '\(query)'")
+                say("  android tap the middle of '\(query)'")
                 return
             }
             let nodes = try androidTree()
@@ -229,41 +229,41 @@ let androidCommands: [Cmd] = [
             y = try args.number(1, "Y")
         }
         if dryRun {
-            print("  android tap \(show(x)),\(show(y))")
+            say("  android tap \(show(x)),\(show(y))")
             return
         }
         try adb(["shell", "input", "tap", show(x.rounded()), show(y.rounded())])
-        print("android tap \(show(x)),\(show(y))\(note)")
+        say("android tap \(show(x)),\(show(y))\(note)")
     },
     Cmd(name: "swipe", usage: "X1 Y1 X2 Y2 [--ms N]", summary: "Swipe between two points in device pixels.",
         example: "pilot android swipe 540 1600 540 600 --ms 300", values: ["ms"]) { args in
         let numbers = try (0..<4).map { show(try args.number($0, "X1 Y1 X2 Y2").rounded()) }
         if dryRun {
-            print("  android swipe \(numbers.joined(separator: " "))")
+            say("  android swipe \(numbers.joined(separator: " "))")
             return
         }
         try adb(["shell", "input", "swipe"] + numbers + [String(try args.whole("ms", 300))])
-        print("android swipe \(numbers[0]),\(numbers[1]) to \(numbers[2]),\(numbers[3])")
+        say("android swipe \(numbers[0]),\(numbers[1]) to \(numbers[2]),\(numbers[3])")
     },
     Cmd(name: "text", usage: "TEXT", summary: "Type text into the field that has the keyboard.",
         example: "pilot android text hello") { args in
         let words = try args.text(0, "TEXT")
         if dryRun {
-            print("  android text \(words.count) characters")
+            say("  android text \(words.count) characters")
             return
         }
         try adb(["shell", "input", "text", words.replacingOccurrences(of: " ", with: "%s")])
-        print("android text \(words.count) characters")
+        say("android text \(words.count) characters")
     },
     Cmd(name: "key", usage: "NAME", summary: "Press a key by its Android name: HOME, BACK, ENTER, APP_SWITCH ...",
         example: "pilot android key BACK") { args in
         let name = try args.text(0, "NAME").uppercased()
         if dryRun {
-            print("  android key \(name)")
+            say("  android key \(name)")
             return
         }
         try adb(["shell", "input", "keyevent", name.hasPrefix("KEYCODE_") ? name : "KEYCODE_\(name)"])
-        print("android key \(name)")
+        say("android key \(name)")
     },
     Cmd(name: "shot", usage: "--out FILE", summary: "Save the Android screen as a PNG, in device pixels.",
         example: "pilot android shot --out ~/tmp/android.png", values: ["out"]) { args in
@@ -271,6 +271,6 @@ let androidCommands: [Cmd] = [
         let data = try adb(["exec-out", "screencap", "-p"])
         guard data.count > 8 else { throw PilotError("the Android screenshot came back empty") }
         try data.write(to: URL(fileURLWithPath: (out as NSString).expandingTildeInPath))
-        print("android shot \(out)")
+        say("android shot \(out)")
     },
 ]

@@ -36,6 +36,16 @@ in this folder, and run `tool/.build/release/pilot`.
    If a grid fails, do not report a split. Read back both windows and
    verify that their edges meet, with no gap or overlap.
 
+5. **The user can always stop you.** `pilot` shows every action in yellow,
+   and `pilot help` (stopping) says how it pauses and stops.
+    - After Esc twice every command refuses. Stop the whole job, tell the
+      user what is done and what is half done, and ask. Run `pilot resume`
+      only after their yes, never on your own.
+    - When a command says that the user took the mouse, or that another app
+      is in front, look again (`pilot windows`, `pilot tree`) before you
+      repeat it.
+    - Never work around a stop with another tool.
+
 ## 2. Before a run
 
 1. Read [learned.md](learned.md): what past runs found out about each
@@ -76,8 +86,12 @@ check it with `pilot ios shot` and `pilot pixel`.
 
 ## 4. Running
 
-1. Batch each approved sequence with `pilot run FILE`. Keep steps
-   files under `~/tmp`. Stop at approval boundaries.
+1. Batch each approved sequence with `pilot run FILE`, or a short one with
+   `pilot run -` and the lines on standard input. It checks every line
+   before the first one runs. After a failure, go on with `--from LINE`.
+   Keep steps files under `~/tmp`. Stop at approval boundaries. For
+   repeats and choices, call `pilot` from a Bash script and end it when a
+   command fails (`|| exit 1`). `--json` gives answers a script can read.
 2. For repeated operations, validate the first instance, then reuse
    its sequence with different inputs. Read back every result.
    See [form parameters and page captures](tool/README.md).
@@ -94,7 +108,7 @@ check it with `pilot ios shot` and `pilot pixel`.
 7. End with one `pilot shot` and look at it. The workspace survey is
    separate. Take a mid-run screenshot only where nothing can be read back.
 8. Close every app, simulator and emulator the run opened, unless the
-   user wants it left open.
+   user wants it left open. Then run `pilot done`: the yellow edge goes.
 
 ## 5. Calibrate
 

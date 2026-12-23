@@ -93,11 +93,31 @@ final class CaptureResult: @unchecked Sendable {
     var failure: Error?
 }
 
+/// The marks of the helper are for the person: a picture or a colour is read as
+/// if they were not there.
+func imageWithoutMarks(_ rect: CGRect) async throws -> CGImage {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let marks = Set(windows.filter { $0[kCGWindowOwnerName as String] as? String == "pilot" }.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+    if !marks.isEmpty {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        if let display = content.displays.first(where: { $0.frame.contains(rect) }) {
+            let filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { marks.contains($0.windowID) })
+            let setup = SCStreamConfiguration()
+            setup.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            setup.width = Int(rect.width * CGFloat(filter.pointPixelScale))
+            setup.height = Int(rect.height * CGFloat(filter.pointPixelScale))
+            setup.showsCursor = false
+            return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: setup)
+        }
+    }
+    return try await SCScreenshotManager.captureImage(in: rect)
+}
+
 func capture(_ rect: CGRect) throws -> CGImage {
     let done = DispatchSemaphore(value: 0)
     let result = CaptureResult()
     Task.detached {
-        do { result.image = try await SCScreenshotManager.captureImage(in: rect) } catch { result.failure = error }
+        do { result.image = try await imageWithoutMarks(rect) } catch { result.failure = error }
         done.signal()
     }
     if done.wait(timeout: .now() + 5) == .timedOut {
