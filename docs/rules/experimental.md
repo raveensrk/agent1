@@ -33,10 +33,8 @@ Do not say that a commit is unpushed, and do not count unpushed commits,
 in a reply or in a skill's list. The one exception: when I type "push",
 run it.
 
-After each commit, show its diff in the reply: the commit id, then
-`git show <id>` as a fenced `diff` block. A diff over 80 lines shows
-`git show --stat <id>` instead, plus the command to see it in full.
-`/diff` shows only uncommitted changes, so it is empty after a commit.
+After a commit, give its id and say what changed. Never show its diff or its
+`--stat` in the reply unless I ask for it.
 
 Never run a formatter that rewrites a file's layout, by hand or in a check,
 hook or script.
