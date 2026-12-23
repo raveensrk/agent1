@@ -83,8 +83,15 @@ PATTERNS = [
     ),
     (
         "interactive-pager",
-        re.compile(r"(?<![\w-])(less|more|vim|nano)\s+[\w./~-]"),
+        # as a command of its own, not after `timeout N`, and not in a batch mode
+        re.compile(r"(?:^|[;&|(\n]\s*|\b(?:do|then|else)\s+)(less|more|vim|nano)\s+"
+                   r"(?![^\n;|]*(?<!\S)(-[eE]s?|--version|--help|-h)(?!\S))[\w./~$+-]"),
         "rg -n pattern FILE  # in a session, an editor waits for a human key",
+    ),
+    (
+        "interactive-shell",
+        re.compile(r"(?<![\w-])(bash|zsh)\s+-(?=\w*i)(?=\w*c)\w+"),
+        "bash -c 'cmd'  # -i takes the terminal, and timeout may not stop what runs in it",
     ),
     (
         "server-in-foreground",

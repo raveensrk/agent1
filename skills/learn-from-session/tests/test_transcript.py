@@ -216,6 +216,19 @@ class TranscriptTest(unittest.TestCase):
                 self.assertIn("no transcript", out.stdout + out.stderr)
                 self.assertNotIn("Traceback", out.stderr)
 
+    def test_hang_shapes_flag_an_editor_only_when_it_waits(self):
+        waits = ["vim notes.md", "cd x && less log.txt", "git log | more -5", "for f in a; do vim $f x; done"]
+        safe = ["vim --version", "vim -es -u rc a.md", "vim -Es a.md", "timeout 30 vim -n -S t.vim a.md",
+                "ls -la ~/.vim ~/.config", "echo 'open vim there'", "rex split -- vim a.md"]
+        for command in waits + safe:
+            with self.subTest(command):
+                names = [name for name, _ in analyze_commands.scan_patterns(command)]
+                self.assertEqual("interactive-pager" in names, command in waits)
+        for command, hit in (("bash -ic 'vim a.md'", True), ("zsh -lic x", True), ("bash -c 'x'", False), ("bash -lc x", False)):
+            with self.subTest(command):
+                names = [name for name, _ in analyze_commands.scan_patterns(command)]
+                self.assertEqual("interactive-shell" in names, hit)
+
 
 if __name__ == "__main__":
     unittest.main()
