@@ -114,6 +114,11 @@ exit" only when every item is fixed, or the user said to drop it.
 5. "Safe to exit" belongs to the all-done skill, after its checks, and to
    learn-from-session's closing line once every finding has its outcome.
 
+When I say a second file or feature in one repo is not needed, I am slimming
+it down. Remove that one, then ask once, as a multiple select: list what is
+left, one line each on what it does and what stops working without it. Until
+I answer, do not rebuild, move or improve anything on that list.
+
 Use subagents where the harness has them and the work fits: a long build,
 independent parts that can run in parallel, or a wide search whose
 conclusion is all you need. Keep small edits, quick lookups and anything
