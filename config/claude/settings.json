@@ -18,5 +18,6 @@
     "CLAUDE_CODE_PLUGIN_DIRS": "~/repos/agent1/mods/paint-reply:~/repos/agent1/mods/quiet-spinner:~/repos/agent1/mods/quiet-tools"
   },
   "verbose": false,
+  "showTurnDuration": false,
   "viewMode": "default"
 }

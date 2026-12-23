@@ -6,7 +6,6 @@ import type { EngineInterface, On } from 'claude-code'
 
 const PARTS: Record<string, string> = {
   numbers: 'hide the time, tokens and thinking in the spinner line',
-  turn: 'hide the line after a turn',
 }
 const off = atom({ plugin: 'quiet-spinner', key: 'off' } as const, [] as string[], { shape: 'off-1' })
 
