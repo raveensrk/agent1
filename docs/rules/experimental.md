@@ -146,6 +146,8 @@ Docs go in their own lane. A project's docs are `docs/`, `README.md` and
 
 1. A tiny fix stays in the main session: 5 changed lines or fewer, in one
    file (`git diff --numstat`). Anything bigger goes to the docs subagent.
+   One exception, at any size: an edit that a test or link check needs in
+   the same commit as the code, such as links to a page being deleted.
 2. Start it as soon as the code change is clear, in parallel, in its own
    git worktree and branch. It lands on main after the code does.
 3. It runs the [docs skill](../../skills/docs) in update mode. Its brief
