@@ -7,16 +7,25 @@ const SPINNER = {
   props: { word: 'Baking', message: null, suffix: '…', mode: 'thinking' },
 } as const
 
-test('the line is only the star and the word', async $ => {
+test('the word shows with no numbers', async $ => {
   const ui = await $.ui.mount({ ...SPINNER, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text' }))?.text).toBe('✳ Baking…')
+  expect((await ui.find({ type: 'Text', text: /Baking/ }))?.text).toBe('Baking…')
+  await ui.unmount()
+})
+
+test('the star moves with the clock', async $ => {
+  const ui = await $.ui.mount({ ...SPINNER, surface: 'terminal' })
+  const star = async () => (await ui.find({ type: 'Text', text: /^[·✢✳✶✻✽]$/, in: 'star' }))?.text
+  expect(await star()).toBe('·')
+  await ui.advance(240)
+  expect(await star()).toBe('✳')
   await ui.unmount()
 })
 
 test('a message replaces the word, with one ellipsis', async $ => {
   const props = { ...SPINNER.props, message: 'Compacting…' }
   const ui = await $.ui.mount({ ...SPINNER, props, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text' }))?.text).toBe('✳ Compacting…')
+  expect((await ui.find({ type: 'Text', text: /Compacting/ }))?.text).toBe('Compacting…')
   await ui.unmount()
 })
 

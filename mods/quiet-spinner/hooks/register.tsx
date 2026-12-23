@@ -6,12 +6,13 @@ import type { Register } from 'claude-code'
 export const register: Register = on => {
   on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Client, Text } = $.ui.resolve(e)
     const { word, message, suffix } = e.props
     const text = message ?? word
     return (
       <Box marginTop={1}>
-        <Text color="claude">✳ {text}{text.endsWith('…') ? '' : suffix}</Text>
+        <Client key="star" module="./star.tsx" width={2} height={1} />
+        <Text color="claude">{text}{text.endsWith('…') ? '' : suffix}</Text>
       </Box>
     )
   })
