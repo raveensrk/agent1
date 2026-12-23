@@ -196,6 +196,13 @@ about = "The spinner line shows no numbers; the line after a turn is hidden"
 where = ["mod:quiet-spinner"]
 test = "claude plugin test mods/quiet-spinner"
 
+[quiet-tools]
+kind = "behaviour"
+about = "Each tool call shows as a 1 line summary"
+[quiet-tools.claude]
+where = ["mod:quiet-tools"]
+test = "claude plugin test mods/quiet-tools"
+
 [release-reminder]
 kind = "behaviour"
 about = "Reminds to release after a change to a published package"

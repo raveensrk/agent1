@@ -1,0 +1,6 @@
+{
+  "name": "quiet-tools",
+  "version": "0.1.0",
+  "description": "Shows each tool call as a 1 line summary",
+  "types": "./types/index.d.ts"
+}

@@ -1,5 +1,6 @@
 {
   "name": "quiet-spinner",
   "version": "0.1.0",
-  "description": "Hides the time, tokens and thinking in the spinner line, and the line after a turn"
+  "description": "Hides the time, tokens and thinking in the spinner line, and the line after a turn",
+  "types": "./types/index.d.ts"
 }

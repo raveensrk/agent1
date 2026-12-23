@@ -51,3 +51,27 @@ test('the line after a turn is hidden, unless expanded or waiting', async ($, on
   expect(await shown({ isExpanded: true })).toBe('engine')
   expect(await shown({ waitingFor: { agents: [], workflows: 1 } })).toBe('engine')
 })
+
+test('each part turns off and on alone', async ($, on) => {
+  on('store.set', () => ({ value: undefined }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  const isEngine = async (component: string, props: object) => {
+    const ui = await $.ui.mount({ plugin: 'quiet-spinner', component, requestId: 'm1', props, surface: 'terminal' } as any)
+    const found = await ui.find({ type: 'Text', text: /^engine$/ })
+    await ui.unmount()
+    return Boolean(found)
+  }
+  const now = async () => [await isEngine('Spinner', SPINNER.props), await isEngine('TurnDuration', { word: 'Baked', durationMs: 3000 })]
+  const run = (args: string) => $.command.run({ command: 'quiet-spinner', args } as any)
+  expect(await now()).toEqual([false, false])
+  await run('numbers off')
+  expect(await now()).toEqual([true, false])
+  await run('numbers on')
+  await run('turn off')
+  expect(await now()).toEqual([false, true])
+  await run('on')
+  expect(await now()).toEqual([false, false])
+})
