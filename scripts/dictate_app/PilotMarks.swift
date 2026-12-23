@@ -9,7 +9,7 @@ final class PilotMarks {
 	private var panes: [Pane] = []
 	private var spots: [CALayer] = [] // the marks of the step that runs
 	private var caps: CALayer?, keys: [String] = [], capsOff: Timer?
-	private var at = CGPoint.zero
+	private var at = CGPoint.zero, clock: CAShapeLayer?
 
 	func show() {
 		hide()
@@ -69,6 +69,19 @@ final class PilotMarks {
 		let l = shape(p)
 		l.path = CGPath(ellipseIn: around(local(c, p), 20), transform: nil)
 		l.strokeColor = PilotMarks.orange.cgColor; l.fillColor = PilotMarks.orange.withAlphaComponent(0.2).cgColor; l.lineWidth = 2.5
+	}
+
+	/// The second in which "no wait" still stops it: the ring runs empty. Nil takes it away.
+	func ring(_ c: CGPoint, _ left: Double?) {
+		quietly {
+			clock?.removeFromSuperlayer(); clock = nil
+			guard let left, let p = pane(c) else { return }
+			let l = CAShapeLayer(), way = CGMutablePath()
+			way.addArc(center: local(c, p), radius: 13, startAngle: -.pi / 2, endAngle: -.pi / 2 + 2 * .pi * max(0.01, left), clockwise: false)
+			l.frame = p.root.bounds; l.path = way; l.fillColor = nil; l.lineWidth = 5; l.lineCap = .round; l.strokeColor = Panel.amber.cgColor
+			p.root.addSublayer(l)
+			clock = l
+		}
 	}
 
 	/// Around the button it goes for.

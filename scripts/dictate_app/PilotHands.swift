@@ -33,22 +33,23 @@ final class PilotHands {
 
 	func rest(_ s: TimeInterval) throws {
 		let end = Date().addingTimeInterval(s)
-		repeat { try check(); usleep(20_000) } while Date() < end
+		repeat { try check(); usleep(10_000) } while Date() < end
 	}
 
 	/// Wait until it is so; false when the time is over.
-	func wait(_ s: TimeInterval, _ so: () -> Bool) throws -> Bool {
+	func wait(_ s: TimeInterval, every: TimeInterval = 0.08, _ so: () -> Bool) throws -> Bool {
 		let end = Date().addingTimeInterval(s)
 		while !so() {
 			if Date() > end { return false }
-			try rest(0.08)
+			try rest(every)
 		}
 		return true
 	}
 
-	private func mouse(_ t: CGEventType, _ p: CGPoint, clicks: Int64 = 1) {
+	private func mouse(_ t: CGEventType, _ p: CGPoint, _ mods: CGEventFlags = []) {
 		let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)
-		if t != .mouseMoved { e?.setIntegerValueField(.mouseEventClickState, value: clicks) }
+		if t != .mouseMoved { e?.setIntegerValueField(.mouseEventClickState, value: 1) }
+		e?.flags = mods
 		e?.post(tap: .cghidEventTap)
 	}
 
@@ -72,10 +73,11 @@ final class PilotHands {
 		onArrive?(to)
 	}
 
-	func click(_ p: CGPoint) throws {
+	func click(_ p: CGPoint, _ mods: CGEventFlags = []) throws {
 		try glide(to: p)
 		try rest(0.06)
-		mouse(.leftMouseDown, p); usleep(50_000); mouse(.leftMouseUp, p)
+		mouse(.leftMouseDown, p, mods); usleep(50_000); mouse(.leftMouseUp, p, mods)
+		if !mods.isEmpty { letGo() }
 	}
 
 	/// The button always comes up again, also when the user takes over halfway.
@@ -98,10 +100,18 @@ final class PilotHands {
 			e?.post(tap: .cghidEventTap)
 			usleep(30_000)
 		}
+		if !mods.isEmpty { letGo() }
+	}
+
+	/// Else macOS thinks Shift or ⌘ is still down, and your next click would select.
+	func letGo() {
+		let e = CGEvent(source: nil)
+		e?.type = .flagsChanged; e?.flags = []
+		e?.post(tap: .cghidEventTap)
 	}
 
 	/// Types only while `ok` says the keys land in the right place.
-	func type(_ s: String, while ok: () -> Bool) throws {
+	func type(_ s: String, pace: Double = 0.035, while ok: () -> Bool) throws {
 		for c in s {
 			try check()
 			guard ok() else { throw PilotHalt.failed("The keyboard went somewhere else, so I stopped typing.") }
@@ -113,7 +123,7 @@ final class PilotHands {
 				e?.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
 				e?.post(tap: .cghidEventTap)
 			}
-			usleep(35_000)
+			usleep(UInt32(pace * 1_000_000))
 		}
 	}
 }

@@ -1,5 +1,5 @@
 // PilotEyes - what Autopilot knows about the screen: the windows that show now,
-// with their app, title and place. No picture. Hidden and minimized windows are
+// with their app, title and place, and the text being written. No picture. Hidden and minimized windows are
 // not listed, password managers never, and a sign-in or bank title is left out.
 import AppKit
 import ApplicationServices
@@ -12,7 +12,7 @@ struct PilotWindow {
 enum PilotEyes {
 	private static let offLimits = ["com.bitwarden", "com.1password", "com.agilebits", "com.apple.Passwords",
 		"com.apple.keychainaccess", "com.lastpass", "org.keepassxc", "com.dashlane"]
-	private static let privateTitle = #"(?i)bank|sign.?in|log.?in|password|passcode|\botp\b"#
+	static let privateTitle = #"(?i)bank|sign.?in|log.?in|password|passcode|\botp\b"#
 
 	static func isOffLimits(_ bundle: String?) -> Bool { offLimits.contains { bundle?.hasPrefix($0) == true } }
 
@@ -82,7 +82,7 @@ enum PilotEyes {
 			return "\(n): \(w.app) \"\(hide ? "private" : String(w.title.prefix(60)))\""
 				+ (displays.count > 1 ? " display \(d + 1)" : "") + (w.id == front ? " (in front)" : "")
 		}
-		return ("Displays, left to right: \(displays.count)\nWindows:\n" + (lines.isEmpty ? "none" : lines.joined(separator: "\n")), list)
+		return ("Displays, left to right: \(displays.count)\nWindows:\n" + (lines.isEmpty ? "none" : lines.joined(separator: "\n")) + "\n" + fieldText(), list)
 	}
 
 	// MARK: Accessibility

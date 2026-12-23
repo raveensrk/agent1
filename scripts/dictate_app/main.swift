@@ -1,7 +1,7 @@
 // Dictate - press F14 to talk, F14 again to paste the text. Menu bar app.
 // Press F15 for Autopilot: you talk, and it works on the screen with the real
 // mouse and keyboard, until F15 again or two quick Escs. Nothing runs in the
-// background. So far it does apps and windows.
+// background. So far it does apps, windows and text.
 //
 // Press Shift + F14 for Gemini Live: it sees the window in front, hears you and
 // answers by voice, until Shift + F14 again or two quick Escs. Nothing of a
@@ -446,7 +446,7 @@ if CommandLine.arguments.dropFirst().contains(where: { ["-h", "--help", "help"].
 		               [--record DIR] [--speaker] [--panel] [TEXT...]
 		       Dictate --live-frame FILE [--window ID|--displays] [--panel]
 		Menu bar app: F14 starts dictation, F14 again pastes Tanglish text.
-		F15 starts Autopilot: say what to do with apps and windows, and it does it
+		F15 starts Autopilot: say what to do with apps, windows and text, and it does it
 		with the real mouse and keyboard. F15 again, or Esc twice, ends it.
 		Esc cancels while recording or transcribing.
 		Shift+F14 starts Gemini Live on the front window; again, or Esc twice, ends it.
