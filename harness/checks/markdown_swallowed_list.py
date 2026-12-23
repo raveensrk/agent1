@@ -11,6 +11,9 @@ panache decides it, with its swallowed-list-marker rule: it knows nested lists,
 quotes and code blocks. Whole files are judged, not only changed lines, because
 the list is broken for every reader. Report only; nothing is rewritten.
 
+panache reports a wrapped list again at each later item. One blank line fixes
+them all, so only the first finding of a paragraph is printed.
+
     markdown_swallowed_list.py FILE...      (or paths on stdin)
 """
 from __future__ import annotations
@@ -22,7 +25,16 @@ import subprocess
 import sys
 
 FINDING = re.compile(r"^(?P<path>.+?):(?P<line>\d+):\d+: \w+\[swallowed-list-marker\]")
+PARAGRAPH_END = re.compile(r"[\s>]*(```|~~~|$)")  # a blank line, also inside a quote, or a code fence
 BATCH = 500  # paths per panache call, well under the argument length limit
+
+
+def first_per_paragraph(path: str, numbers: list[int]) -> list[int]:
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        lines = fh.read().split("\n")
+    numbers = sorted(numbers)
+    return [number for before, number in zip([0, *numbers], numbers)
+            if not before or any(map(PARAGRAPH_END.match, lines[before:number - 1]))]
 
 
 def check(paths: list[str]) -> None:
@@ -32,9 +44,13 @@ def check(paths: list[str]) -> None:
     found = [match for match in map(FINDING.match, result.stdout.splitlines()) if match]
     if result.returncode and not found:
         sys.exit(f"markdown_swallowed_list: panache failed: {result.stderr.strip()}")
+    by_path: dict[str, list[int]] = {}
     for match in found:
         path = given.get(os.path.realpath(match["path"]), match["path"])
-        print(f"{path}:{match['line']}: list joins the paragraph above it - fix: add a blank line above this line")
+        by_path.setdefault(path, []).append(int(match["line"]))
+    for path, numbers in by_path.items():
+        for number in first_per_paragraph(path, numbers):
+            print(f"{path}:{number}: list joins the paragraph above it - fix: add a blank line above this line")
 
 
 def main() -> int:

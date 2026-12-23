@@ -1250,6 +1250,18 @@ def test_markdown_swallowed_list_flags_only_lists_pandoc_joins_to_a_paragraph():
         assert flagged == [], out
 
 
+def test_markdown_swallowed_list_reports_each_list_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        doc = os.path.join(tmp, "wrapped.md")
+        with open(doc, "w") as fh:
+            fh.write("Label:\n- one\n  more\n- two\n  more\n- three\n\n")  # 1-7 one list, bad at 2
+            fh.write("> Quote:\n> - a\n>   more\n> - b\n>\n")           # 8-12 bad at 9
+            fh.write("> Next:\n> - c\n\n")                              # 13-15 bad at 14
+            fh.write("Code:\n- d\n  more\n```\nx\n```\nLast:\n- e\n")    # 16-23 bad at 17 and 23
+        flagged, out = run_md_check("markdown_swallowed_list.py", doc)
+        assert flagged == ["2", "9", "14", "17", "23"], out
+
+
 def test_markdown_line_length_flags_long_lines_but_not_one_long_token():
     long = "word " * 17                                   # 85 columns
     with tempfile.TemporaryDirectory() as tmp:
