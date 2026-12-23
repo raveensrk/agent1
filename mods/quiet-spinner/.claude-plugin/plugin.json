@@ -1,0 +1,5 @@
+{
+  "name": "quiet-spinner",
+  "version": "0.1.0",
+  "description": "Hides the time, tokens and thinking in the spinner line"
+}

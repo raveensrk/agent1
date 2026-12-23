@@ -189,6 +189,13 @@ cant = "pi has no way to redraw a reply"
 [reply-painter.codex]
 cant = "Codex has no way to redraw a reply"
 
+[quiet-spinner]
+kind = "behaviour"
+about = "The spinner line shows only the star and its word, no numbers"
+[quiet-spinner.claude]
+where = ["mod:quiet-spinner"]
+test = "claude plugin test mods/quiet-spinner"
+
 [release-reminder]
 kind = "behaviour"
 about = "Reminds to release after a change to a published package"
