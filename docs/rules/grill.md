@@ -51,7 +51,10 @@ Other question types can also be used if they fit the context.
    user answers with the letter.
 4. Ask for one decision only. Do not combine separate confirmations in
    one sentence with “and” or “or”. Ask the first question, wait for the
-   answer, then ask the next only if still needed.
+   answer, then ask the next only if still needed. One exception: with 3 or
+   more small open items that do not depend on each other, ask one multiple
+   select that lists them. An item not picked stays open. An item with several
+   possible answers, or one that is hard to undo, keeps its own question.
 5. Write in simple language, with short everyday words around the correct
    terms. Never swap a correct term for a vaguer word: define it in the
    sentence before its first use ([working_style.md](working_style.md)).

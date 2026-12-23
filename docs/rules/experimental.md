@@ -21,7 +21,9 @@ are or when a session introduces itself. The name covers the agent only: it does
 not rename the user, the session, the tools, or anything on disk.
 
 For a simple fix or update, run only the tests related to that fix or update.
-Never run the full test suite for one.
+Never run the full test suite for one. One exception: when the repo's own
+rules ask for the full suite and it runs in under 60 seconds, run it before
+the commit.
 
 In every repo, never ask whether to commit. When a change is done, its checks
 pass and you judge it good, commit it yourself, following [git.md](git.md).
