@@ -195,6 +195,10 @@ about = "The spinner line shows no numbers; the line after a turn is hidden"
 [quiet-spinner.claude]
 where = ["mod:quiet-spinner"]
 test = "claude plugin test mods/quiet-spinner"
+[quiet-spinner.pi]
+not_wanted = "the spinner mod is Claude Code only"
+[quiet-spinner.codex]
+not_wanted = "the spinner mod is Claude Code only"
 
 [quiet-tools]
 kind = "behaviour"
@@ -202,6 +206,10 @@ about = "Each tool call shows as a 1 line summary"
 [quiet-tools.claude]
 where = ["mod:quiet-tools"]
 test = "claude plugin test mods/quiet-tools"
+[quiet-tools.pi]
+not_wanted = "the tool call mod is Claude Code only"
+[quiet-tools.codex]
+not_wanted = "the tool call mod is Claude Code only"
 
 [release-reminder]
 kind = "behaviour"

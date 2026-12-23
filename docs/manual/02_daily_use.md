@@ -46,6 +46,11 @@ needs `bat` and the `agent1-paint` program that `install.py` builds; without
 either, replies show unpainted. `agent1-paint --help` has the rest. pi and
 Codex have no way to repaint a reply, so they are not painted.
 
+In Claude Code, `/quiet-tools` shows each tool call as 1 line and
+`/quiet-spinner` hides the numbers around the spinner. Bare, each lists its
+parts; add a part and `on` or `off` to switch it. `ctrl+o` shows everything.
+While Claude Code's task list has open tasks, the spinner's numbers come back.
+
 Claude Code 2.1.337 ignores what a `MessageDisplay` hook returns, so the
 plugin no longer registers one; the painting is drawn by the paint-reply mod
 ([README](../../mods/paint-reply/README.md)): it redraws each reply block in

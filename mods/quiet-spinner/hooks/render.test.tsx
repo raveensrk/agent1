@@ -75,3 +75,26 @@ test('each part turns off and on alone', async ($, on) => {
   await run('on')
   expect(await now()).toEqual([false, false])
 })
+
+test('an open task brings back the engine line, which holds the task list', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  on('tool.call', { tool: 'TaskCreate' }, () => ({ result: { task: { id: '1', subject: 'Draft' } } }) as any)
+  on('tool.call', { tool: 'TaskUpdate' }, () => ({ result: { success: true, taskId: '1', updatedFields: ['status'] } }) as any)
+  const isEngine = async () => {
+    const ui = await $.ui.mount({ ...SPINNER, surface: 'terminal' })
+    const found = await ui.find({ type: 'Text', text: /^engine$/ })
+    await ui.unmount()
+    return Boolean(found)
+  }
+  const set = (status: string) => $.tool.call({ tool: 'TaskUpdate', taskId: '1', status } as any)
+  expect(await isEngine()).toBe(false)
+  await $.tool.call({ tool: 'TaskCreate', subject: 'Draft', description: 'x' } as any)
+  expect(await isEngine()).toBe(true)
+  await set('in_progress')
+  expect(await isEngine()).toBe(true)
+  await set('completed')
+  expect(await isEngine()).toBe(false)
+})

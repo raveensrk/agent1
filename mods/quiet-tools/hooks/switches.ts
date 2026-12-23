@@ -6,7 +6,7 @@ import type { EngineInterface, On } from 'claude-code'
 
 const PARTS: Record<string, string> = {
   calls: 'show each call as its 1 line summary',
-  output: 'hide what a command printed',
+  output: 'hide what a command printed or changed',
   diffs: 'hide the diff of a file edit',
   errors: 'hide the text of a failed call',
   hint: 'hide the ctrl+b hint',
