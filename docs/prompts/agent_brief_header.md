@@ -32,6 +32,8 @@ them.
 
 - Tests run only when the task asks for them; then only the tests related to
   the change, never the full suite.
+  The parent runs a quick full suite itself before it lands the work, when
+  the repo's rules ask for one.
 - Syntax and help checks are fine: `bash -n`, `python3 -m py_compile`,
   `x -h`.
 - Run `harness/lint.py` on changed Markdown; check that relative links
