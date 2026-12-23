@@ -26,6 +26,15 @@ final class PilotMind {
 		- A pause is not the end of a sentence: end spoken words with no full stop unless they say so, and go on in \
 		lower case. When the next part starts a new sentence, begin it with the missing full stop.
 		- Steps marked "doing now" or "waiting" will happen. Never write their words again.
+		- click: only things in the list. menu: the menu bar of the app in front, also when you don't see it.
+		- To choose from a popup: click it, then_do the choice. When they name no other window, they mean the one in front.
+		- then_do: when a later step needs something that shows only after an earlier one (a page, a dialog, an open \
+		popup), call the steps possible now, then then_do with all of their request that these \
+		calls do not do, in their words, no part left out. Only for what they \
+		asked. Is the rest done already: wait.
+		- terminal_command: any job in a terminal, at once: it opens its own new tab, so show no terminal before it. One \
+		line, typed for them to run. Big jobs with files or code: claude "the job". run_it: only \
+		when this part is exactly "run it".
 		- edit_text: any change to words that are there, also ones you just wrote (then no undo).
 		- new_document: only when they ask for a new note, document or mail. Otherwise just write_text: it finds the field.
 		- A step marked failed or taken back did not happen: its words are not in the text. If they then ask to change \
@@ -54,6 +63,13 @@ final class PilotMind {
 			fn("edit_text", "Change text in the text field: replace, delete, correct, rewrite, shorten, translate.", [
 				"old": ["type": "STRING", "description": "exactly as in the text, enough to be found once; a long stretch as: first words … last words"],
 				"new": ["type": "STRING", "description": "what stands there instead; empty deletes"]]),
+			fn("click", "Click a thing in the window in front.", ["target": ["type": "STRING", "description": "its number, 100 or more"], "double": ["type": "BOOLEAN", "description": "to open a file, folder or icon"]]),
+			fn("menu", "Choose from the menu bar.", ["path": ["type": "STRING", "description": "like File > Export…"]]),
+			fn("scroll", "Scroll the window in front.", ["to": ["type": "STRING", "enum": ["up", "down", "top", "bottom"]]]),
+			fn("open_page", "Open a web address, or search the web, in a new tab.", ["address": app]),
+			fn("terminal_command", "Type a command in a new terminal tab.", ["command": app]),
+			fn("run_it", "Run the typed command."),
+			fn("then_do", "Look again after these steps, then go on.", ["rest": app]),
 			fn("undo", "Take back the last step."),
 			fn("stop", "Stop the whole job now."),
 			fn("answer", "Answer the open question.", ["yes": ["type": "BOOLEAN"]]),
@@ -63,9 +79,9 @@ final class PilotMind {
 	}()
 
 	/// Blocks, so call it off the main queue.
-	func think(sound: Data?, words: String?, scene: String, steps: [String], question: String?) throws -> [PilotCall] {
+	func think(sound: Data?, words: String?, scene: String, steps: [String], question: String?, going: Bool = false) throws -> [PilotCall] {
 		let earlier = steps.isEmpty ? "none" : steps.joined(separator: " / ")
-		let text = "\(scene)\nEarlier: \(earlier)\nOpen question: \(question ?? "none")\nThis part: \(words ?? "")"
+		let text = "\(scene)\nEarlier: \(earlier)\nOpen question: \(question ?? "none")\n\(going ? "The rest of their request, go on now" : "This part"): \(words ?? "")"
 		var parts: [[String: Any]] = [["text": text]]
 		if let sound {
 			let s = sound.withUnsafeBytes { raw in

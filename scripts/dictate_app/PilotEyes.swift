@@ -60,6 +60,12 @@ enum PilotEyes {
 	/// A menu is open: a click now would go to it.
 	static var menuOpen: Bool { shown().contains { $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) } }
 
+	/// Where the open menu of this app is.
+	static func menuFrame(_ pid: pid_t) -> CGRect? {
+		shown().first { $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) && $0[kCGWindowOwnerPID as String] as? pid_t == pid }
+			.flatMap { ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
+	}
+
 	/// The displays, left to right.
 	static func displays() -> [CGRect] {
 		var ids = [CGDirectDisplayID](repeating: 0, count: 8), n: UInt32 = 0
@@ -73,8 +79,8 @@ enum PilotEyes {
 	}
 
 	/// The list for the model, and the windows its numbers stand for.
-	static func scene() -> (text: String, windows: [PilotWindow]) {
-		let front = front()?.id, displays = displays()
+	static func scene() -> (text: String, windows: [PilotWindow], things: [PilotThing]) {
+		let front = front()?.id, displays = displays(), things = things()
 		let list = Array(whole().filter { !isOffLimits(NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier) }.prefix(20))
 		let lines = list.enumerated().map { n, w in
 			let hide = w.title.range(of: privateTitle, options: .regularExpression) != nil
@@ -82,7 +88,7 @@ enum PilotEyes {
 			return "\(n): \(w.app) \"\(hide ? "private" : String(w.title.prefix(60)))\""
 				+ (displays.count > 1 ? " display \(d + 1)" : "") + (w.id == front ? " (in front)" : "")
 		}
-		return ("Displays, left to right: \(displays.count)\nWindows:\n" + (lines.isEmpty ? "none" : lines.joined(separator: "\n")) + "\n" + fieldText(), list)
+		return ("Displays, left to right: \(displays.count)\nWindows:\n" + (lines.isEmpty ? "none" : lines.joined(separator: "\n")) + "\n" + fieldText() + "\n" + (things.isEmpty ? "" : "To click in the window in front:\n" + things.enumerated().map { "\(100 + $0): \($1.label)" }.joined(separator: "\n")), list, things)
 	}
 
 	// MARK: Accessibility

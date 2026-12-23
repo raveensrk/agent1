@@ -5,7 +5,7 @@ import AppKit
 final class PilotPanel: NSObject, NSTextFieldDelegate {
 	private let size = NSSize(width: 360, height: 300), pad: CGFloat = 16
 	private let window: NSPanel, view = DragView()
-	private let status = NSTextField(labelWithString: ""), sub = NSTextField(labelWithString: "Hears you, sees window names and your text")
+	private let status = NSTextField(labelWithString: ""), sub = NSTextField(labelWithString: "Hears you, reads names and text on the screen")
 	private let text = NSTextField(wrappingLabelWithString: ""), field = NSTextField(), foot = NSTextField(labelWithString: "")
 	private let close = PanelButton(), no = PanelButton(), yes = PanelButton()
 	private let pilot: Autopilot
@@ -57,7 +57,7 @@ final class PilotPanel: NSObject, NSTextFieldDelegate {
 		let doing = pilot.jobs.contains { $0.look == .doing }
 		if let q = pilot.question { set("? " + (q.split(separator: "?").first.map { $0 + "?" } ?? ""), Panel.amber) }
 		else if pilot.paused { set("◐ Paused, you have the mouse", Panel.grey) }
-		else if pilot.waiting { set("◔ About to change it", Panel.amber) }
+		else if pilot.waiting { set("◔ About to do it", Panel.amber) }
 		else if doing { set("● Working", PilotMarks.orange) }
 		else if pilot.thinking { set("◌ Thinking", PilotMarks.orange) }
 		else { set("● Listening", Panel.blue) }
@@ -77,12 +77,13 @@ final class PilotPanel: NSObject, NSTextFieldDelegate {
 			case .doing: line("▸ " + t, PilotMarks.orange)
 			case .done: line("✓ " + t + (j.note.isEmpty ? "" : ", " + j.note), Panel.green)
 			case .failed: line("✕ " + t, Panel.red)
+			case .yours: line("☞ " + t, Panel.amber)
 			case .dropped: line("– " + t + ", not done", dim)
 			}
 		}
 		if let q = pilot.question { line((q.split(separator: "?", maxSplits: 1).last.map(String.init) ?? "").trimmingCharacters(in: .whitespaces) + " Say yes or no, or click.", white) }
 		else if pilot.paused { line("Goes on 2 seconds after you let go.", white) }
-		else if pilot.waiting { line("Say “no wait” to keep it as it is.", white) }
+		else if pilot.waiting { line("Say “no wait” to stop this step.", white) }
 		else if !pilot.note.isEmpty { line(String(pilot.note.prefix(160)), white) }
 		if pilot.thinking, doing { line("◌ Thinking about your next words…", dim) }
 		if all.length == 0 { line("Say what to do, for example “open Notes and put it on the left”.", white) }

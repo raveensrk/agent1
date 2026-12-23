@@ -4,7 +4,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-enum PilotHalt: Error { case touched, stopped, failed(String) }
+enum PilotHalt: Error { case touched, stopped, failed(String), yours(String) } // yours: the user does the last press
 
 /// What the queue that acts and the main queue tell each other.
 final class PilotFlags {
@@ -46,9 +46,9 @@ final class PilotHands {
 		return true
 	}
 
-	private func mouse(_ t: CGEventType, _ p: CGPoint, _ mods: CGEventFlags = []) {
+	private func mouse(_ t: CGEventType, _ p: CGPoint, _ mods: CGEventFlags = [], count: Int64 = 1) {
 		let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)
-		if t != .mouseMoved { e?.setIntegerValueField(.mouseEventClickState, value: 1) }
+		if t != .mouseMoved { e?.setIntegerValueField(.mouseEventClickState, value: count) }
 		e?.flags = mods
 		e?.post(tap: .cghidEventTap)
 	}
@@ -73,10 +73,11 @@ final class PilotHands {
 		onArrive?(to)
 	}
 
-	func click(_ p: CGPoint, _ mods: CGEventFlags = []) throws {
+	func click(_ p: CGPoint, _ mods: CGEventFlags = [], double: Bool = false) throws {
 		try glide(to: p)
 		try rest(0.06)
 		mouse(.leftMouseDown, p, mods); usleep(50_000); mouse(.leftMouseUp, p, mods)
+		if double { usleep(80_000); mouse(.leftMouseDown, p, mods, count: 2); usleep(50_000); mouse(.leftMouseUp, p, mods, count: 2) }
 		if !mods.isEmpty { letGo() }
 	}
 
@@ -108,6 +109,25 @@ final class PilotHands {
 		let e = CGEvent(source: nil)
 		e?.type = .flagsChanged; e?.flags = []
 		e?.post(tap: .cghidEventTap)
+	}
+
+	/// Closes a menu, also when the user has the mouse or said stop.
+	func escape() {
+		for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Escape), keyDown: down)?.post(tap: .cghidEventTap); usleep(40_000) }
+	}
+
+	/// Small turns of the wheel, so the eye can follow.
+	func scroll(_ up: Bool, _ far: CGFloat, show: String) throws {
+		onKey?(show)
+		let step = max(40, far / 25)
+		var left = far
+		while left > 0 {
+			try check()
+			CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(up ? min(step, left) : -min(step, left)), wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+			left -= step
+			usleep(16_000)
+		}
+		try rest(0.4)
 	}
 
 	/// Types only while `ok` says the keys land in the right place.

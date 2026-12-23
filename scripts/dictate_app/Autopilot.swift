@@ -4,7 +4,7 @@
 // The mic's sound is cut into parts at short pauses. PilotMind turns each part
 // into steps while the earlier steps still run; the steps run one at a time.
 // Nothing is saved: no sound, no words, in files or in the log.
-// So far it does apps, windows and text. Clicking in apps and drawing come later.
+// So far it does apps, windows, text, clicking and commands to run. Drawing comes later.
 import AppKit
 import Carbon.HIToolbox
 
@@ -43,14 +43,14 @@ final class PilotEar {
 }
 
 final class Autopilot {
-	enum Look { case waiting, doing, done, failed, dropped }
+	enum Look { case waiting, doing, done, failed, dropped, yours }
 
 	final class Job {
-		let part: Int, call: PilotCall, window: CGWindowID?
-		var title: String
+		let part: Int, call: PilotCall
+		var title: String, window: CGWindowID?
 		var look = Look.waiting, note = "", approved = false
 		var back: (() throws -> Void)? // takes the step back
-		var typing: PilotTyping?
+		var typing: PilotTyping?, thing: PilotThing?
 		init(_ part: Int, _ call: PilotCall, _ title: String, _ window: CGWindowID?) {
 			self.part = part; self.call = call; self.title = title; self.window = window
 		}
@@ -68,7 +68,9 @@ final class Autopilot {
 	let marks = PilotMarks()
 	private let voice = LiveVoice(), touch = PilotTouch(), esc = DoubleEsc()
 	private let work = DispatchQueue(label: "autopilot.hands"), brain = DispatchQueue(label: "autopilot.mind")
-	private var inbox: [(sound: Data?, words: String?)] = []
+	private var inbox: [(sound: Data?, words: String?, going: Int)] = [] // going: the rest of a request, of this chain
+	private var chain = 0, links = 0 // a stop or an undo starts a new chain, so an old rest is dropped
+	var command: PilotCommand?, noItem: String? // on the hands' queue
 	private var past: [(part: Int, heard: String, did: String)] = [] // parts that gave no step
 	private var part = 0, run = 0, busy = false
 	private var active = Date(), clock: Timer?, awake: NSObjectProtocol?
@@ -101,6 +103,7 @@ final class Autopilot {
 		if useMic { do { try voice.start() } catch { return refuse("the mic: \(error.localizedDescription)") } }
 		on = true; run += 1
 		jobs = []; past = []; inbox = []; heard = ""; note = ""; question = nil; paused = false; thinking = false
+		chain += 1; links = 0; work.async { self.command = nil }
 		flags.stop = false; flags.touched = .distantPast; flags.answer = nil
 		active = Date(); ear.clear()
 		touch.set(on: true); esc.set(on: true)
@@ -142,17 +145,18 @@ final class Autopilot {
 		let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard on, !t.isEmpty else { return }
 		active = Date()
-		inbox.append((nil, String(t.prefix(500)))); next()
+		inbox.append((nil, String(t.prefix(500)), 0)); next()
 	}
 
 	private func heardPart(_ d: Data) {
 		active = Date()
-		if on, !d.isEmpty { inbox.append((d, nil)) }
+		if on, !d.isEmpty { inbox.append((d, nil, 0)) }
 		next()
 	}
 
 	/// One request at a time, so each knows what the one before it did. Parts that wait together go together.
 	private func next() {
+		inbox.removeAll { $0.going != 0 && $0.going != chain }
 		guard on, !thinking, let first = inbox.first else { return }
 		var sound = first.sound, taken = 1
 		if sound != nil { while taken < inbox.count, let more = inbox[taken].sound { sound! += more; taken += 1 } }
@@ -160,19 +164,19 @@ final class Autopilot {
 		thinking = true; onChange?()
 		let id = run, steps = story(), question = self.question
 		brain.async { [self] in
-			var calls: [PilotCall] = [], wrong: String?, windows: [PilotWindow] = []
+			var calls: [PilotCall] = [], wrong: String?, windows: [PilotWindow] = [], things: [PilotThing] = []
 			if sound.map(someoneSpeaks) ?? true {
 				let scene = PilotEyes.scene()
-				windows = scene.windows
+				windows = scene.windows; things = scene.things
 				do {
-					calls = try mind.think(sound: sound, words: first.words, scene: scene.text, steps: steps, question: question)
+					calls = try mind.think(sound: sound, words: first.words, scene: scene.text, steps: steps, question: question, going: first.going != 0)
 				} catch PilotHalt.failed(let s) { wrong = s } catch { wrong = error.localizedDescription }
 			}
 			DispatchQueue.main.async {
 				guard id == self.run else { return } // ended meanwhile
 				self.thinking = false
 				if let wrong { self.note = wrong; log("autopilot: \(wrong)") }
-				self.take(calls, windows, typed: first.words)
+				if first.going == 0 || first.going == self.chain { self.take(calls, windows, things, typed: first.words, going: first.going != 0) }
 				self.next()
 				self.onChange?()
 			}
@@ -195,17 +199,19 @@ final class Autopilot {
 		var all = past.map { ($0.part, "'\($0.heard)' -> \($0.did)") }
 		for j in jobs {
 			let open = j.look == .waiting || j.look == .doing, text = j.call.args["text"] as? String // its words are not in the field yet
-			all.append((j.part, "'\(j.call.heard)' -> \(open && text != nil ? "Type “\(PilotMind.plain(text!))”" : j.title) [\(["waiting", "doing now", "done", "failed", "taken back"][[.waiting, .doing, .done, .failed, .dropped].firstIndex(of: j.look)!])]"))
+			all.append((j.part, "'\(j.call.heard)' -> \(open && text != nil ? "Type “\(PilotMind.plain(text!))”" : j.title) [\(["waiting", "doing now", "done", "failed", "taken back", "left for them to press"][[.waiting, .doing, .done, .failed, .dropped, .yours].firstIndex(of: j.look)!])]"))
 		}
 		return all.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.suffix(6).map(\.element.1)
 	}
 
-	private func take(_ calls: [PilotCall], _ windows: [PilotWindow], typed: String?) {
+	private func take(_ calls: [PilotCall], _ windows: [PilotWindow], _ things: [PilotThing], typed: String?, going: Bool) {
 		guard !calls.isEmpty else { return }
+		if !going, calls.contains(where: { $0.name != "wait" }) { links = 0 }
 		part += 1
 		heard = typed ?? calls.first { !$0.heard.isEmpty }?.heard ?? ""
 		note = ""
-		let steps = ["open_app", "show_window", "place_window", "close_window", "quit_app", "new_document", "write_text", "edit_text"]
+		let steps = ["open_app", "show_window", "place_window", "close_window", "quit_app", "new_document", "write_text", "edit_text", "click", "menu", "scroll",
+			"open_page", "terminal_command", "run_it", "then_do"]
 		for (n, c) in calls.enumerated() {
 			switch c.name {
 			case "stop":
@@ -215,20 +221,27 @@ final class Autopilot {
 				takeBack(instead: calls.dropFirst(n + 1).first?.name)
 				past.append((part, heard, "undo"))
 			case "answer":
-				guard question != nil else { continue }
+				guard question != nil, !going else { continue } // going: the model's words, not yours
 				let yes = c.args["yes"] as? Bool == true
 				if yes, !Autopilot.isYes(heard) { note = "Say yes or no, or click."; continue }
 				answer(yes)
 				past.append((part, heard, "answered \(yes ? "yes" : "no")"))
 			case "not_yet":
 				let what = PilotMind.plain(c.args["what"] as? String ?? heard)
-				note = "I can only do apps, windows and text so far, not: \(what.prefix(80))"
+				note = "I can’t do this yet: \(what.prefix(80))"
 				past.append((part, heard, "cannot be done yet"))
 			case let n where steps.contains(n):
 				if question != nil { answer(false) } // you moved on
 				let raw = (c.args["window"]).map { "\($0)" } ?? "", w = Int(raw).flatMap { windows.indices.contains($0) ? windows[$0] : nil }
 				if Int(raw) != nil, w == nil { note = "I lost that window. Please say it again."; continue }
-				jobs.append(Job(part, c, Autopilot.title(c, w), w?.id))
+				if c.name == "run_it", going || !Autopilot.saysRunIt(heard) { note = "Say exactly “run it”, or press Return yourself."; continue }
+				let j = Job(part, c, Autopilot.title(c, w), w?.id)
+				if c.name == "click" {
+					guard let k = Int("\(c.args["target"] ?? "")"), things.indices.contains(k - 100) else { note = "I lost that button. Please say it again."; continue }
+					j.thing = things[k - 100]; j.title = (c.args["double"] as? Bool == true ? "Open" : "Click") + " “\(Autopilot.short(things[k - 100].name))”"
+					j.window = things[k - 100].window
+				}
+				jobs.append(j)
 			default: past.append((part, heard, "wait"))
 			}
 		}
@@ -247,6 +260,12 @@ final class Autopilot {
 		case "quit_app": return "Quit \(name)"
 		case "new_document": return "New document in \(name)"
 		case "write_text": return "Type “\(short(arg("text")))”"
+		case "menu": return "Menu \(short(arg("path")))"
+		case "scroll": return "Scroll \(["top": "to the top", "bottom": "to the end"][arg("to")] ?? arg("to"))"
+		case "open_page": return "Go to \(short(arg("address")))"
+		case "terminal_command": return "Type the command \(short(arg("command")))"
+		case "run_it": return "Run it"
+		case "then_do": return "Then: \(short(arg("rest")))"
 		case "edit_text": return change(arg("old"), arg("new"))
 		default:
 			let to = ["left_half": "Put \(win) on the left", "right_half": "Put \(win) on the right", "full": "Make \(win) fill the screen",
@@ -278,6 +297,7 @@ final class Autopilot {
 
 	/// "Stop": what runs ends now, and what waits is dropped. Autopilot stays on.
 	func stopJob() {
+		chain += 1
 		jobs.filter { $0.look == .waiting }.forEach { $0.look = .dropped }
 		if busy { flags.stop = true }
 		question = nil
@@ -287,19 +307,20 @@ final class Autopilot {
 	/// "No wait": the newest step that has not finished is dropped, else the newest done one is taken back.
 	/// "No, on the left": the same kind of step comes instead, so nothing has to move back first.
 	private func takeBack(instead: String?) {
+		chain += 1
 		if let last = jobs.last(where: { $0.look == .waiting || $0.look == .doing }) {
 			let text = last.call.name == "write_text" // dictated on and on: all that is not done yet
 			for j in jobs where j.part == last.part || text && j.call.name == "write_text" {
 				if j.look == .waiting { j.look = .dropped } else if j.look == .doing {
 					flags.stop = true; question = nil
-					if ["write_text", "edit_text"].contains(j.call.name) { // half typed: out again
+					if ["write_text", "edit_text", "terminal_command"].contains(j.call.name) { // half typed: out again
 						addBack("Take back: \(j.title)") { try j.back?() }
 					}
 				}
 			}
 			return
 		}
-		guard let done = jobs.last(where: { $0.look == .done }) else { return }
+		guard let done = jobs.last(where: { $0.look == .done && $0.call.name != "then_do" }) else { return }
 		if done.call.name == instead, instead != "write_text" { done.look = .dropped; return }
 		guard let back = done.back else { note = "“\(done.title)” can’t be taken back here."; return }
 		done.look = .dropped
@@ -325,7 +346,7 @@ final class Autopilot {
 					DispatchQueue.main.async { if id == self.run { self.pause(true) } }
 					while !flags.stop, Date().timeIntervalSince(flags.touched) < PilotHands.still { usleep(50_000) }
 					DispatchQueue.main.async { if id == self.run { self.pause(false) } }
-				} catch PilotHalt.failed(let s) { look = .failed; note = s; break loop } catch { look = .dropped; break loop }
+				} catch PilotHalt.failed(let s) { look = .failed; note = s; break loop } catch PilotHalt.yours(let s) { look = .yours; note = s; break loop } catch { look = .dropped; break loop }
 			}
 			DispatchQueue.main.async {
 				self.busy = false; self.flags.stop = false
@@ -333,9 +354,9 @@ final class Autopilot {
 				j.look = look; if !note.isEmpty { j.note = note }
 				guard id == self.run else { return }
 				self.marks.clear()
-				if look == .failed { // the rest of that sentence counted on it
+				if look == .failed || look == .yours { // the rest of that sentence counted on it
 					self.jobs.filter { $0.part == j.part && $0.look == .waiting }.forEach { $0.look = .dropped }
-					self.note = note
+					self.note = note; self.chain += 1
 				}
 				self.pump(); self.onChange?()
 			}
@@ -346,7 +367,11 @@ final class Autopilot {
 
 	/// Before words are changed: a ring on them, until you have been silent for a second.
 	func waitForNoWait(_ f: PilotField, _ r: NSRange) throws {
-		let at = PilotEyes.bounds(f.e, r).map { CGPoint(x: $0.maxX + 24, y: $0.midY) } ?? CGEvent(source: nil)?.location ?? .zero
+		try waitForQuiet(at: PilotEyes.bounds(f.e, r).map { CGPoint(x: $0.maxX + 24, y: $0.midY) } ?? CGEvent(source: nil)?.location ?? .zero)
+		guard PilotEyes.field().map({ CFEqual($0.e, f.e) && $0.sel == r }) == true else { throw PilotHalt.failed("The selection changed, so I did not type.") }
+	}
+
+	func waitForQuiet(at: CGPoint) throws {
 		let began = Date()
 		var calm = began
 		DispatchQueue.main.async { self.waiting = true; self.onChange?() }
@@ -358,11 +383,10 @@ final class Autopilot {
 			if Date().timeIntervalSince(began) > 20 { throw PilotHalt.failed("There was talk all the time, so I did not change it.") }
 			usleep(40_000)
 		}
-		guard PilotEyes.field().map({ CFEqual($0.e, f.e) && $0.sel == r }) == true else { throw PilotHalt.failed("The selection changed, so I did not type.") }
 	}
 
 	/// Waits for your yes. Your mouse may move meanwhile: you may want to click it.
-	private func ask(_ q: String, _ j: Job) throws {
+	func ask(_ q: String, _ j: Job) throws {
 		if j.approved { return }
 		flags.answer = nil
 		DispatchQueue.main.async { self.question = q; sound("Ping"); self.onChange?() }
@@ -388,8 +412,28 @@ final class Autopilot {
 		case "quit_app": try quit(j.call.args["name"] as? String ?? "", j)
 		case "new_document": try newDocument(j.call.args["name"] as? String ?? "", j)
 		case "write_text": try write(j)
+		case "click": try click(j)
+		case "menu": try menu(PilotMind.plain(j.call.args["path"] as? String ?? ""), j)
+		case "scroll": try scroll(j.call.args["to"] as? String ?? "down")
+		case "open_page": try openPage(j.call.args["address"] as? String ?? "", j)
+		case "terminal_command": try typeCommand(j.call.args["command"] as? String ?? "", j)
+		case "run_it": try runIt()
+		case "then_do":
+			try hands.rest(0.5) // what the last step opened comes in
+			let rest = PilotMind.plain(j.call.args["rest"] as? String ?? "")
+			if !goOn(rest, 1) { throw PilotHalt.failed("That took too many steps, so I stopped.") }
 		case "edit_text": try edit(j)
 		default: throw PilotHalt.failed("I don’t know that step.")
+		}
+	}
+
+	/// Looks again and goes on with the rest of the request; at most 8 times for one request.
+	func goOn(_ rest: String, _ cost: Int) -> Bool {
+		DispatchQueue.main.sync {
+			links += cost
+			guard links <= 8, !rest.isEmpty else { return false }
+			inbox.append((nil, String(rest.prefix(2000)), chain)); next()
+			return true
 		}
 	}
 
@@ -456,6 +500,10 @@ final class Autopilot {
 		for _ in 0..<3 {
 			guard let w = PilotEyes.window(old.id) else { throw PilotHalt.failed("That window is not on the screen any more.") }
 			if PilotEyes.front()?.id == w.id { return }
+			if PilotEyes.grip(w) == nil, PilotEyes.front()?.pid == w.pid, !w.title.isEmpty { // behind another window of its app
+				try menu(["Window", w.title], nil)
+				if try hands.wait(1, { PilotEyes.front()?.id == old.id }) { return }
+			}
 			if let p = PilotEyes.grip(w) { try hands.click(p) }
 			else if let url = NSRunningApplication(processIdentifier: w.pid)?.bundleURL, let icon = PilotEyes.dockIcon(url) {
 				box(icon); try hands.click(CGPoint(x: icon.midX, y: icon.midY))
