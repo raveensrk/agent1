@@ -19,5 +19,5 @@
   },
   "verbose": false,
   "showTurnDuration": false,
-  "viewMode": "default"
+  "viewMode": "focus"
 }
