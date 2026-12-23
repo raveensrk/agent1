@@ -38,6 +38,9 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_command
 [command-guard.pi]
 where = ["ext:harness/extensions/command_guard.ts"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_command_guard.ts"
+[command-guard.codex]
+where = ["hook:PreToolUse:guard"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_command_guard.ts"
 
 [edit-guard]
 kind = "behaviour"
@@ -191,7 +194,7 @@ cant = "Codex has no way to redraw a reply"
 
 [quiet-spinner]
 kind = "behaviour"
-about = "The spinner line shows no numbers; the line after a turn is hidden"
+about = "The spinner line shows no time, tokens or thinking"
 [quiet-spinner.claude]
 where = ["mod:quiet-spinner"]
 test = "claude plugin test mods/quiet-spinner"

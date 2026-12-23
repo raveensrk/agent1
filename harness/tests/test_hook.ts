@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -252,6 +252,32 @@ assert.equal(list(["nobody"]).stdout, "0 recorded\n");
 const noId = list([]);
 assert.equal(noId.status, 1);
 assert.equal(noId.stderr, "hook.ts: error-list needs a session id\n");
+
+// install-drift: said once per session, and again only when the list changes
+const agentRepo = join(dir, "repos/agent1");
+mkdirSync(agentRepo, { recursive: true });
+const plan = (line: string, status = 1) =>
+	writeFileSync(join(agentRepo, "install.py"), `#!/bin/sh\necho '${line}'\nexit ${status}\n`, { mode: 0o755 });
+const settingsRead = { session_id: "d1", tool_name: "Bash", tool_input: { command: "cat ~/.claude/settings.json" } };
+const said = (event: object = settingsRead) => run(["install-drift"], event, dir).stdout;
+plan("run       demo one");
+assert.match(said(), /demo one/);
+assert.equal(said(), "", "the same list is not repeated");
+assert.match(said({ ...settingsRead, session_id: "d2" }), /demo one/, "another session hears it");
+plan("run       demo two");
+assert.match(said(), /demo two/, "a changed list is said");
+plan("ok        a", 0);
+assert.equal(said(), "");
+plan("run       demo two");
+assert.match(said(), /demo two/, "drift that went away and came back is said");
+
+// guard codex: the command guard alone, with no shared tree state
+const greps = { session_id: "c1", cwd: dir, tool_name: "Bash", tool_input: { command: "grep -rn x ~/repos" } };
+const codexRefused = run(["guard", "codex"], greps, dir);
+assert.equal(codexRefused.status, 2);
+assert.match(codexRefused.stderr, /recursive grep/);
+assert.equal(run(["guard", "codex"], { ...greps, tool_input: { command: "ls" } }, dir).status, 0);
+assert.equal(existsSync(join(sessions, "c1.json")), false);
 
 rmSync(dir, { recursive: true, force: true });
 console.log("ok - hook");

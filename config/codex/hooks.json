@@ -1,6 +1,18 @@
 {
   "description": "agent1 hooks for Codex. install.py merges them into ~/.codex/hooks.json, with ${REPO} replaced by the checkout path; other hooks there are kept.",
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"${REPO}/harness/hook.ts\" guard codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [

@@ -8,7 +8,8 @@
  *
  *   guard      PreToolUse         command_guard on Bash, edit_guard on Edit,
  *                                 shared_tree_guard on Bash, Edit and Write;
- *                                 exit 2 blocks, stderr is the reason
+ *                                 exit 2 blocks, stderr is the reason;
+ *                                 `guard codex` leaves out shared_tree_guard
  *   lint       Stop               harness lint over the files this session
  *                                 edited, read from the transcript; at most
  *                                 MAX_CONTINUATIONS nudges per session
@@ -180,7 +181,7 @@ type Event = {
 	prompt?: string;
 };
 
-type State = { reported: string[]; continuations: number; streak: number; trees: Trees };
+type State = { reported: string[]; continuations: number; streak: number; trees: Trees; drift?: string };
 const TREE_TOOLS = new Set(["Bash", "Edit", "Write"]);
 
 function readStdin(): Event {
@@ -220,7 +221,10 @@ function sharedTree(event: Event): number {
 }
 
 /** Refuse a Bash command or an Edit the same way pi does. */
-function guard(event: Event): number {
+function guard(event: Event, harness: string): number {
+	// Codex has no after-call hook to settle its own edits, so the shared tree
+	// guard would take them for another session's.
+	if (harness === "codex") return guardCall(event);
 	return guardCall(event) || sharedTree(event);
 }
 
@@ -477,6 +481,11 @@ function squashJob(event: Event): number {
 function installDrift(event: Event): number {
 	if (!drift.touchesSettings(event.tool_name, event.tool_input as Record<string, unknown> | undefined)) return 0;
 	const lines = drift.check();
+	// Once per session, and again only when the list changes.
+	const state = loadState(event);
+	const now = (lines ?? []).join("\n");
+	if (now === (state.drift ?? "")) return 0;
+	saveState(event, { ...state, drift: now });
 	if (!lines) return 0;
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: drift.hint(lines) } })}\n`,
@@ -867,7 +876,7 @@ async function main(argv: string[]): Promise<number> {
 	}
 	if (command === "rules") return rules();
 	if (command === "startup") return startup(readStdin());
-	if (command === "guard") return guard(readStdin());
+	if (command === "guard") return guard(readStdin(), arg.trim());
 	if (command === "nudge") return nudge(readStdin());
 	if (command === "squash") return squashHint(readStdin());
 	if (command === "squash-job") return squashJob(readStdin());
