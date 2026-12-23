@@ -156,6 +156,13 @@ really does, start to end. Run the happy path first, then adversarial
 cases: bad input, odd sizes, empty and huge data, failures in the middle,
 keys pressed at the wrong time.
 
+Before you build a mod, a hook or a script that changes how a tool looks or
+acts, check whether the tool already does it: its settings, its `--help` and
+its official docs. Name what you found in the plan, a partial match too, and
+let me pick. Test on the cheap model first; when the result does not match
+what I see, test once on the model I use before you say it cannot be
+reproduced.
+
 An app that spans several machines or operating systems is tested on
 Docker containers that play those machines: one container each, with
 invented data, real network between them, and one taken offline mid-test.
