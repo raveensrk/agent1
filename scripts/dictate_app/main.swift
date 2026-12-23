@@ -76,7 +76,7 @@ func sound(_ name: String) { NSSound(named: NSSound.Name(name))?.play() }
 // MARK: - Recorder: system default mic, 16 kHz mono 16-bit
 
 final class Recorder {
-	private let engine = AVAudioEngine()
+	private var engine = AVAudioEngine(), watch: NSObjectProtocol?
 	private let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
 		channels: 1, interleaved: true)!
 	private var converter: AVAudioConverter?
@@ -88,21 +88,23 @@ final class Recorder {
 	var onLive: (() -> Void)?
 	var clip: [Int16]? // for tests: this in place of the mic
 
-	init() {
-		// A device change (AirPods on or off) stops the engine: rebuild on next start.
-		NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
-			object: engine, queue: .main) { [weak self] _ in self?.close() }
-	}
-
 	func start() throws {
 		idle?.invalidate()
 		if let clip { samples = clip; return }
 		lock.lock(); samples = []; live = false; recording = true; lock.unlock()
 		guard !engine.isRunning else { return }
-		let input = engine.inputNode
-		let format = input.outputFormat(forBus: 0)
+		// A new engine each time: an old one remembers the mic's old format, and then installTap ends the app.
+		close()
+		if let watch { NotificationCenter.default.removeObserver(watch) }
+		engine = AVAudioEngine()
+		// A device change (AirPods on or off) stops the engine: the next start makes a new one.
+		watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
+			object: engine, queue: .main) { [weak self] _ in self?.close() }
+		let input = engine.inputNode, format = input.outputFormat(forBus: 0)
+		guard format.sampleRate > 0, format.channelCount > 0 else {
+			throw NSError(domain: "Recorder", code: 1, userInfo: [NSLocalizedDescriptionKey: "no microphone"])
+		}
 		converter = AVAudioConverter(from: format, to: target)
-		input.removeTap(onBus: 0)
 		input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buf, _ in
 			self?.take(buf)
 		}
