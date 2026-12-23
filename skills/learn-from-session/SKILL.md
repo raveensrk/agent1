@@ -233,7 +233,7 @@ Keep them in chat. Write a file only when the user asks for one, as
 A numbered list, highest impact first, one entry per finding:
 
 ```text
-1. [high] <finding>
+1. **High:** <finding>
    - quadrant: <feedback|feedforward>/<computational|inferential>
    - evidence: <line from the transcript>
    - fix: <action>
