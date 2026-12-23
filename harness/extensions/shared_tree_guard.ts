@@ -159,6 +159,8 @@ function reason(root: string, what: string, dirty: Dirty[], now: number): string
 		`Blocked once: ${root} ${what}`,
 		listed(dirty, now) || "  (no uncommitted changes now: HEAD moved)",
 		"Another session, or the user, may be working in this tree (docs/rules/parallel_sessions.md).",
+		"They may be yours, from a turn the user interrupted. Look them up in this session's transcript:",
+		`  ~/repos/agent1/skills/learn-from-session/scripts/session_wrote.py --repo ${root}`,
 		"Do not edit here until you know whose changes these are. To work beside them, take your own worktree and branch:",
 		`  git -C ${root} worktree add -b NAME ~/tmp/${repo}-NAME HEAD`,
 		"If you only read here, or the user confirms the changes are theirs or yours, repeat the same call: it passes now.",

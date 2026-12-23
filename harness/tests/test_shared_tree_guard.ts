@@ -70,6 +70,7 @@ assert.ok(between, "a change between calls must block");
 assert.match(between, /^Blocked once: .*changed between this session's tool calls/);
 assert.match(between, /src\/a\.txt {2}\(0 min ago\)/);
 assert.ok(between.includes(`git -C ${repo} worktree add -b NAME ~/tmp/repo-NAME HEAD`), "the block prints the command");
+assert.ok(between.includes(`session_wrote.py --repo ${repo}`), "the block says how to look up whose changes they are");
 assert.equal(bash(mine), null, "it blocks once; the repeat passes");
 done(mine);
 writeFileSync(file, "again\n");

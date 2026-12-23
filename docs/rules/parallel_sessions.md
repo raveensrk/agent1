@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-23
 ---
 
 # Parallel sessions
@@ -12,6 +12,10 @@ last_reviewed: 2026-11-02
   a call once when the tree has fresh changes this session did not make. Stop
   there: find out whose they are before the next edit, and take the worktree
   if another session is live.
+- Before you tell the user that a change is not yours, look it up:
+  [session_wrote.py](../../skills/learn-from-session/scripts/session_wrote.py)
+  `FILE`. An interrupted turn drops out of your view, but its edits stay on
+  disk. Say "not mine" only when it answers `no`.
 
 ## Briefing an agent
 
