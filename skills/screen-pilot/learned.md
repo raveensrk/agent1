@@ -161,3 +161,9 @@ Read before every run. Rules for writing here are in
   `pilot tree OBS`, then `pilot act --el AXButton:Yes --app OBS`.
 - 2026-12-23: a macOS Screen Capture source also records system audio; a
   macOS Audio Capture source beside it records the same sound twice.
+- 2026-12-23: a minimized window still answers `pilot tree`, and `pilot
+  place OBS` prints a frame for it. Check `pilot windows OBS` first; if it
+  is not listed, set `AXMinimized` to false through System Events.
+- 2026-12-23: the add-filter menu does not show in `pilot tree`; read it
+  from a cropped `pilot shot`. The filter's value field takes a click,
+  cmd+a, the number, then tab, and reads back in the tree.
