@@ -388,6 +388,7 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				isShort
 					? `  ${typed.replace("--plugin-dir", "--restricted --strict-mcp-config --plugin-dir")}`
 					: "  claude --restricted --strict-mcp-config --plugin-dir DIR",
+				"Or let scripts/claude_try drive one and clean up after it (claude_try --help).",
 				"Add --tools Bash,Edit only when the test needs them, on sample files.",
 			].join("\n"),
 		};
