@@ -191,7 +191,7 @@ cant = "Codex has no way to redraw a reply"
 
 [quiet-spinner]
 kind = "behaviour"
-about = "The spinner line shows only the star and its word, no numbers"
+about = "The spinner line shows no numbers; the line after a turn is hidden"
 [quiet-spinner.claude]
 where = ["mod:quiet-spinner"]
 test = "claude plugin test mods/quiet-spinner"

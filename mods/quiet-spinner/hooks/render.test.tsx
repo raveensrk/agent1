@@ -34,3 +34,20 @@ test('other surfaces keep their own line', async ($, on) => {
   expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
   await ui.unmount()
 })
+
+test('the line after a turn is hidden, unless expanded or waiting', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  const shown = async (extra: object) => {
+    const props = { word: 'Baked', durationMs: 3000, ...extra }
+    const ui = await $.ui.mount({ plugin: 'quiet-spinner', component: 'TurnDuration', requestId: 'm1', props, surface: 'terminal' })
+    const text = (await ui.find({ type: 'Text' }))?.text
+    await ui.unmount()
+    return text
+  }
+  expect(await shown({})).toBe(undefined)
+  expect(await shown({ isExpanded: true })).toBe('engine')
+  expect(await shown({ waitingFor: { agents: [], workflows: 1 } })).toBe('engine')
+})
