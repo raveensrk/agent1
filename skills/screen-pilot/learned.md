@@ -152,3 +152,12 @@ Read before every run. Rules for writing here are in
   with no clicks.
 - 2026-12-15: a site menu that opens on hover can close on the first
   click; a second click on it opens it.
+
+## OBS
+
+- 2026-12-23: two `AXButton` elements are named "Remove": the upper one
+  is for Scenes, the lower one for Sources. Pick by frame.
+- 2026-12-23: Remove opens a dialog that names the source. Read it with
+  `pilot tree OBS`, then `pilot act --el AXButton:Yes --app OBS`.
+- 2026-12-23: a macOS Screen Capture source also records system audio; a
+  macOS Audio Capture source beside it records the same sound twice.
