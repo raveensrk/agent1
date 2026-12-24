@@ -102,6 +102,9 @@ example, then build. Use the user's own case, one row per day or input, and
 name what the change hides or shows that they did not mention. Build after
 their yes, even when the request sounds exact.
 
+When I ask what a line you built means, do not reword it yet. Ask what I want
+to learn from it, then show the line that answers that.
+
 End a task with its true state. Say "done", "closed", "all fixed" or "safe to
 exit" only when every item is fixed, or the user said to drop it.
 
