@@ -76,6 +76,10 @@ seconds, the aborted and failed ones, repeated calls, and hang-prone command
 shapes with the fix. A call over five seconds is a finding; a call over sixty,
 or one the user aborted, is the first row of the report.
 
+Then follow sections 1 to 3 of the [time-sinks](../time-sinks/SKILL.md) skill
+for the ranked list of activities, which also counts thinking and writing. Skip
+its question: its rows join the findings, and section 8 asks about them once.
+
 Both find the current session by themselves in Claude Code, pi and Codex. To
 read another one: `--path FILE` for the first, `--session FILE` for the second.
 
@@ -103,7 +107,7 @@ Read the transcript for:
 - What failed: each failure, its root cause, and why.
 - What passed: each success, and why it worked, so it can be repeated.
 - Inefficiencies: wasted steps, slow commands, redundant reads, retries, timed
-  by the script and not judged by feel.
+  by the script and not judged by feel. Start from the time-sinks list.
 - Gotchas: non-obvious environment, tool or format traps.
 - Conversation: unclear questions, buried answers, wrong assumptions, missing
   confirmation before risky steps.

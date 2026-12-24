@@ -9,6 +9,13 @@ Two sources, the session transcript and the shell history, both on disk:
                                            Claude Code, pi or Codex
     analyze_commands.py --failures [FILE]  only the failed and stopped calls of that
                                            session, each with its error text
+    analyze_commands.py --timeline [FILE]  every step of that session in order: the
+                                           time to think and write it, and the
+                                           time its tools ran
+    analyze_commands.py --activities GROUPS [FILE]
+                                           adds the steps up into activities,
+                                           slowest first. GROUPS is a file with
+                                           one activity a line: `1-4,9: name`
     analyze_commands.py --history [FILE]   mines ~/.bash_history for repeats,
                                            hang-prone shapes and prompt candidates
     analyze_commands.py --selftest         fixtures for the parsing and patterns
@@ -44,6 +51,8 @@ LONG_COMMAND = 140
 FAILURE_CHARS = 600
 # tools that spend their time on the user, not on the machine
 WAIT_TOOLS = {"ask_user", "AskUserQuestion", "ExitPlanMode", "request_user_input"}
+# a message the harness sends when a background job ends; the user did not type it
+NOTICE = "<task-notification"
 
 # (id, regex, fix). Hang-prone shapes, not style preferences: each one has cost
 # real minutes on this machine or blocks forever with no output. The guard in
@@ -348,6 +357,177 @@ def report_session(path: str) -> int:
     return 0
 
 
+def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
+    """Return (steps and user messages in order, seconds not spent working).
+
+    A step is one assistant message with the calls it issued. Each stretch
+    between two transcript entries goes to exactly one place, so the parts add
+    up to the wall clock: a call is running, the tools of its step; the agent
+    owes the next message, that step's thinking and writing; the agent had
+    finished, the user, or the background job whose notice came next.
+    """
+    items: list[dict] = []
+    idle = {"user": 0.0, "background": 0.0}
+    pending: dict[str, str] = {}  # call id -> tool name
+    owner: dict[str, dict] = {}  # call id -> its step
+    cursor = step = None
+    finished = True  # the agent owes nothing
+    for entry in transcript.entries(path):
+        stamp, message = parse_ts(entry.get("timestamp")), entry["message"]
+        if not stamp:
+            continue
+        spent = max(0.0, seconds(cursor, stamp) or 0.0)
+        cursor = max(cursor, stamp) if cursor else stamp
+        role, content = message.get("role"), message.get("content")
+        blocks = [b for b in content or [] if isinstance(b, dict)] if isinstance(content, list) else transcript.texts(content)
+        said = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+
+        if role == "assistant" and (not step or step["id"] != entry.get("id")):
+            step = {"id": entry.get("id"), "ts": stamp, "think": 0.0, "tools": 0.0,
+                    "calls": [], "said": "", "failed": 0}
+            items.append(step)
+
+        if pending:
+            if all(name in WAIT_TOOLS for name in pending.values()):
+                idle["user"] += spent
+            else:
+                owner[next(reversed(pending))]["tools"] += spent
+        elif role == "assistant":
+            step["think"] += spent
+        elif finished or not step:
+            idle["background" if said.startswith(NOTICE) else "user"] += spent
+        else:  # the user cut in while the agent was working
+            step["think"] += spent
+
+        if role == "assistant":
+            step["said"] = step["said"] or said
+            for block in blocks:
+                if block.get("type") == "toolCall":
+                    call = {"name": block.get("name"), "args": block.get("arguments") or {}}
+                    step["calls"].append(call)
+                    pending[block.get("id")] = str(call["name"])
+                    owner[block.get("id")] = step
+            finished = not pending
+        elif role == "toolResult":
+            call_id = message.get("toolCallId")
+            pending.pop(call_id, None)
+            if message.get("isError") and call_id in owner:
+                owner[call_id]["failed"] += 1
+            finished = False
+        elif role == "user":
+            pending.clear()  # a new prompt: a call with no result never ended
+            # an interrupt leaves the agent idle; any other message starts a turn
+            finished = said.startswith("[Request interrupted")
+            items.append({"user": said})
+    for number, item in enumerate((i for i in items if "user" not in i), 1):
+        item["number"] = number
+    return items, idle
+
+
+def one_line(text: str, width: int = 110) -> str:
+    return " ".join(text.split())[:width]
+
+
+def spoken(value: float) -> str:
+    return f"{value:.0f} s" if value < 59.5 else f"{value / 60:.1f} min"
+
+
+def report_idle(idle: dict[str, float]) -> None:
+    print(f"not ranked: {spoken(idle['user'])} between a reply and the user's next message")
+    if idle["background"]:
+        print(f"not ranked: {spoken(idle['background'])} idle until a background job ended")
+
+
+def report_timeline(path: str) -> int:
+    items, idle = read_steps(path)
+    steps = [i for i in items if "user" not in i]
+    if not steps:
+        print(f"{path}: no steps with a timestamp found")
+        return 2
+    think, tools = sum(s["think"] for s in steps), sum(s["tools"] for s in steps)
+    print(f"=== timeline: {os.path.basename(path)}")
+    print(f"{len(steps)} steps, {spoken(think + tools)} of work: "
+          f"thinking and writing {spoken(think)}, tools {spoken(tools)}")
+    report_idle(idle)
+    print("\n step  think  tools  what (seconds)")
+    for item in items:
+        if "user" in item:
+            print(f"[user] {one_line(item['user'])}")
+            continue
+        calls = "; ".join(f"{c['name']}: {one_line(command_of(c), 80)}" for c in item["calls"])
+        failed = f"[{item['failed']} failed] " if item["failed"] else ""
+        what = " | ".join(part for part in (one_line(item["said"], 80), calls) if part)
+        print(f"{item['number']:5} {item['think']:6.1f} {item['tools']:6.1f}  {failed}{what[:260]}")
+    return 0
+
+
+def read_groups(path: str, count: int) -> tuple[list[tuple[str, list[int]]], list[str]]:
+    """Return (activities, what is wrong): every step in exactly one activity."""
+    groups, wrong, seen = [], [], {}
+    with open(path, encoding="utf-8") as handle:
+        for line in filter(None, map(str.strip, handle)):
+            match = re.fullmatch(r"([\d\s,-]+):\s*(\S.*)", line)
+            numbers = []
+            for part in match.group(1).split(",") if match else []:
+                span = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+                if not span or int(span[2] or span[1]) > count or int(span[1]) < 1:
+                    numbers = []
+                    break
+                numbers += range(int(span[1]), int(span[2] or span[1]) + 1)
+            if not numbers:
+                wrong.append(f"cannot read (steps are 1-{count}): {line}")
+                continue
+            for number in numbers:
+                seen[number] = seen.get(number, 0) + 1
+            groups.append((match.group(2), numbers))
+    twice = sorted(n for n, times in seen.items() if times > 1)
+    missing = [n for n in range(1, count + 1) if n not in seen]
+    if twice:
+        wrong.append(f"steps in more than one activity: {', '.join(map(str, twice))}")
+    if missing:
+        wrong.append(f"steps in no activity: {', '.join(map(str, missing))}")
+    return groups, wrong
+
+
+def report_activities(groups_path: str, path: str) -> int:
+    items, idle = read_steps(path)
+    # the session goes on while it is reviewed: steps after the last one named
+    # are the review itself, so they are left out and counted in the output
+    steps = {i["number"]: i for i in items if "user" not in i}
+    if not steps:
+        print(f"{path}: no steps with a timestamp found")
+        return 2
+    named = [int(n) for line in open(groups_path, encoding="utf-8")
+             for n in re.findall(r"\d+", line.split(":")[0])]
+    last = min(max(named, default=0), len(steps)) or len(steps)
+    groups, wrong = read_groups(groups_path, last)
+    if wrong:
+        print("\n".join(f"analyze_commands: {w}" for w in wrong), file=sys.stderr)
+        return 1
+    rows = []
+    for name, numbers in groups:
+        mine = [steps[n] for n in numbers]
+        think, tools = sum(s["think"] for s in mine), sum(s["tools"] for s in mine)
+        rows.append({"name": name, "think": think, "tools": tools, "total": think + tools, "steps": len(mine),
+                     "calls": sum(len(s["calls"]) for s in mine), "failed": sum(s["failed"] for s in mine)})
+    rows.sort(key=lambda r: -r["total"])
+    work = sum(r["total"] for r in rows)
+    print(f"=== activities: {os.path.basename(path)}, {spoken(work)} of work")
+    for rank, row in enumerate((r for r in rows if r["total"] >= SLOW_SECONDS), 1):
+        share = 100 * row["total"] / work
+        print(f"{rank}. {spoken(row['total'])} ({share:.0f}%)  {row['name']}\n"
+              f"   thinking and writing {spoken(row['think'])}, tools {spoken(row['tools'])}, "
+              f"{row['steps']} steps, {row['calls']} calls, {row['failed']} failed")
+    small = [r for r in rows if r["total"] < SLOW_SECONDS]
+    if small:
+        print(f"the rest, under {SLOW_SECONDS:.0f} s each: {len(small)} activities, "
+              f"{spoken(sum(r['total'] for r in small))}")
+    report_idle(idle)
+    if last < len(steps):
+        print(f"left out: {len(steps) - last} steps after step {last}")
+    return 0
+
+
 def clip(text: str) -> str:
     """TEXT with its middle cut when long: an error sits at the start or the end."""
     text = text.strip()
@@ -566,19 +746,27 @@ def main() -> int:
     target = args[1] if len(args) > 1 else None
     if mode == "--selftest":
         return selftest()
-    if mode in ("--session", "--failures"):
+    groups = None
+    if mode == "--activities":
+        groups, target = target, args[2] if len(args) > 2 else None
+        if not groups or not os.path.isfile(groups):
+            print(f"analyze_commands: no groups file {groups or ''}".rstrip(), file=sys.stderr)
+            return 1
+    if mode in ("--session", "--failures", "--timeline", "--activities"):
         path = target or transcript.current()
         if not path or not os.path.isfile(path):
             print(f"no transcript {path or 'for this session'}: pass a file")
             return 2
-        return report_session(path) if mode == "--session" else report_failures(path)
+        if groups:
+            return report_activities(groups, path)
+        return {"--session": report_session, "--failures": report_failures, "--timeline": report_timeline}[mode](path)
     if mode == "--history":
         path = target or os.path.expanduser("~/.bash_history")
         if not os.path.exists(path):
             print(f"{path}: not found")
             return 2
         return report_history(path)
-    print(f"unknown mode {mode}; try --session, --failures, --history or --selftest")
+    print(f"unknown mode {mode}; try --session, --failures, --timeline, --activities, --history or --selftest")
     return 2
 
 
