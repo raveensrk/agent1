@@ -128,9 +128,10 @@ work yourself before you report it done. Run independent parts in parallel:
 one subagent per part, each in its own git worktree and branch, landed on
 main one at a time.
 
-Keep the main session neat. Hand file dumps, long logs and trial-and-error
-to a subagent, and bring back only its conclusion. Show the user results
-and decisions, not the steps it took to reach them.
+Keep the main session neat: show the user results and decisions, not the
+steps it took to reach them. Hand work to a subagent when it is sizeable and
+stands alone, such as a wide multi-file search or a long log to sift. What
+takes a handful of tool calls stays in the main session.
 
 When you start an agent in a new terminal tab or window, end its prompt
 with how to reach you: your address as `ListAgents` prints it on its
@@ -141,22 +142,20 @@ If that address fails, run `ListAgents` and send to the one row that
 matches the brief, then name the dead address in the report.
 A subagent needs no such line; it reports back on its own.
 
-Docs go in their own lane. A project's docs are `docs/`, `README.md` and
-`AGENTS.md`; a docs subagent owns them.
+Docs are their own step, at the end of the task. A project's docs are
+`docs/`, `README.md` and `AGENTS.md`.
 
-1. A tiny fix stays in the main session: 5 changed lines or fewer, in one
-   file (`git diff --numstat`). Anything bigger goes to the docs subagent.
-   One exception, at any size: an edit that a test or link check needs in
-   the same commit as the code, such as links to a page being deleted.
-2. Start it as soon as the code change is clear, in parallel, in its own
-   git worktree and branch. It lands on main after the code does.
+1. Do them in the main session. Use one docs subagent only when the docs work
+   is sizeable and stands alone, such as a new chapter or changes across
+   several chapters. An edit that a test or link check needs goes in the same
+   commit as the code, such as links to a page being deleted.
+2. Start a docs subagent once the code change is clear, in its own git
+   worktree and branch. It lands on main after the code does.
 3. It runs the [docs skill](../../skills/docs) in update mode. Its brief
    starts with [agent_brief_header.md](../prompts/agent_brief_header.md)
    and gives the code diff and what changed.
 4. Before it lands, the main agent reads its diff, runs `harness/lint.py`
    on the changed files, and checks the docs match the code.
-5. A harness with no subagents does the docs work in the main session, as
-   a separate step at the end of the task.
 
 Test with real-world use cases acted out on invented data: the jobs a user
 really does, start to end. Run the happy path first, then adversarial

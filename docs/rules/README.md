@@ -27,7 +27,6 @@ Loaded at session start as `@` imports:
 
 - @experimental.md - live trial rules; a keeper moves
   into a file here, the rest are deleted
-  `task-router-2 skill install` installs it.
 - @git.md - commits and pull requests
 - @jobs.md - ETA rules for long-running jobs
 - @harness.md - checks over prose, deterministic first, guards that
@@ -92,4 +91,4 @@ Opt-in, loaded only by a repo whose `AGENTS.md` imports it:
 
 Use these cli programs and use when appropriate. Depend on these cli programs to Read, Write and Edit text. Try to avoid hand editing text if a cli program is available for that task.
 
-- `task-router-2`
+- `task-router-2` - tasks; `task-router-2 skill install` installs its skill.

@@ -11,7 +11,6 @@ Before starting UI/UX design follow the principles mentioned in this book - `Law
 ### General
 
 - Research the web when you plan
-- Plan before implementation
 
 ### Coding Guidelines
 
@@ -35,8 +34,10 @@ Design Idea -> Grilling and Questioning session -> Code Design Mockup -> Code De
 ```markdown
 ## Documentation
 
-- Read `docs/README.md` first; `docs/` is the design source of truth.
-- Follow the conventions in `docs/README.md`. Link to facts; never restate them.
+- Read `docs/rules/README.md` first; `docs/design/` is the design source of
+  truth.
+- Follow the conventions in [docs.md](~/repos/agent1/docs/rules/docs.md).
+  Link to facts; never restate them.
 ```
 
 2. Existing agent-specific files (`CLAUDE.md`) get a pointer to `AGENTS.md`, not copied rules. In `CLAUDE.md`, that's the line `@AGENTS.md`.
