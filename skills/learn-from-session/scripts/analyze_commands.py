@@ -11,7 +11,8 @@ Two sources, the session transcript and the shell history, both on disk:
                                            session, each with its error text
     analyze_commands.py --timeline [FILE]  every step of that session in order: the
                                            time to think and write it, and the
-                                           time its tools ran
+                                           time its tools ran; a slow step also
+                                           shows the last line it printed
     analyze_commands.py --activities GROUPS [FILE]
                                            adds the steps up into activities,
                                            slowest first. GROUPS is a file with
@@ -388,7 +389,7 @@ def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
 
         if role == "assistant" and not (step and same_turn and step["id"] == entry.get("id")):
             step = {"id": entry.get("id"), "ts": stamp, "think": 0.0, "tools": 0.0,
-                    "calls": [], "said": "", "failed": 0}
+                    "calls": [], "said": "", "failed": 0, "printed": ""}
             items.append(step)
 
         if pending:
@@ -417,8 +418,10 @@ def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
         elif role == "toolResult":
             call_id = message.get("toolCallId")
             pending.pop(call_id, None)
-            if message.get("isError") and call_id in owner:
-                owner[call_id]["failed"] += 1
+            if call_id in owner:
+                owner[call_id]["failed"] += bool(message.get("isError"))
+                # of parallel calls, the last to end is the one that was waited for
+                owner[call_id]["printed"] = said.splitlines()[-1] if said else ""
             finished = False
         elif role == "user":
             same_turn = bool(pending)  # typed while a tool runs: the step goes on
@@ -464,6 +467,8 @@ def report_timeline(path: str) -> int:
         failed = f"[{item['failed']} failed] " if item["failed"] else ""
         what = " | ".join(part for part in (one_line(item["said"], 80), calls) if part)
         print(f"{item['number']:5} {item['think']:6.1f} {item['tools']:6.1f}  {failed}{what[:260]}")
+        if item["tools"] >= SLOW_SECONDS and item["printed"]:
+            print(f"{'':22}printed: {one_line(item['printed'])}")
     return 0
 
 

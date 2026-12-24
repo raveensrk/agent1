@@ -24,7 +24,8 @@ python3 SCRIPT --timeline
 ```
 
 It prints each step in order, with its seconds of thinking and writing, its
-seconds of tools, its failed calls, and the user's messages between steps.
+seconds of tools, its failed calls, the last line a slow step printed, and the
+user's messages between steps.
 Read all of it. `guessing` on stderr: check that the first `[user]` line is
 this session's. `no transcript`: say the session cannot be timed, and stop.
 

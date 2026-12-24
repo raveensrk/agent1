@@ -164,6 +164,7 @@ class TranscriptTest(unittest.TestCase):
                 out = run("analyze_commands.py", "--timeline", self.session(rows))
                 self.assertEqual(out.returncode, 0, out.stderr)
                 self.assertIn("2 steps, 12 s of work: thinking and writing 2 s, tools 10 s", out.stdout)
+                self.assertEqual(out.stdout.count("printed: noise"), 1)  # the 10 s step only
 
     def test_time_away_is_not_work(self):
         later = [
