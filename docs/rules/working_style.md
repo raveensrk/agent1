@@ -6,6 +6,10 @@ last_reviewed: 2026-12-19
 
 When using lists always prefer numbered lists.
 
+A reply with more than one list gives every item its own id: `- **A1** text`,
+`- **A2** text`, then `B1`, `B2` in the next list. The choices of a question
+keep plain letters.
+
 Use a past example as the format to match.
 
 Grilling and questions: @grill.md

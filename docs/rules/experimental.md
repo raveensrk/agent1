@@ -175,7 +175,21 @@ Docker containers that play those machines: one container each, with
 invented data, real network between them, and one taken offline mid-test.
 
 When a plan leaves out an item because of an earlier answer, name the item
-and the answer in the plan, so the user can catch a wrong reading.
+and the answer in the plan, so the user can catch a wrong reading. When the
+work itself has to give up something the user asked for, such as "live", say
+so at once, and ask before you go on or spend money on another way.
+
+Before a big build, more than one session or more than one stage, ask for one
+job the user would do with it every week. With no such job, recommend not
+building it. After the first version they can use, ask if they used it, not
+only if it works, before you build more. When a test misses a limit you both
+agreed on, recommend stopping, never a looser limit.
+
+A task that needs a file, such as an approved picture, names the machine the
+file is on, or the file goes into a repo: `~/tmp` is not shared between
+machines. Check that a path exists before you give it to the user.
+
+A helper made for a test is seen working once before its result counts.
 
 Before you add a rule, search every rule file (`rg -i` over agent1's
 `docs/rules/`, agent2 and the repo's own rules) for the same or a similar
