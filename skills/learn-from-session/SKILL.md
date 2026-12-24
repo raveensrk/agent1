@@ -67,6 +67,7 @@ Failed calls of this session only, fixed now. No interview, no research.
 ```sh
 python3 SKILL_DIR/scripts/session_text.py
 python3 SKILL_DIR/scripts/analyze_commands.py --session
+python3 SKILL_DIR/scripts/analyze_commands.py --timeline
 ```
 
 The first prints `[user]`, `[assistant]` and `[tool name]` lines: read all of
@@ -76,9 +77,16 @@ seconds, the aborted and failed ones, repeated calls, and hang-prone command
 shapes with the fix. A call over five seconds is a finding; a call over sixty,
 or one the user aborted, is the first row of the report.
 
-Then follow sections 1 to 3 of the [time-sinks](../time-sinks/SKILL.md) skill
-for the ranked list of activities, which also counts thinking and writing. Skip
-its question: its rows join the findings, and section 8 asks about them once.
+The third lists each step in order, thinking and writing included. Read the
+[time-sinks](../time-sinks/SKILL.md) skill and follow its sections 2 and 3:
+group the steps into activities, then let the script add them up and rank them.
+Never skip this, however short the session: section 7 opens with that list.
+
+```sh
+python3 SKILL_DIR/scripts/analyze_commands.py --activities GROUPS_FILE
+```
+
+Skip that skill's own question: section 8 asks about its rows once.
 
 Both find the current session by themselves in Claude Code, pi and Codex. To
 read another one: `--path FILE` for the first, `--session FILE` for the second.
@@ -234,7 +242,10 @@ goes into a query.
 Keep them in chat. Write a file only when the user asks for one, as
 `~/tmp/session_review_<YYYY-MM-DD>.md`.
 
-A numbered list, highest impact first, one entry per finding:
+First the ranked list of activities from section 1, each with its time, why it
+was slow and a faster way.
+
+Then a numbered list, highest impact first, one entry per finding:
 
 ```text
 1. **High:** <finding>
