@@ -273,6 +273,20 @@ function lsSuppressedThenPrint(command: string): boolean {
 	return false;
 }
 
+/**
+ * `sed` with `\b` in its script. macOS sed has no `\b`: it matches nothing,
+ * changes nothing and exits 0, so the edit looks done. Measured 2026-12-24 over
+ * 8191 agent bash commands: 3 different edits had it. Reads the quoted script, so
+ * quoted text is masked, not dropped, to find where the sed command ends.
+ */
+function sedWordBoundary(command: string): boolean {
+	if (process.platform !== "darwin") return false;
+	const text = stripHeredocs(command);
+	const masked = text.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (quoted) => "_".repeat(quoted.length));
+	const sed = /(?:^|[;&|(\n]|\b(?:do|then|else|xargs))\s*(?:\/usr\/bin\/)?sed\s[^;&|\n]*/g;
+	return [...masked.matchAll(sed)].some((m) => /(?<!\\)\\b/.test(text.slice(m.index, m.index + m[0].length)));
+}
+
 /** A path a copy is expected to be disposable at. */
 const SCRATCH = /^(?:~\/tmp\/|\/tmp\/|\$TMPDIR\/|\/var\/folders\/)/;
 
@@ -414,6 +428,17 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"call exits 1 having printed nothing (docs/rules/README.md):",
 				"  ls A B 2>/dev/null || true      # a listing that may be empty",
 				"  if [ -d A ]; then cd A; fi      # act only when it exists",
+			].join("\n"),
+		};
+	}
+	if (sedWordBoundary(command)) {
+		return {
+			name: "sed with \\b, which macOS sed does not have",
+			measured: "It matches nothing, changes nothing and exits 0, so the edit looks done (seen 2026-12-24).",
+			fix: [
+				"Use the BSD word boundaries, or perl:",
+				"  sed -E 's/[[:<:]]word[[:>:]]/new/g' FILE",
+				"  perl -pe 's/\\bword\\b/new/g' FILE",
 			].join("\n"),
 		};
 	}

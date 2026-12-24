@@ -92,7 +92,7 @@ export function fixupHint(cwd: string, mode: Mode = readMode()): string {
 		const target = git(cwd, "log", "-1", "--format=%h %s", "HEAD~1");
 		const head = `Git squash: the commit just made, "${subject}", is a fixup of ${target} (same files, not pushed). `;
 		if (mode === "auto")
-			return `${head}Mode auto: following the Git squash rules, save the backup ref, squash the two now, report the two lines (Squashed ... into ..., Undo: ...) and show the new diff.`;
+			return `${head}Mode auto: following the Git squash rules, save the backup ref, squash the two now, and report the two lines (Squashed ... into ..., Undo: ...).`;
 		return (
 			`${head}Following the Git squash rules, end your reply by asking the user once whether to squash the two. ` +
 			"Without a user to ask, say the squash was skipped and why."
@@ -176,7 +176,7 @@ export function reportHint(refs: string[], reply: string): string {
 	return (
 		`Git squash: you saved ${missing.join(", ")} but the reply does not report the squash. ` +
 		"Following the Git squash rules, add for each one the two lines " +
-		"`Squashed <n> commits (<ids>) into <id>.` and `Undo: git reset --hard <ref>`, then the new diff."
+		"`Squashed <n> commits (<ids>) into <id>.` and `Undo: git reset --hard <ref>`."
 	);
 }
 

@@ -14,6 +14,7 @@
       "config/pi/extensions/session-name/index.ts",
       "config/pi/extensions/plan_mode/index.ts",
       "!config/pi/extensions/max_context.ts",
+      "!harness/extensions/exit_line.ts",
       "!harness/extensions/install_drift.ts",
       "!harness/extensions/model_pick.ts",
       "!harness/extensions/repo_rules.ts",

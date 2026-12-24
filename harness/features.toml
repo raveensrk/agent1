@@ -181,6 +181,13 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_reply_w
 where = ["ext:harness/extensions/reply_width.ts"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_reply_width.ts"
 
+[exit-line]
+kind = "behaviour"
+about = "A reply that says safe to exit with no fresh all-done check is sent back"
+[exit-line.claude]
+where = ["hook:Stop:reply"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_exit_line.ts"
+
 [reply-painter]
 kind = "behaviour"
 about = "Each reply is drawn colored by bat as Pandoc Markdown"

@@ -6,8 +6,8 @@ section.
 
 - `ask`: ask once, squash only after a yes.
 - `off` (the default): no squash suggestions.
-- `auto`: squash without asking, backup ref first, then show
-  the new diff. Wherever this rule says "ask", auto squashes instead.
+- `auto`: squash without asking, backup ref first, then report
+  it. Wherever this rule says "ask", auto squashes instead.
 
 ### A fixup
 
@@ -35,9 +35,11 @@ two or more commits, ask once whether to squash it into one commit.
 4. A job: when its commits are the last ones, `git reset --soft <base>`, then
    commit once. Commits of other work in between need a non-interactive
    rebase; never use `-i` with an editor.
-5. The message of a squashed job: a new Conventional Commits summary line,
-   then a body listing each old message, one per line.
-6. Report it in two lines, then show the new diff as the commit rule says:
+5. The message of a squashed job is written new, from the combined diff
+   (`git diff <base> HEAD`): a Conventional Commits summary line, why the
+   change was made, then what changed, grouped by area. Never a list of the
+   old messages; the backup ref keeps those.
+6. Report it in two lines, with no diff:
 
    ```text
    Squashed 3 commits (8f1fed3, a2c4e19, 7ccd701) into f702ec9.

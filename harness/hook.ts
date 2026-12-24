@@ -65,7 +65,9 @@
  *                                 reply and names what is left; a reply with a
  *                                 finding is sent back for a rewrite, at most
  *                                 MAX_REPLY_REWRITES times in a row, then let
- *                                 through with a warning. The verdict goes to
+ *                                 through with a warning. "Safe to exit" with
+ *                                 no fresh all-done check is a finding too
+ *                                 (exit_line). The verdict goes to
  *                                 <session_id>.reply.json, where the painter
  *                                 reads it and does not show a reply that is
  *                                 sent back. With the painter not installed or
@@ -145,6 +147,7 @@ import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shar
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { repoContextFor } from "./extensions/repo_rules.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
+import { exitLineHint } from "./extensions/exit_line.ts";
 import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
 import * as qjudge from "./extensions/question_judge.ts";
 import { step as widthStep } from "./extensions/reply_width.ts";
@@ -777,6 +780,8 @@ function replyLint(event: Event): number {
 	} catch {
 		// a malformed verdict counts as none
 	}
+	const exit = event.transcript_path ? exitLineHint(readOr(event.transcript_path, ""), text) : "";
+	if (exit) findings.push({ tool: "agent1", rule: "exit-line", line: 0, message: exit, text: "safe to exit" });
 	const block = findings.length > 0 && before < MAX_REPLY_REWRITES;
 	const hash = createHash("sha256").update(text.trim()).digest("hex");
 	mkdirSync(STATE_DIR, { recursive: true });

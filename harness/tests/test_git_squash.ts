@@ -79,6 +79,7 @@ assert.deepEqual(backupRefs("cd x && git -C ~/r update-ref refs/backup/squash-a1
 const ok = "Squashed 2 commits (aaa, bbb) into ccc.\nUndo: git reset --hard refs/backup/squash-abc1234";
 assert.equal(reportHint(["refs/backup/squash-abc1234"], ok), "");
 assert.match(reportHint(["refs/backup/squash-abc1234"], "Done."), /does not report the squash/);
+assert.doesNotMatch(reportHint(["refs/backup/squash-abc1234"], "Done."), /diff/, "a commit's diff is never shown (experimental.md)");
 assert.match(reportHint(["refs/backup/squash-abc1234"], "Undo: git reset --hard refs/backup/squash-abc1234"), /does not report/, "Squashed line missing");
 assert.match(reportHint(["refs/backup/squash-abc1234", "refs/backup/squash-def5678"], ok), /squash-def5678 but/, "one of two missing");
 

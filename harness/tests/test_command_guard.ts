@@ -362,3 +362,30 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`plugin test guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }
+
+// macOS sed has no \b: the edit matches nothing and still exits 0.
+if (process.platform === "darwin") {
+	const blocked = [
+		// the call that left 3 task notes unchanged
+		'for i in a b; do show $i | sed -E "s/\\b(52e3dec|fe1c460)\\b/$new/g" > $i.new; done',
+		"sed -i '' -E 's/\\bhalf\\b/extent/g; s/x/y/' a.wgsl",
+		"cd x && /usr/bin/sed 's/\\bin//' f",
+		"fd -e md | xargs sed -n '/\\bfoo/p'",
+	];
+	const allowed = [
+		"sed -E 's/[[:<:]]word[[:>:]]/new/g' FILE",
+		"gsed -E 's/\\bword\\b/new/g' FILE",
+		"sed -n 1,50p a.py; rg -n '\\bfoo' a.py",
+		"sed -n 1,50p a.py | rg '\\bfoo'",
+		"rg -n 'sed \\bfoo' docs",
+		"ssh build-box \"sed 's/\\bfoo//' f\"",
+		"cat > n.md <<'E'\nsed 's/\\bfoo//' f\nE",
+	];
+	for (const command of blocked) {
+		const hit = guardHit(command);
+		assert.match(hit?.name ?? "", /^sed with/, command);
+		for (const line of (hit?.fix ?? "").split("\n").slice(1)) assert.equal(guardHit(line), null, line);
+	}
+	for (const command of allowed) assert.equal(guardHit(command), null, command);
+	console.log(`sed guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}

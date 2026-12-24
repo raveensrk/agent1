@@ -22,9 +22,9 @@ Run only when the user types `/all-done`. Never on your own.
 
 Run all nine. Each ends as `ok` or as loose ends.
 
-1. Git state - `git fetch` first, then uncommitted files, unpulled
-   commits, leftover branches and worktrees, in every repo the session
-   touched. Unpushed commits are not a loose end: the user pushes.
+1. Git state - `git fetch` first, then uncommitted files, unpulled commits,
+   leftover branches and worktrees, and 2 or more unpushed commits of one job
+   (squash them, `git.md`). Unpushed alone is no loose end: the user pushes.
 2. Still running - jobs, sub-agents, servers, loops, wake-ups and tabs the
    session started; a tab is its own only by an ID or label it recorded.
 3. Leftover files - temp files, backups, scratch copies (`hook.ts tmp-list`
