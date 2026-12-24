@@ -78,7 +78,8 @@ rest), may lint and guard: format and lint checks, the AI-trailer check, the
 private-remote check. It never runs tests, never builds and never installs an
 app.
 
-- Tests run only when the user asks for them.
+- The agent runs the tests by hand: the ones related to the change, as
+  [experimental.md](experimental.md) says.
 - Apps are built and installed by hand: each app repo's `./install.sh` builds
   and installs it, with no tests, and
   `~/dot/script/install_apps` runs every changed one.
