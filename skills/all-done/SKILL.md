@@ -29,7 +29,7 @@ Run all nine. Each ends as `ok` or as loose ends.
    session started; a tab is its own only by an ID or label it recorded.
 3. Leftover files - temp files, backups, scratch copies (`hook.ts tmp-list`
    shows past sweeps), what it moved to the Trash or meant to remove (old
-   apps, data copies, remote leftovers): search for them by name.
+   apps, data copies, remote leftovers): search by name, look inside to be sure.
 4. Unverified work - said done but never checked: tests not run, a view
    never looked at, a step skipped.
 5. Dropped requests - asked for in the chat or promised for later, and not done.
