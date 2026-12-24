@@ -25,6 +25,15 @@ final class GridTests: XCTestCase {
         }
     }
 
+    func testCellsStandOnWholePoints() throws {
+        let odd = CGRect(x: -1861, y: 31, width: 1861, height: 1049)
+        let halves = try gridFrames("halves", in: odd)
+        XCTAssertEqual(halves[0].maxX, halves[1].minX)
+        XCTAssertEqual(halves[1].maxX, odd.maxX)
+        let quad = try gridFrames("quad", in: odd)
+        for v in quad.flatMap({ [$0.minX, $0.minY, $0.width, $0.height] }) { XCTAssertEqual(v, v.rounded()) }
+    }
+
     func testCellOrder() throws {
         XCTAssertEqual(try gridFrames("thirds", in: area)[1], CGRect(x: 500, y: 25, width: 400, height: 800))
         XCTAssertEqual(try gridFrames("quad", in: area)[3], CGRect(x: 700, y: 425, width: 600, height: 400))

@@ -266,6 +266,15 @@ public func androidNodes(_ xml: String) -> [Node] {
 public let gridPresets: [String: Int] = ["halves": 2, "stack": 2, "thirds": 3, "quad": 4, "main-side": 3]
 
 public func gridFrames(_ preset: String, in area: CGRect) throws -> [CGRect] {
+    // Whole points: a window cannot stand on half a point. Shared edges round
+    // alike, so no gap opens.
+    try gridCells(preset, in: area).map { cell in
+        let x = cell.minX.rounded(), y = cell.minY.rounded()
+        return CGRect(x: x, y: y, width: cell.maxX.rounded() - x, height: cell.maxY.rounded() - y)
+    }
+}
+
+private func gridCells(_ preset: String, in area: CGRect) throws -> [CGRect] {
     let x = area.minX, y = area.minY, w = area.width, h = area.height
     switch preset {
     case "halves":

@@ -49,6 +49,8 @@ Read before every run. Rules for writing here are in
 
 ## Freeform
 
+- 2026-12-24: `File>Delete` is off while a board is open. Go back to the
+  list of boards, click yours, check it in a `shot`, then delete.
 - 2026-12-22: this Freeform no longer puts canvas shapes in the tree:
   `pilot tree` shows no `AXLayoutItem`, so every 2026-12-05 line below
   that reads, sets or acts on a shape fails. Insert still works

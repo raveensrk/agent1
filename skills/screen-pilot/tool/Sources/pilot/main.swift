@@ -529,9 +529,9 @@ let commands: [Cmd] = [
         }
         say("pixel \(show(point)) \(seen.hex) ok", ["point": fields(point), "colour": seen.hex])
     },
-    Cmd(name: "shot", usage: "[APP [--el QUERY] | --rect X,Y,W,H] --out FILE",
-        summary: "Save a window, element or screen rectangle as PNG at one pixel per screen point.",
-        example: "pilot shot Freeform --out ~/tmp/board.png", values: ["rect", "out", "el"]) { args in
+    Cmd(name: "shot", usage: "[APP [--el QUERY] | --rect X,Y,W,H] [--full] --out FILE",
+        summary: "Save a window, element or screen rectangle as PNG at one pixel per screen point; --full keeps every pixel of the display.",
+        example: "pilot shot Freeform --out ~/tmp/board.png", values: ["rect", "out", "el"], flags: ["full"]) { args in
         guard let out = args.opt["out"] else { throw PilotError("missing --out FILE") }
         var rect = CGRect.zero
         if let query = args.opt["el"] {
@@ -552,7 +552,7 @@ let commands: [Cmd] = [
             guard let found = frame(try frontWindow(try axApp(name), name)) else { throw PilotError("cannot read the window of \(name)") }
             rect = found
         }
-        try saveShot(rect, to: out)
+        try saveShot(rect, to: out, full: args.flag.contains("full"))
         say("shot \(out) \(show(rect))", ["file": out, "frame": fields(rect)])
     },
     Cmd(name: "wait", usage: "MS | --pixel X,Y,RRGGBB | --el QUERY --app APP [--gone]  [--timeout MS] [--tol N]",
