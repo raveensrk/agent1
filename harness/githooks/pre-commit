@@ -37,7 +37,10 @@ def lint(files):
     """Findings in files; none when lint could not run."""
     if not files or not os.path.isfile(LINT):
         return []
-    run = subprocess.run([sys.executable, LINT, "--json", *files], capture_output=True, text=True)
+    # In a linked worktree git sets GIT_DIR for the hook, and with it set git
+    # takes any folder it is run in for the repo's top.
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    run = subprocess.run([sys.executable, LINT, "--json", *files], capture_output=True, text=True, env=env)
     try:
         found = json.loads(run.stdout).get("findings", [])
     except ValueError:
