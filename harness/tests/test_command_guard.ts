@@ -3,7 +3,10 @@
  *   node --experimental-strip-types harness/tests/test_command_guard.ts
  */
 import assert from "node:assert/strict";
-import { commandBlock, executableText, guardHit } from "../extensions/command_guard.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { commandBlock, executableText, guardHit, reusedScratch } from "../extensions/command_guard.ts";
 
 const BLOCKED = [
 	// the call that cost this session 111s
@@ -366,4 +369,40 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 	}
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`plugin test guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}
+
+// mkdir -p joins a folder in ~/tmp that was there before the session, and the
+// cleanup at the end then takes files the session never made.
+{
+	const dir = mkdtempSync(join(tmpdir(), "guard-"));
+	for (const name of ["ts", "empty", "keep", "mine"]) mkdirSync(join(dir, name));
+	for (const name of ["ts", "keep", "mine"]) writeFileSync(join(dir, name, "a.md"), "x");
+	const before = ["empty", "gone", "keep", "ts"]; // `mine` came after the start
+	const blocked = [
+		"mkdir -p ~/tmp/ts; python3 x.py > ~/tmp/ts/t.txt",
+		"cd ~/repos/demo && mkdir -p $HOME/tmp/ts",
+		"mkdir -p ~/tmp/ts/run1",
+		"mkdir -m 700 --parents ~/tmp/new ~/tmp/ts",
+		"D=~/tmp/ts; mkdir -p $D; cd $D",
+		'D=$HOME/tmp/ts\nmkdir -p "$D"',
+		"L=~/tmp/ts && mkdir -p ${L}/out",
+	];
+	const allowed = [
+		"mkdir -p ~/tmp/mine",
+		"mkdir -p ~/tmp/new",
+		"mkdir -p ~/tmp/empty",
+		"mkdir -p ~/tmp/gone",
+		"mkdir -p ~/tmp/keep/x",
+		"mkdir -p ~/tmp",
+		"mkdir ~/tmp/ts", // fails by itself when the folder is there
+		"mkdir -p ~/repos/demo/tmp/ts",
+		"D=$(mktemp -d ~/tmp/ts.XXXX); mkdir -p $D/out",
+		"echo 'mkdir -p ~/tmp/ts'",
+		"ls ~/tmp/ts",
+		"cat > a.md <<'E'\nmkdir -p ~/tmp/ts\nE",
+	];
+	for (const command of blocked) assert.equal(reusedScratch(command, before, dir), "ts", command);
+	for (const command of allowed) assert.equal(reusedScratch(command, before, dir), null, command);
+	rmSync(dir, { recursive: true });
+	console.log(`scratch folder guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }

@@ -231,7 +231,7 @@ function guard(event: Event, harness: string): number {
 function guardCall(event: Event): number {
 	const input = event.tool_input ?? {};
 	if (event.tool_name === "Bash" && typeof input.command === "string") {
-		const reason = commandBlock(input.command, event.cwd ?? process.cwd());
+		const reason = commandBlock(input.command, event.cwd ?? process.cwd(), tmpBefore(event));
 		if (!reason) return 0;
 		process.stderr.write(`${reason}\n`);
 		return BLOCK;
@@ -795,6 +795,15 @@ function replyLint(event: Event): number {
 
 function tmpStatePath(event: Event): string {
 	return statePath(event).replace(/\.json$/, ".tmp.json");
+}
+
+/** The names tmp-start saw in ~/tmp; none when it did not run (Codex). */
+function tmpBefore(event: Event): string[] {
+	try {
+		return (JSON.parse(readFileSync(tmpStatePath(event), "utf8")) as { before: string[] }).before;
+	} catch {
+		return [];
+	}
 }
 
 /** SessionStart: the names in ~/tmp, kept from the first start (resume and compact start again). */

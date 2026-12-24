@@ -93,6 +93,11 @@ files are written. Three guards exist:
   files) and was aborted, while ripgrep answered in 2.6 s. And the shell
   history held 9 `curl ... | sh` installs with no time limit, where a dead host
   blocks forever.
+  It also refuses a `mkdir -p` that joins a folder in `~/tmp` from before the
+  session, and prints the `mktemp -d` form: one session joined such a folder and
+  later moved it to the Trash with six files of another job. It knows the
+  folders from the session's start in Claude Code and pi, not in Codex, and
+  does not see one that another session made since.
 - **The edit guard** refuses an edit whose old text is not in the file exactly
   once. In one measured session 3 of 54 edits failed that way, one aborting a
   whole batch. The refusal prints the nearest text with line numbers, which is

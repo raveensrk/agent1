@@ -289,7 +289,8 @@ Read the chosen file in full before editing.
 
 ## 11. Approve, then write
 
-1. Copy the target to `~/tmp/review/` and make every edit on the copy.
+1. Copy the target to a new folder, `mktemp -d ~/tmp/review.XXXX`, and make
+   every edit on the copy.
 2. Show `diff -u TARGET COPY`. Check first that it holds every intended edit.
 3. Wait for an explicit yes.
 4. Make the same edits to the real file, re-read the changed parts, and lint

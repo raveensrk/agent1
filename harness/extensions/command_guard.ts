@@ -19,7 +19,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const GREP_NAMES = new Set(["grep", "egrep", "fgrep", "rgrep", "ggrep"]);
@@ -96,6 +96,38 @@ function sharedTmpGlob(words: string[]): string | null {
 	const at = words.findIndex((word) => !LEADS.has(word));
 	if (!REMOVERS.has(words[at]?.split("/").pop() ?? "")) return null;
 	return words.slice(at + 1).find((word) => SHARED_TMP_GLOB.test(word)) ?? null;
+}
+
+/** The top-level names in DIR, or [] when it cannot be read. */
+function namesIn(dir: string): string[] {
+	try {
+		return readdirSync(dir);
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * The folder in ~/tmp that a `mkdir -p` in COMMAND would join, or null: one in
+ * BEFORE, the names there when the session started, that holds something. A
+ * variable set to the path in the same command counts. ~/tmp/keep is shared on
+ * purpose. A folder another session made since the start is not seen.
+ */
+export function reusedScratch(command: string, before: string[], dir = join(homedir(), "tmp")): string | null {
+	let text = command;
+	for (const [, name, path] of command.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)=((?:~|\$HOME|\$\{HOME\})\/tmp\/[\w.\/-]+)/g)) {
+		text = text.replace(new RegExp(`"?\\$(?:${name}\\b|\\{${name}\\})((?:/[\\w./-]+)?)"?`, "g"), (_, rest) => path + rest);
+	}
+	for (const words of wordsOf(text)) {
+		const at = words.findIndex((word) => !LEADS.has(word));
+		const args = words.slice(at + 1);
+		if (words[at]?.split("/").pop() !== "mkdir" || !args.some((word) => word === "--parents" || /^-[^-]*p/.test(word))) continue;
+		for (const word of args) {
+			const name = /^(?:~|\$HOME|\$\{HOME\}|""|\/Users\/[^/]+|\/home\/[^/]+)\/tmp\/([\w.-]+)/.exec(word)?.[1];
+			if (name && name !== "keep" && before.includes(name) && namesIn(join(dir, name)).length > 0) return name;
+		}
+	}
+	return null;
 }
 
 // Mail goes out only by the user's own hand; an agent stops at a draft.
@@ -521,7 +553,7 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				measured: "docs/rules/README.md keeps temp files in ~/tmp, where they are found and cleaned up.",
 				fix: [
 					"Temp files go under ~/tmp, never /tmp (docs/rules/README.md):",
-					"  mkdir -p ~/tmp/review && cmd 2> ~/tmp/review/err.txt",
+					"  D=$(mktemp -d ~/tmp/review.XXXX); cmd 2> $D/err.txt",
 				].join("\n"),
 			};
 		}
@@ -549,19 +581,39 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 	return null;
 }
 
-/** The refusal for COMMAND, or null when it may run. Shared with harness/hook.ts. */
-export function commandBlock(command: string, cwd: string = process.cwd()): string | null {
-	const hit = guardHit(command, cwd);
+/** The refusal for joining the folder NAME, which was in ~/tmp before the session. */
+function scratchHit(name: string): Hit {
+	return {
+		name: `mkdir -p joins ~/tmp/${name}, which was there before this session and holds files`,
+		measured: "Seen 2026-12-24: a session joined ~/tmp/ts this way, then moved it to the Trash with six files of another job.",
+		fix: [
+			"Make a folder of your own, and use its name from then on:",
+			`  D=$(mktemp -d ~/tmp/${name}.XXXX); echo $D`,
+			"To work in the old folder on purpose, leave the mkdir out: it is there already.",
+		].join("\n"),
+	};
+}
+
+/**
+ * The refusal for COMMAND, or null when it may run. Shared with harness/hook.ts.
+ * BEFORE holds the names in ~/tmp when the session started, where that is known.
+ */
+export function commandBlock(command: string, cwd: string = process.cwd(), before: string[] = []): string | null {
+	const reused = reusedScratch(command, before);
+	const hit = guardHit(command, cwd) ?? (reused ? scratchHit(reused) : null);
 	if (!hit) return null;
 	return `Blocked: ${hit.name}. ${hit.measured}\n${hit.fix}`;
 }
 
 export default function (pi: ExtensionAPI) {
+	// Kept across /reload, or a folder this session made would look like an old one.
+	const kept = globalThis as { agent1TmpBefore?: string[] };
+	const before = (kept.agent1TmpBefore ??= namesIn(join(homedir(), "tmp")));
 	pi.on("tool_call", (event) => {
 		if (event.toolName !== "bash") return;
 		const command = (event.input as { command?: unknown }).command;
 		if (typeof command !== "string") return;
-		const reason = commandBlock(command);
+		const reason = commandBlock(command, process.cwd(), before);
 		if (reason) return { block: true, reason };
 	});
 }
