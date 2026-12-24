@@ -182,12 +182,30 @@ class TranscriptTest(unittest.TestCase):
         self.assertEqual(work, 12 + 2 + 1 + 3 + 2)
         self.assertEqual(work + sum(idle.values()), 52)
 
+    def test_a_new_prompt_starts_a_new_step(self):
+        more = [codex(20, type="message", role="user", content=[{"type": "input_text", "text": "next"}]),
+                codex(25, type="message", role="assistant", content=[{"type": "output_text", "text": "ok"}])]
+        items, idle = analyze_commands.read_steps(self.session(CODEX + more))
+        self.assertEqual([i["think"] for i in items if "user" not in i], [1, 1, 5])
+        self.assertEqual(idle["user"], 8)
+
+    def test_a_prompt_typed_while_a_tool_runs(self):
+        rows = CLAUDE[:-3] + [claude("user", 3, "and the docs")] + CLAUDE[-3:]
+        items, _ = analyze_commands.read_steps(self.session(rows))
+        self.assertEqual([(i["think"], i["tools"]) for i in items if "user" not in i], [(1, 10), (1, 0)])
+
+    def test_a_call_that_never_ended_is_not_work(self):
+        rows = CLAUDE[:-3] + [claude("user", 50, "back again"), claude("assistant", 52, [{"type": "text", "text": "hi"}], "m3")]
+        items, idle = analyze_commands.read_steps(self.session(rows))
+        self.assertEqual(sum(i["think"] + i["tools"] for i in items if "user" not in i), 4)
+        self.assertEqual(idle["user"], 48)
+
     def test_activities_are_added_up_worst_first(self):
         out = self.activities(CLAUDE, "2: Telling the user\n1: Listing files\n")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("1. 11 s (92%)  Listing files\n   thinking and writing 1 s, tools 10 s, 1 steps, 2 calls, 1 failed", out.stdout)
         self.assertIn("the rest, under 5 s each: 1 activities, 1 s", out.stdout)
-        self.assertIn("left out: 1 steps after step 1", self.activities(CLAUDE, "1: Listing files\n").stdout)
+        self.assertIn("left out: 1 steps after step 1", self.activities(CLAUDE, "\ufeff1: Listing files\n").stdout)
 
     def test_activities_refuse_a_wrong_grouping(self):
         for groups, message in (("2: b\n", "steps in no activity: 1"), ("1-2: a\n2: b\n", "more than one activity: 2"),

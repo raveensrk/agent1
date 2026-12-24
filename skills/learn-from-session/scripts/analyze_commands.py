@@ -372,7 +372,11 @@ def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
     owner: dict[str, dict] = {}  # call id -> its step
     cursor = step = None
     finished = True  # the agent owes nothing
-    for entry in transcript.entries(path):
+    same_turn = False  # Codex names no message, so a user message ends its step
+    entries = list(transcript.entries(path))
+    # a call that never got a result (a crash, a kill) must not run on for days
+    ended = {e["message"].get("toolCallId") for e in entries if e["message"].get("role") == "toolResult"}
+    for entry in entries:
         stamp, message = parse_ts(entry.get("timestamp")), entry["message"]
         if not stamp:
             continue
@@ -382,7 +386,7 @@ def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
         blocks = [b for b in content or [] if isinstance(b, dict)] if isinstance(content, list) else transcript.texts(content)
         said = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
 
-        if role == "assistant" and (not step or step["id"] != entry.get("id")):
+        if role == "assistant" and not (step and same_turn and step["id"] == entry.get("id")):
             step = {"id": entry.get("id"), "ts": stamp, "think": 0.0, "tools": 0.0,
                     "calls": [], "said": "", "failed": 0}
             items.append(step)
@@ -400,12 +404,14 @@ def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
             step["think"] += spent
 
         if role == "assistant":
+            same_turn = True
             step["said"] = step["said"] or said
             for block in blocks:
                 if block.get("type") == "toolCall":
                     call = {"name": block.get("name"), "args": block.get("arguments") or {}}
                     step["calls"].append(call)
-                    pending[block.get("id")] = str(call["name"])
+                    if block.get("id") in ended:
+                        pending[block.get("id")] = str(call["name"])
                     owner[block.get("id")] = step
             finished = not pending
         elif role == "toolResult":
@@ -415,7 +421,7 @@ def read_steps(path: str) -> tuple[list[dict], dict[str, float]]:
                 owner[call_id]["failed"] += 1
             finished = False
         elif role == "user":
-            pending.clear()  # a new prompt: a call with no result never ended
+            same_turn = bool(pending)  # typed while a tool runs: the step goes on
             # an interrupt leaves the agent idle; any other message starts a turn
             finished = said.startswith("[Request interrupted")
             items.append({"user": said})
@@ -464,7 +470,7 @@ def report_timeline(path: str) -> int:
 def read_groups(path: str, count: int) -> tuple[list[tuple[str, list[int]]], list[str]]:
     """Return (activities, what is wrong): every step in exactly one activity."""
     groups, wrong, seen = [], [], {}
-    with open(path, encoding="utf-8") as handle:
+    with open(path, encoding="utf-8-sig") as handle:
         for line in filter(None, map(str.strip, handle)):
             match = re.fullmatch(r"([\d\s,-]+):\s*(\S.*)", line)
             numbers = []
@@ -497,7 +503,7 @@ def report_activities(groups_path: str, path: str) -> int:
     if not steps:
         print(f"{path}: no steps with a timestamp found")
         return 2
-    named = [int(n) for line in open(groups_path, encoding="utf-8")
+    named = [int(n) for line in open(groups_path, encoding="utf-8-sig")
              for n in re.findall(r"\d+", line.split(":")[0])]
     last = min(max(named, default=0), len(steps)) or len(steps)
     groups, wrong = read_groups(groups_path, last)
@@ -738,6 +744,9 @@ def selftest() -> int:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # an emoji must not stop a report in a C locale
+        sys.stdout.reconfigure(errors="backslashreplace")
+        sys.stderr.reconfigure(errors="backslashreplace")
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help", "help"):
         print(__doc__.strip())
