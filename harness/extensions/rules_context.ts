@@ -22,7 +22,7 @@
  * actually get missed if the context cost ever shows up in a token report.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -37,6 +37,22 @@ function readIfPresent(path: string): string {
 	} catch {
 		return "";
 	}
+}
+
+/** The trial rules: experimental.md, then each experimental/<number>.md in number order. */
+export function trialRules(file: string = EXPERIMENTAL): string {
+	const folder = file.replace(/\.md$/, "");
+	let names: string[] = [];
+	try {
+		names = readdirSync(folder).filter((name) => /^\d+\.md$/.test(name));
+	} catch {
+		// No folder: every trial rule is in the one file.
+	}
+	names.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+	return [file, ...names.map((name) => join(folder, name))]
+		.map((path) => readIfPresent(path).trim())
+		.filter(Boolean)
+		.join("\n\n");
 }
 
 /** Topic files docs/rules/README.md points at, with the reason to read each one. */
@@ -94,7 +110,7 @@ export function rulesSection(
 /** The rules as they stand on disk now. Shared with harness/hook.ts. */
 export function currentRules(): string {
 	try {
-		return rulesSection(readFileSync(COMMON, "utf8"), topics(), readIfPresent(EXPERIMENTAL));
+		return rulesSection(readFileSync(COMMON, "utf8"), topics(), trialRules());
 	} catch {
 		return "## Rules\n\n~/repos/agent1/docs/rules/README.md is missing, so the session-start rules did not load. Read the topic files under ~/repos/agent1/ before starting.";
 	}

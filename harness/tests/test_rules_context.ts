@@ -3,10 +3,10 @@
  *   node --experimental-strip-types harness/tests/test_rules_context.ts
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { rulesSection } from "../extensions/rules_context.ts";
+import { rulesSection, trialRules } from "../extensions/rules_context.ts";
 
 const section = rulesSection("# Common\n\n## Working style\n\n- be precise\n");
 assert.match(section, /^## Rules \(loaded from ~\/repos\/agent1\/docs\/rules\/README\.md\)/);
@@ -36,6 +36,15 @@ assert.ok(!both.endsWith("\n\n"), "the section must not end on a blank line");
 // an empty or absent experimental.md adds nothing
 assert.ok(!rulesSection("# Common\n", undefined, "").includes("Experimental rules"));
 assert.ok(!rulesSection("# Common\n", undefined, "  \n").includes("Experimental rules"));
+
+// each new trial rule is its own file, read after experimental.md, 2 before 10
+const room = mkdtempSync(join(tmpdir(), "trial-"));
+writeFileSync(join(room, "experimental.md"), "old rules\n");
+assert.equal(trialRules(join(room, "experimental.md")), "old rules", "no folder is no error");
+mkdirSync(join(room, "experimental"));
+for (const name of ["10.md", "2.md", "draft.md"]) writeFileSync(join(room, "experimental", name), `rule ${name}\n`);
+assert.equal(trialRules(join(room, "experimental.md")), "old rules\n\nrule 2.md\n\nrule 10.md");
+rmSync(room, { recursive: true });
 
 // the file this reads in a real session is the canonical rules file
 const common = readFileSync(join(homedir(), "repos/agent1/docs/rules/README.md"), "utf8");
