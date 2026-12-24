@@ -38,7 +38,7 @@ const RUNNERS = [
 	/\bnpm\s+(run\s+)?test\b/,
 	/\byarn\s+test\b/,
 ];
-const SHELL_BOUND = /(^|\s)timeout\s+\d+/;
+const SHELL_BOUND = /(^|[\s({;&|])timeout\s+\d+/;
 
 /**
  * COMMAND with heredoc bodies removed: a body is data, not something the shell
@@ -542,6 +542,7 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"  timeout 180 bun test",
 				"  timeout 900 swift test",
 				"  timeout 180 pytest harness/tests/test_lint.py",
+				"A run over 60 seconds goes in the background.",
 			].join("\n"),
 		};
 	}

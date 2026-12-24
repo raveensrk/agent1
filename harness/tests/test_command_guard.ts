@@ -21,6 +21,8 @@ const BLOCKED = [
 	"timeout 30 curl https://example.com",
 	// an unbounded test run: 300s + 194s in one session
 	"cd ~/repos/Main_Quest && swift test",
+	"(swift test 2>&1 | tail -6)",
+	"(mytimeout 5 swift test)",
 	"python3 -m pytest tests/",
 	"cargo test",
 	"npm test",
@@ -99,6 +101,9 @@ const ALLOWED = [
 	// bounded test runs, and things that merely contain the word test
 	"timeout 180 python3 -m pytest tests/",
 	"timeout 900 swift test",
+	// bounded inside a subshell: refused twice in one session, wrongly
+	"cd tool && (timeout 55 swift test 2>&1 | tail -6); ./x",
+	"cd tool &&timeout 55 swift test",
 	"scripts/test",
 	"~/.agents/skills/todo/scripts/test",
 	"rg -n test ~/repos",
