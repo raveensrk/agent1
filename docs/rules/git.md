@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-24
 ---
 
 # Git
@@ -50,7 +50,11 @@ and say in the reply what was squashed. The step-by-step method is in
 
 Never suggest opening a PR. In every repo, once work is committed on a branch other than main, suggest landing it locally as one step and wait for a yes:
 
-1. Check the main checkout is on main and clean. If it is not, stop and say what is in the way; never stash, switch branches or touch that work.
+1. Check the main checkout is on main, with nothing staged, and that no
+   uncommitted file there is one the branch changes (`git diff --name-only
+   main...<branch>`). If not, stop and say what is in the way; never stash,
+   switch branches or touch that work. Any other uncommitted file is no reason
+   to wait: name it, and it stays as it is.
 2. If main has moved, rebase the branch onto main.
 3. Fast-forward main to the branch from the main checkout: `git merge --ff-only <branch>`. No merge commits, no squash.
 4. Remove the worktree if there is one: `git worktree remove <path>`.
