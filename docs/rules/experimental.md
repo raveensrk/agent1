@@ -243,5 +243,5 @@ If `task-router-2 search` already finds the same idea, do not file it again.
 
 ## Rules in their own files
 
-@experimental/1.md
+@experimental/check_dont_guess.md
 @experimental/keep_replies_short.md
