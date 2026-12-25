@@ -73,7 +73,7 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Clarity: only one way to read it
     - Scope: says when it applies, when it does not, and the exceptions
     - Consistency: does not clash with another rule or repeat one
-    - Checkability: the result shows if it was followed
+    - Checkability: easy to tell if it was followed
     - Brevity: short, with no extra words
 
 ### A CLI program
