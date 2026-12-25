@@ -19,23 +19,20 @@ Question types to pick from:
 Other question types can also be used if they fit the context.
 
 1. Ask one question, then wait for the answer.
-2. Ask yes/no only for one named action. For alternatives, use a lettered
-   MCQ, with the option you recommend marked "(recommended)".
-3. In an MCQ, label the choices A, B, C, D, and only the choices: the
-   user answers with the letter.
-4. Ask for one decision only. Do not combine separate confirmations in
+2. Ask yes/no only for one named action. For alternatives, use an MCQ.
+3. Ask for one decision only. Do not combine separate confirmations in
    one sentence with “and” or “or”. Ask the first question, wait for the
    answer, then ask the next only if still needed. One exception: with 3 or
    more small open items that do not depend on each other, ask one multiple
    select that lists them. An item not picked stays open. An item with several
    possible answers, or one that is hard to undo, keeps its own question.
-5. Write in simple language, with short everyday words around the correct
+4. Write in simple language, with short everyday words around the correct
    terms. Never swap a correct term for a vaguer word: define it in the
    sentence before its first use ([working_style.md](working_style.md)).
-6. Do not overwhelm: give only what is needed to answer.
-7. Write for a newbie: someone new to the topic must understand the
+5. Do not overwhelm: give only what is needed to answer.
+6. Write for a newbie: someone new to the topic must understand the
    question and be able to answer it from what it says alone.
-8. A question about how a program behaves or what it shows starts with a
+7. A question about how a program behaves or what it shows starts with a
    before and after example, built from real output, ahead of the
    choices.
 

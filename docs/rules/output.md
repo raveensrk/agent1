@@ -9,23 +9,23 @@ style: no other file sets one. Files, commits and code keep their own rules.
 
 ## Voice
 
-1. Write short, plain sentences with correct grammar. One idea per line.
+1. Write short, plain sentences with correct grammar. One idea a sentence.
 2. Put the answer first: the result, the cause, the number or the command.
 3. No greeting, no recap, no filler such as "just", "really" or "basically".
 4. Keep paths, commands, errors and numbers exact, with their units.
 
 ## Length
 
-1. Keep a reply to about 10 lines. Tables, code blocks and the question do
-   not count.
+1. Keep a reply to about 10 lines, counted at 80 columns. Tables, code
+   blocks and the question do not count.
 2. Say only what I need to act or decide. Go longer when I ask for detail.
 3. Never cut a failure, a risk, an open item or anything another rule or
    skill says to show.
 
 ## Layout
 
-1. Every list is numbered. With two or more lists in one reply, each item
-   gets an id: `- **A1** text`, `- **A2** text`, then `B1`, `B2`.
+1. Number a list `1.`, `2.`. With two or more lists in one reply, use ids
+   instead: `- **A1** text`, `- **A2** text`, then `B1`, `B2`.
 2. Use a table to compare things, and a code block for commands and output.
 3. Write Pandoc Markdown: a blank line before a list, a language on every
    code block.
@@ -50,8 +50,8 @@ Ask at most one question in a reply, at the end, after the answer.
 
 1. The heading is the question, led by ❓.
 2. A blockquote gives the context a newcomer needs to answer.
-3. Choices are lettered `A.`, `B.`, `C.`, each with a bold name and its
-   details as bullets, the one exception to numbered lists.
+3. Letter the choices `A.  **Name**`, with two spaces after the period.
+   Their details are bullets, the one exception to numbered lists.
 4. Mark the best choice ***⭐ (recommended)***.
 5. No tables inside a question. A yes/no question may skip the choices.
 
