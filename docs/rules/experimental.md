@@ -196,9 +196,9 @@ machines. Check that a path exists before you give it to the user.
 
 A helper made for a test is seen working once before its result counts.
 
-Before you add a rule, search every rule file (`rg -i` over agent1's
-`docs/rules/`, agent2 and the repo's own rules) for the same or a similar
-rule. If one exists, update it instead of adding a second one.
+Add or change a rule only with the
+[rule-creator skill](../../skills/rule-creator/SKILL.md). A typo fix does
+not need it.
 
 Dictate's `F14` (dictation): keep the expense low and always optimize for
 token efficiency. Send a model only what
