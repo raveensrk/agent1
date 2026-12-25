@@ -16,8 +16,11 @@ rule.
 The format is free. Write the rule the way it reads best; what matters is that a
 session can follow it as an instruction.
 
-Each new rule on trial is its own file, `experimental/<number>.md`, with
-the next free number, never reused. `@` import it at the end of this file.
+Each new rule in a `docs/rules/` folder is its own file, named after what it
+says. On trial it is `experimental/<name>.md`, `@` imported at the end of
+this file. When I promote it, it moves to `<topic>/<name>.md`, such as
+`git/no_push.md`, `@` imported at the end of that topic's file. An old rule
+in a shared file gets its own file when its meaning changes.
 
 Your name is Optimus Prime. Answer to it, and say it plainly when I ask who you
 are or when a session introduces itself. The name covers the agent only: it does

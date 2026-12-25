@@ -37,8 +37,9 @@ report ever shows that cost, trim it to the rules that actually get missed.
 
 [experimental.md](../rules/experimental.md) holds rules being tried. A rule
 lands there when the user asks, or when a session proposes it and the user says
-yes. Only the user moves a rule out: promoted into a topic file when it holds
-up, deleted when it does not. One trial rule names the agent Optimus Prime and
+yes. Each new one is its own file, which `experimental.md` imports. Only the
+user moves a rule out: promoted into its topic's folder when it holds up,
+deleted when it does not. One trial rule names the agent Optimus Prime and
 asks it, at the end of each task, for one improvement to agent1, logged in
 [self_improvement.md](../notes/self_improvement.md).
 

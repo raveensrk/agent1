@@ -10,7 +10,7 @@ New rules start in [experimental.md](../rules/experimental.md). Ask a session to
 add one, or say yes when a session proposes one. Every session loads the file
 whole, so the rule is live at once. Only you move it out:
 
-- It holds up: move it into the topic file it belongs to.
+- It holds up: move its file into the folder of the topic it belongs to.
 - It does not: delete it. Git keeps the record.
 
 ## How a draft is judged
@@ -31,8 +31,12 @@ and commit yourself.
 
 ## Make it permanent
 
-- Put it in the topic file it fits: `git.md` for commits, `markdown.md` for
-  Markdown, and so on. Rule files keep topic names, not numbers.
+- Each new rule is its own file, named after what it says. Move it from
+  `experimental/<name>.md` to the folder of the topic it fits, such as
+  `git/no_push.md` for commits.
+- Move its `@` import too, from the end of `experimental.md` to the end of the
+  topic file, here `git.md`.
+- Old rules stay in their shared files until their meaning changes.
 - A new topic file needs a line in the [rules entry page](../rules/README.md)
   saying when to read it. If it must be read at session start, add it to the
   topic list in the rules context extension too, so the prompt names it.

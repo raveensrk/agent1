@@ -48,10 +48,16 @@ A path the user named wins. Else:
 
 - True only in one project: its `docs/rules/`, or its `AGENTS.md` when it has
   none. `CLAUDE.md` in a project only points to `AGENTS.md`.
-- A change to a rule that exists: the file that holds it.
-- New, for everywhere: a trial rule in its own file, as
-  [experimental.md](../../docs/rules/experimental.md) says.
+- A change to a rule that exists: its own file. It sits in a shared file: move
+  it to its own file, unless its meaning stays the same.
+- New, for everywhere: a trial rule, `experimental/<name>.md` in agent1's
+  `docs/rules/`.
 - Private, or true only on the user's machines: `~/repos/agent2/AGENTS.md`.
+
+In a `docs/rules/` folder each rule is its own file, named after what it says.
+[experimental.md](../../docs/rules/experimental.md) says how files are named,
+where they are `@` imported and where a promoted rule moves. Add the import in
+the same commit.
 
 Never a file only one harness reads (`~/.claude/CLAUDE.md`,
 `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`): the others would miss the

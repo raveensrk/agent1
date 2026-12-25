@@ -277,7 +277,8 @@ Read the chosen file in full before editing.
 
 ## 10. Merge
 
-- Fit each rule into an existing section and match the file's voice, heading
+- In a `docs/rules/` folder a new rule is its own file. Anywhere else, fit
+  each rule into an existing section and match the file's voice, heading
   depth and punctuation. A new section is named after the topic, not the
   session.
 - Never reword, reorder or delete other content. A rule a check has taken over
