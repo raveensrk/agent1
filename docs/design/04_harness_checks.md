@@ -86,7 +86,7 @@ never as a clean run.
 ## Guards
 
 A guard refuses a tool call before it runs, where the lint reacts after the
-files are written. Three guards exist:
+files are written. Four guards exist:
 
 - **The command guard** refuses commands that hang, both measured. One
   recursive grep over `~/repos` ran 111 s of a 137 s session (17 GB, 169,203
@@ -112,6 +112,12 @@ files are written. Three guards exist:
   call blocks when the tree no longer matches what this session left after its
   last call. It blocks once per tree per session and prints the worktree
   command; the repeated call passes, since the changes may be the user's own.
+- **The rule gate** refuses an edit that puts new rule text in a rule file
+  before the user said yes to that exact text. A rule is judged as a draft
+  first, and the approved text is noted; the gate compares the two. A typo
+  fix, a new wrap and a rule moved word for word pass. A change made through
+  the shell is caught at commit instead ([Git hooks](05_git_hooks.md)). It
+  stops an agent that forgets, not one that cheats.
 
 A guard message always carries the replacement command, for the same reason a
 check message carries its fix. A guard can also be written once in any language

@@ -7,6 +7,9 @@ Findings in other files (a repo-wide check such as repo_purpose) are not
 counted: they belong to the repo, not to this commit. Hooks only lint
 (docs/rules/git.md: Git hooks lint only).
 
+When an AI agent commits (AI_AGENT is set), skills/judge2/scripts/rule_gate
+also refuses new rule text the user has not said yes to.
+
 Runs for every repo through the global core.hooksPath, which points here:
   git config --global core.hooksPath ~/repos/agent1/harness/githooks
 A global hooksPath hides each repo's .git/hooks, so a repo's own
@@ -21,7 +24,9 @@ import os
 import subprocess
 import sys
 
-LINT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lint.py")
+HARNESS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+LINT = os.path.join(HARNESS, "lint.py")
+RULE_GATE = os.path.join(os.path.dirname(HARNESS), "skills", "judge2", "scripts", "rule_gate")
 
 
 def git(*args):
@@ -64,6 +69,9 @@ def main(argv):
         sys.stderr.write(f"pre-commit: {len(found)} lint findings in staged files; fix them, "
                          "git add, and commit again\n")
         return 1
+    if os.environ.get("AI_AGENT") and os.path.isfile(RULE_GATE):
+        if subprocess.run([sys.executable, RULE_GATE, "check-commit"]).returncode:
+            return 1
     git_dir = git("rev-parse", "--git-dir").strip()
     local = os.path.join(git_dir, "hooks", "pre-commit") if git_dir else ""
     if local and os.access(local, os.X_OK) and os.path.realpath(local) != os.path.realpath(__file__):

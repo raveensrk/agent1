@@ -52,6 +52,16 @@ test = "node --experimental-strip-types --no-warnings harness/tests/test_edit_gu
 where = ["ext:harness/extensions/edit_guard.ts"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_edit_guard.ts"
 
+[rule-gate]
+kind = "behaviour"
+about = "Refuses new rule text the user has not said yes to"
+[rule-gate.claude]
+where = ["hook:PreToolUse:guard"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_rule_gate.ts"
+[rule-gate.pi]
+where = ["ext:harness/extensions/rule_gate.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_rule_gate.ts"
+
 [shared-tree-guard]
 kind = "behaviour"
 about = "Stops once when another session changed the working tree"

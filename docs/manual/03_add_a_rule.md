@@ -13,6 +13,21 @@ whole, so the rule is live at once. Only you move it out:
 - It holds up: move it into the topic file it belongs to.
 - It does not: delete it. Git keeps the record.
 
+## How a draft is judged
+
+The [judge2 skill](../../skills/judge2/SKILL.md#a-draft-rule) scores every
+draft before a session saves it:
+
+- A deterministic rule, one a program can decide, becomes a check instead.
+- A close call also gets a second opinion from two other models, which costs
+  a little money and sends them the draft.
+- You see the old text, the new text and every opinion, and nothing is saved
+  before your yes.
+
+A hook holds a session to it: new rule text you have not said yes to is
+refused, on save and on commit. A typo fix passes, and so does a rule you type
+and commit yourself.
+
 ## Make it permanent
 
 - Put it in the topic file it fits: `git.md` for commits, `markdown.md` for

@@ -7,6 +7,7 @@
  * functions - so a rule lives in one place and both harnesses enforce it.
  *
  *   guard      PreToolUse         command_guard on Bash, edit_guard on Edit,
+ *                                 rule_gate on Edit and Write,
  *                                 shared_tree_guard on Bash, Edit and Write;
  *                                 exit 2 blocks, stderr is the reason;
  *                                 `guard codex` leaves out shared_tree_guard
@@ -141,6 +142,7 @@ import { editHit } from "./extensions/edit_guard.ts";
 import { freshHits, hitList, LOG_PATH, turnHits } from "./extensions/error_scan.ts";
 import { NUDGE_AT, nudgeText } from "./extensions/failure_nudge.ts";
 import { type Finding, key, lint, findingsMessage, MAX_CONTINUATIONS } from "./extensions/harness_lint.ts";
+import { ruleBlock } from "./extensions/rule_gate.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { repoContextFor } from "./extensions/repo_rules.ts";
@@ -239,6 +241,11 @@ function guardCall(event: Event): number {
 	const mail = mailToolBlock(event.tool_name ?? "");
 	if (mail) {
 		process.stderr.write(`${mail}\n`);
+		return BLOCK;
+	}
+	const rule = ruleBlock(event.tool_name ?? "", input, event.cwd ?? process.cwd());
+	if (rule) {
+		process.stderr.write(`${rule}\n`);
 		return BLOCK;
 	}
 	// replace_all asks for every occurrence, so "exactly once" does not apply.
