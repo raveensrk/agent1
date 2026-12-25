@@ -193,3 +193,4 @@ If `task-router-2 search` already finds the same idea, do not file it again.
 ## Rules in their own files
 
 @experimental/check_dont_guess.md
+@experimental/test_mods_with_claude_try.md
