@@ -74,6 +74,19 @@ export function executableText(command: string): string {
 		.replace(/"[^"]*"/g, '""');
 }
 
+/**
+ * True when COMMAND runs `sed -i` with no backup suffix, as GNU sed takes it.
+ * BSD sed reads the next word as the suffix, so the script or a flag is eaten
+ * and the file is not edited. `-i ''` and `-i .bak` are right.
+ */
+export function sedInPlaceNoSuffix(command: string): boolean {
+	const text = stripHeredocs(command);
+	// Quoted text that only mentions sed is data: the command word must run.
+	if (!/(?:^|[\s;|&(/])sed\s/.test(executableText(command))) return false;
+	const script = String.raw`(?:-[A-Za-z]|['"]?(?:s([^\w\s])|\d|\$|/))`;
+	return new RegExp(String.raw`(?:^|[\n;|&(]|\bdo\s|\bthen\s)\s*(?:sudo\s+)?(?:/usr/bin/)?sed\s+(?:-[A-Za-hj-z]+\s+)*-[A-Za-hj-z]*i\s+${script}`).test(text);
+}
+
 /** The test runner in COMMAND with no shell bound, or null. */
 function unboundedRunner(command: string): string | null {
 	const text = executableText(command);
@@ -433,6 +446,17 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 			fix: [
 				"Make the parent first, in the same command:",
 				`  mkdir -p ${dirname(moved)} && git mv SRC ${moved}`,
+			].join("\n"),
+		};
+	}
+	if (process.platform === "darwin" && sedInPlaceNoSuffix(command)) {
+		return {
+			name: "sed -i with no suffix, which BSD sed does not edit with",
+			measured: "Measured 2026-12-25: two such edits in one session changed nothing, and a test run failed on one.",
+			fix: [
+				"macOS sed takes the word after -i as a backup suffix. Give it an empty one:",
+				"  sed -i '' 's/old/new/' FILE",
+				"  sed -i '' -E 's/(old)/new/' FILE",
 			].join("\n"),
 		};
 	}

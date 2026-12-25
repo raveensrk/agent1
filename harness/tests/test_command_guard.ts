@@ -44,6 +44,10 @@ const BLOCKED = [
 	"cat -A README.md",
 	"sed -n '50,62p' README.md | cat -n | cat -A",
 	"/bin/cat -vA file.txt",
+	// BSD sed eats the script as a suffix: two lost edits, 2026-12-25
+	...(process.platform === "darwin"
+		? ["sed -i 's/a/b/' f.txt", "cd x; sed -i 's/a \"q\"/b/' f.rs; git diff", "sed -i -E 's/^ (x) $/\\1/' f.md", 'sed -i "s#a#b#g" f', "sed -E -i 's/a/b/' f", "ls && sed -i '3d' f", "for f in a b; do sed -i 's/a/b/' $f; done"]
+		: []),
 	// temp files belong under ~/tmp; one redirect to /tmp failed, 2026-10-04
 	"echo hi > /tmp/notes.txt",
 	"python3 scripts/scan.py 2>/tmp/scan.err",
@@ -91,6 +95,15 @@ const ALLOWED = [
 	"echo 'himalaya message send'",
 	"osascript -e 'tell application \"Mail\" to get name of accounts'",
 	'rg -n "bookmarks.txt" ~/repos',
+	"sed -i '' 's/a/b/' f.txt",
+	'sed -i "" -E "s/a/b/" f.txt',
+	"sed -i.bak 's/a/b/' f.txt",
+	"sed -i .bak 's/a/b/' f.txt",
+	"sed -n '1,5p' f.txt",
+	"echo \"sed -i 's/a/b/' f\"",
+	"rg -n 'sed -i' docs",
+	"ssh build-box \"sed -i 's/a/b/' f\"",
+	["python3 - <<'E'", "sed -i 's/a/b/' f", "E"].join("\n"),
 	"grep -n foo file.txt",
 	"grep -c foo file.txt",
 	'git grep -n "pattern"',
