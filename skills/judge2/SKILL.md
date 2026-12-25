@@ -59,7 +59,7 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Appearance
     - Ease of use
     - Performance
-- A document
+- A document or prose
     - Clarity
     - Correctness
     - Completeness
@@ -67,6 +67,12 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Clarity
     - Completeness
     - Risk
+    - Correctness
+- A rule
+    - Readability
+    - Clarity: only one way to read it
+    - Scope: says when it applies, when it does not, and the exceptions
+    - Checkability: the result shows if it was followed
 
 ### A CLI program
 
