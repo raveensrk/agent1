@@ -69,7 +69,6 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Risk
     - Correctness
 - A rule
-    - Readability
     - Clarity: only one way to read it
     - Scope: says when it applies, when it does not, and the exceptions
     - Consistency: does not clash with another rule or repeat one
