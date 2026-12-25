@@ -310,11 +310,10 @@ only in chat.
 When every item has its outcome, end the reply with this line, alone:
 
 ```markdown
-[Learned from session - safe to exit]{.go}
+✅ Learned from session - safe to exit
 ```
 
-An item still open: no such line; name what is open instead. With no
-painter (pi, Codex, painter off), write the words plain.
+An item still open: no such line; name what is open instead.
 
 ## Improve this skill
 

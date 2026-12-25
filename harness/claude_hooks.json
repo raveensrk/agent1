@@ -27,11 +27,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" voice",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "node --experimental-strip-types --no-warnings \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" prompt-check",
             "timeout": 8
           }

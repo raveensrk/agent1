@@ -28,8 +28,7 @@
  *                                 file to
  *                                 ~/tmp/startup_read_files_<session_id>.json
  *                                 and warn about missing and extra files
- *   rules      SessionStart       rules_context plus the telegraph rule, as
- *                                 additionalContext
+ *   rules      SessionStart       rules_context, as additionalContext
  *   triggered  PostToolUse        triggered_rules: the first call that reads,
  *                                 creates or edits a file a rule in
  *                                 docs/triggered_rules/ names in its `trigger`
@@ -85,11 +84,6 @@
  *                                 goes to the Trash, the rest is kept; logged
  *                                 in ~/.local/state/agent1/tmp_sweep.jsonl
  *   tmp-list [N]                  the last N sweeps, for the all-done skill
- *   voice      UserPromptSubmit   the trial rule "Talk like me": each prompt
- *                                 with VOICE_MIN_WORDS words or more, and not
- *                                 a command, adds VOICE_REMINDER as
- *                                 additionalContext, or TELEGRAPH_REMINDER
- *                                 while telegraph is on; Claude Code only
  *   prompt-check  UserPromptSubmit  prompt_check: Jev judges whether the
  *                                 prompt's goal is clear, against the AI's
  *                                 last reply mid-session; a clear no blocks
@@ -97,8 +91,6 @@
  *                                 off unless `jev on`; Claude Code only
  *   jev        on|off|status      the prompt check's switch (agent1-jev),
  *                                 in ~/.local/state/agent1/prompt_check.json
- *   telegraph  on|off|status      the shared voice-rule switch (/telegraph);
- *                                 off by default
  *   git-squash off|ask|auto|status the squash switch
  *                                 (/git-squash-suggest); rules adds its rule
  *   squash     PostToolUse        after a Bash `git commit`, while the switch is
@@ -118,9 +110,8 @@
  * once and would overwrite each other.
  *
  * Reads the event on stdin, the transcript it names, docs/rules/README.md, docs/rules/experimental.md
- * and harness/extensions/telegraph.md under ~/repos/agent1, and the switch in
- * ~/.local/state/agent1/telegraph.json; lint runs ~/repos/agent1/harness/lint.py.
- * Writes the session state above and, for telegraph on|off, the switch; errors
+ * under ~/repos/agent1; lint runs ~/repos/agent1/harness/lint.py.
+ * Writes the session state above; errors
  * writes ~/.local/state/agent1/errors.log.
  * HOME locates every path. error-list reads CLAUDE_CODE_SESSION_ID when it is
  * given no id.
@@ -130,7 +121,7 @@
  *
  * Usage: node --experimental-strip-types harness/hook.ts <command> < event.json
  *        harness/hook.ts -h | --help | help
- * Example: node --experimental-strip-types harness/hook.ts telegraph status
+ * Example: node --experimental-strip-types harness/hook.ts git-squash status
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -151,7 +142,6 @@ import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
 import * as qjudge from "./extensions/question_judge.ts";
 import { step as widthStep } from "./extensions/reply_width.ts";
 import { currentRules } from "./extensions/rules_context.ts";
-import { readEnabled, readRule, ruleSection, RULE_PATH, writeEnabled } from "./extensions/telegraph.ts";
 import * as squash from "./extensions/git_squash.ts";
 import * as tmpSweep from "./extensions/tmp_sweep.ts";
 import * as drift from "./extensions/install_drift.ts";
@@ -402,38 +392,14 @@ function nudge(event: Event): number {
 	return 0;
 }
 
-/** The session-start rules, and the voice rule while its switch is on. */
+/** The session-start rules, and each opt-in rule while its switch is on. */
 function rules(): number {
 	const parts = [currentRules()];
-	if (readEnabled()) parts.push(ruleSection(readRule()));
 	if (squash.readEnabled()) parts.push(squash.ruleSection(squash.readRule()));
 	if (qjudge.readEnabled()) parts.push(qjudge.ruleSection(qjudge.readRule()));
 	const context = parts.filter(Boolean).join("\n\n");
 	process.stdout.write(
 		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } })}\n`,
-	);
-	return 0;
-}
-
-/** A shorter prompt, such as a one-letter answer, shows no writing style. */
-export const VOICE_MIN_WORDS = 4;
-export const VOICE_REMINDER =
-	"Talk like me: read the user's message above for how they write - layout, words and tone, " +
-	"sentence shape - and write this reply in that style, with correct spelling and grammar. Skip pasted text. " +
-	"Keep it short, however long the message is. " +
-	"Chat replies only: thinking, files, commits and code keep their own rules, and fixed layouts (the question " +
-	"format, tables, status marks) stay.";
-export const TELEGRAPH_REMINDER =
-	`Telegraph voice is on (/telegraph off ends it): write this reply as ${RULE_PATH} says - short, one idea per ` +
-	"line, the fact first, no filler. It replaces the Talk like me rule. Color, tables and the question format stay.";
-
-/** Remind the model of the voice in force: telegraph while its switch is on, else "Talk like me". */
-function voice(event: Event): number {
-	const prompt = (event.prompt ?? "").trim();
-	if (/^[/!]/.test(prompt) || prompt.split(/\s+/).length < VOICE_MIN_WORDS) return 0;
-	const reminder = readEnabled() ? TELEGRAPH_REMINDER : VOICE_REMINDER;
-	process.stdout.write(
-		`${JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: reminder } })}\n`,
 	);
 	return 0;
 }
@@ -564,20 +530,6 @@ function jev(word: string): number {
 		return 1;
 	}
 	process.stdout.write(`prompt check: ${readPromptCheck() ? "on" : "off"} - applies from the next prompt\n`);
-	return 0;
-}
-
-function telegraph(word: string): number {
-	if (word === "on" || word === "off") writeEnabled(word === "on");
-	else if (word && word !== "status") {
-		process.stderr.write("usage: hook.ts telegraph on|off|status\n");
-		return 1;
-	}
-	const rule = readRule() ? "found" : "MISSING";
-	process.stdout.write(
-		`telegraph rule: ${readEnabled() ? "on" : "off"} - rule ${rule} at ${RULE_PATH}; ` +
-			"applies from the next reply\n",
-	);
 	return 0;
 }
 
@@ -845,7 +797,7 @@ async function tmpSweepEnd(event: Event): Promise<number> {
 }
 
 const USAGE =
-	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|voice|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts telegraph|git-squash|question-judge on|off|status\n       hook.ts jev on|off|status\n" +
+	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts git-squash|question-judge on|off|status\n       hook.ts jev on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts tmp-start|tmp-sweep < event.json\n       hook.ts tmp-list [N]\n       hook.ts -h|--help|help\n";
 
 /** The header comment at the top of this file, markers stripped: the long help. */
@@ -864,7 +816,6 @@ async function main(argv: string[]): Promise<number> {
 		process.stdout.write(`${header()}\n`);
 		return 0;
 	}
-	if (command === "telegraph") return telegraph(arg.trim().toLowerCase());
 	if (command === "git-squash") {
 		const line = squash.squashSwitch(arg.trim().toLowerCase());
 		if (!line) {
@@ -899,7 +850,6 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "squash-job") return squashJob(readStdin());
 	if (command === "install-drift") return installDrift(readStdin());
 	if (command === "triggered") return triggered(readStdin());
-	if (command === "voice") return voice(readStdin());
 	if (command === "prompt-check") return promptCheck(readStdin());
 	if (command === "jev") return jev(arg.trim().toLowerCase());
 	if (command === "lint") return stop(readStdin());

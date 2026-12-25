@@ -3,9 +3,9 @@
  * stands, and sent back for a rewrite when it is hard to read.
  *
  * A reply is a question when it has a heading led by the question mark emoji,
- * the form docs/rules/grill.md requires. Two judges then run, cheapest first:
+ * the form docs/rules/output.md requires. Two judges then run, cheapest first:
  *
- *   1. format: a program checks the countable grill.md rules and the size
+ *   1. format: a program checks the countable output.md and grill.md rules and the size
  *      limits. A failure goes straight back, with the rule and its fix.
  *   2. readability: Jev (TypeSafe) answers a few small questions about the
  *      text; code turns the answers into a score out of 10. PASS and above

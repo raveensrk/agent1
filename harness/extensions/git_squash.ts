@@ -3,7 +3,7 @@
  *
  * /git-squash-suggest off|ask|auto decides whether git_squash.md reaches the prompt:
  * pi on the next request, Claude Code on the next session (hook.ts rules).
- * Same shape as telegraph.ts; the rule is appended, never replaced.
+ * The rule is appended, never replaced.
  *
  * Config: ~/.local/state/agent1/git_squash.json {"mode": "off|ask|auto"}, one
  * switch for every harness. Absent or malformed means off, the default.

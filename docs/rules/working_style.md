@@ -4,18 +4,9 @@ last_reviewed: 2026-12-19
 
 # Working style
 
-When using lists always prefer numbered lists.
-
-A reply with more than one list gives every item its own id: `- **A1** text`,
-`- **A2** text`, then `B1`, `B2` in the next list. The choices of a question
-keep plain letters.
-
 Use a past example as the format to match.
 
 Grilling and questions: @grill.md
-
-Put questions at the end of each reply. Give the answer, result, and
-context first. End with the question block, including any choices.
 
 Use the correct term for a thing, and its correct definition, in everything
 you write: replies, questions, files and commit messages. Never swap a term

@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-25
 ---
 
 # Start here
@@ -38,8 +38,8 @@ Loaded at session start as `@` imports:
   card
 - @scripts.md - executable, line-1 shebang, installed interpreter
 - @svg.md - lint every SVG you write, render it when looks matter
-- @color_spans.md - coloring replies: status forms, color spans and divs,
-  true color, nesting
+- @output.md - how every reply looks and sounds: voice, length, layout,
+  status, questions
 - @~/repos/agent2/AGENTS.md - only if the file exists
 - @working_style.md
 - @tools.md - repo layout, tool configs, the tool list

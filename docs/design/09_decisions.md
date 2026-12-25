@@ -23,8 +23,8 @@ Each decision, the reason, and where it is explained.
 - **Public here, private in agent2.** Machine-specific rules, checks and data
   live in the private repo, picked up only when it exists.
   [Private checks](04_harness_checks.md#private-checks).
-- **The voice switch beside its rule.** Turning it off never edits a rules
-  file. [The telegraph voice](02_how_rules_load.md#the-telegraph-voice).
+- **One output style, no switch.** Several voices clashed.
+  [The one output style](02_how_rules_load.md#the-one-output-style).
 - **Skill folders use hyphens.** The Agent Skills format requires it.
   [Skills](03_skills.md).
 - **Prompt and note files keep their names.** pi slash commands and other repos

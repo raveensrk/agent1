@@ -43,8 +43,7 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 
 | Claude event                        | Command  | Shared pi extension       |
 | ----------------------------------- | -------- | ------------------------- |
-| `SessionStart`                      | `rules`  | rules context, telegraph  |
-| `UserPromptSubmit`                  | `voice`  | none (Claude Code only)   |
+| `SessionStart`                      | `rules`  | rules context             |
 | `PreToolUse` on Bash and Edit       | `guard`  | command guard, edit guard |
 | `PostToolUse`, `PostToolUseFailure` | `nudge`  | failure nudge             |
 | `Stop`                              | `lint`   | harness lint              |
@@ -69,8 +68,8 @@ names it; `keep/` and anything holding a `.git` never are. Jev judges each one
 scratch or not, and at 0.9 or more it goes to the Trash; with no answer it is
 kept. `tmp-list` prints the last sweeps for the all-done skill.
 
-Two more commands run from a shell: `telegraph on|off|status` flips the shared
-voice switch, and `error-list [SESSION_ID]` prints a session's errors. The rule
+One more command runs from a shell: `error-list [SESSION_ID]` prints a
+session's errors. The rule
 lives in the extension; the entry point only translates the
 event, so changing a rule changes it in both harnesses.
 

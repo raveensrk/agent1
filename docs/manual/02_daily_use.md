@@ -29,16 +29,10 @@ In pi:
 
 | Command                           | What it does                                                     |
 | --------------------------------- | ---------------------------------------------------------------- |
-| `/telegraph on`, `off`            | Turn the short telegraph voice on or off                         |
 | `/<prompt name>`                  | Paste a prompt template from [the prompts](../prompts/README.md) |
 
-`/telegraph on`, `off` and `status` work in Claude Code too, on the same
-switch as pi. It is off by default and stays as set for every new session.
-
-While it is off, replies copy your own writing style, the trial rule "Talk
-like me". Claude Code reminds the agent of the voice in force on every
-prompt; the reason is in
-[How rules load](../design/02_how_rules_load.md#the-talk-like-me-voice).
+Every reply follows one style, [output.md](../rules/output.md). Edit that file
+to change how replies look.
 
 In Claude Code, `/paint on`, `off` or `status` switches the reply
 painter: bat colors each reply as Pandoc Markdown. It

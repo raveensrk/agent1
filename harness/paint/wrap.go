@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The reply rule in docs/rules/experimental.md: no line over 80 characters.
+// The reply rule in docs/rules/output.md: no line over 80 characters.
 const limit = 80
 
 var (

@@ -45,63 +45,12 @@ After a commit, give its id and say what changed. Never show its diff or its
 Never run a formatter that rewrites a file's layout, by hand or in a check,
 hook or script.
 
-Write every reply and every Markdown file in Pandoc Markdown, and use its
+Write every Markdown file in Pandoc Markdown, and use its
 extras where they fit: `H~2~O`, `x^2^`, `[^1]` footnotes, definition lists,
 `::: {.warning}` divs, `[text]{.class}` spans, `#.` and `(@)` lists, line
 blocks, `$math$`. Keep it valid Pandoc: a blank line before a list, pipe
 tables with a rule line, fenced code with a language, two spaces after a
 lettered marker (`A.  Vim`).
-
-Talk like me. Read each prompt I send and answer in the writing style it
-shows: its layout, its words and tone, its sentence shape. Read
-again on every prompt and adjust; the style is learned in this session only,
-and a new session starts fresh.
-
-1. Copy the style, never the slips: spelling and grammar stay correct.
-2. Learn only from messages with my own sentences. A one-letter answer, a
-   short command or pasted text changes nothing; keep the style you had.
-3. It covers chat replies only. Thinking, files, commits and code keep their
-   own rules.
-4. Fixed layouts stay: the question format, tables in reports, status marks.
-   The words inside them sound like me.
-5. Exact things stay exact: paths, commands, numbers with units.
-6. `/telegraph on` replaces this rule with the telegraph voice until
-   `/telegraph off`. Off is the default.
-7. In Claude Code a hook repeats the voice in force on every prompt:
-   `hook.ts voice`.
-
-Keep every line of a reply to 80 characters or fewer, tables included.
-
-In Claude Code a pipeline does this for you, so write the reply plainly and
-leave the layout to it. The
-[paint-reply mod](../../mods/paint-reply/hooks/register.tsx) shows a dim
-`…writing` line in place of each reply block while the turn runs, so plain
-text never shows; when the turn ends, it runs each block through:
-
-1. Fix: programs repair what has one clear answer, such as a list with no
-   blank line above it (`rumdl fmt`, and one space after a lettered marker).
-2. Lint: `rumdl check` and `panache lint` name what is left, such as a
-   footnote mark with no footnote.
-3. Rewrite: a reply with a finding goes back to be written again. The Stop
-   hook (`hook.ts reply`) sends it back, 2 times in a row at most.
-4. Format: `panache format` wraps prose at 80 and joins lines broken early;
-   the painter wraps the cells of a table still wider than 80, and moves a
-   URL too long for its cell to a numbered line under the table.
-5. Paint and show, once.
-
-So in Claude Code, never break a paragraph or a list item by hand: write it
-as one line. The code is in [pipeline.go](../../harness/paint/pipeline.go).
-The switch is `agent1-paint off`.
-
-Where no painter runs (pi, or the painter off), wrap prose at a space before
-column 81, and split a table that would run wider or turn its cells into a
-nested list; [reply_width.ts](../../harness/extensions/reply_width.ts) sends
-a wide reply back. Exempt there:
-
-1. A line whose only overflow is one unbreakable token, such as a URL, a
-   path or a command.
-2. Text shown as it is, such as command output, a diff or a quote of a file.
-   Put it in a fenced code block.
 
 Before changing when or what a command shows, show a small before and after
 example, then build. Use the user's own case, one row per day or input, and
@@ -244,4 +193,3 @@ If `task-router-2 search` already finds the same idea, do not file it again.
 ## Rules in their own files
 
 @experimental/check_dont_guess.md
-@experimental/keep_replies_short.md
