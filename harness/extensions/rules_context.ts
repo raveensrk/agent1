@@ -18,6 +18,9 @@
  * not being trialled, so docs/rules/experimental.md is appended too - after docs/rules/README.md, so
  * the precedence reads in order.
  *
+ * docs/rules/output.md, the one reply style, is appended last for pi. Claude
+ * Code imports it by itself, so harness/hook.ts does not add it.
+ *
  * ponytail: the whole file on every run, ~270 lines. Trim it to the rules that
  * actually get missed if the context cost ever shows up in a token report.
  */
@@ -28,6 +31,7 @@ import { dirname, join } from "node:path";
 
 
 const COMMON = join(homedir(), "repos/agent1/docs/rules/README.md");
+const OUTPUT = join(homedir(), "repos/agent1/docs/rules/output.md");
 const EXPERIMENTAL = join(homedir(), "repos/agent1/docs/rules/experimental.md");
 
 /** A rule file that may not exist yet. A missing file is not an error here. */
@@ -37,6 +41,11 @@ function readIfPresent(path: string): string {
 	} catch {
 		return "";
 	}
+}
+
+/** The one reply style, for a harness that does not expand imports. */
+export function outputSection(text: string = readIfPresent(OUTPUT)): string {
+	return text.trim() ? `## Reply style (loaded from ~/repos/agent1/docs/rules/output.md)\n\n${text.trim()}` : "";
 }
 
 /** The trial rules: experimental.md, then each experimental/<name>.md it imports, in that order. */
@@ -112,8 +121,8 @@ export function currentRules(): string {
 
 export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event) => {
-		const section = currentRules();
-		if (!section) return;
-		return { systemPrompt: `${event.systemPrompt}\n\n${section}` };
+		const sections = [currentRules(), outputSection()].filter(Boolean);
+		if (!sections.length) return;
+		return { systemPrompt: [event.systemPrompt, ...sections].join("\n\n") };
 	});
 }

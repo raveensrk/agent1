@@ -27,7 +27,9 @@ When a session starts, the rules context step builds one block of text:
 
 pi runs this step as an extension in process on every request. Claude Code runs
 it once per session through the SessionStart hook, which returns the block as
-additional context. Both call the same code, so the text is the same.
+additional context. Both call the same code. pi also gets the whole reply
+style, [output.md](../rules/output.md), at the end: Claude Code imports that
+file by itself, and pi does not expand imports.
 
 The cost is the whole entry page on every run, about 270 lines. If a token
 report ever shows that cost, trim it to the rules that actually get missed.

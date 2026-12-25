@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { rulesSection, trialRules } from "../extensions/rules_context.ts";
+import rulesContext, { outputSection, rulesSection, trialRules } from "../extensions/rules_context.ts";
 
 const section = rulesSection("# Common\n\n## Working style\n\n- be precise\n");
 assert.match(section, /^## Rules \(loaded from ~\/repos\/agent1\/docs\/rules\/README\.md\)/);
@@ -59,6 +59,15 @@ assert.ok(
 	real.split("\n").length > commonLines,
 	`expected the whole file (${commonLines} lines) plus the topic list, got ${real.split("\n").length} lines`,
 );
+
+// pi gets the reply style whole, after the rules; a missing file adds nothing
+assert.equal(outputSection(""), "");
+const style = readFileSync(join(homedir(), "repos/agent1/docs/rules/output.md"), "utf8").trim();
+let start: ((event: { systemPrompt: string }) => { systemPrompt: string }) | undefined;
+rulesContext({ on: (_: string, handler: typeof start) => (start = handler) } as never);
+const prompt = start!({ systemPrompt: "BASE" }).systemPrompt;
+assert.ok(prompt.startsWith("BASE\n\n## Rules (loaded from"), "the rules append to the prompt");
+assert.ok(prompt.endsWith(style), "the reply style arrives whole, last");
 
 // the naming rules are switched off, so nothing offers them
 assert.doesNotMatch(real, /naming\.md/);
