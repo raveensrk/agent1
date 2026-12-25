@@ -43,20 +43,36 @@ Read the input first, then pick 3 to 6 factors that fit it.
 
 Where to start, by kind of input. Add, drop or change as the input needs:
 
-| Input              | Factors to start from                               |
-| ------------------ | --------------------------------------------------- |
-| Code               | Correctness, Performance, Code quality, Ease of use |
-| A CLI program      | Invocation, Streams, Output, Robustness, Speed,     |
-|                    | Code quality: [A CLI program](#a-cli-program)       |
-| A screen or its UI | Appearance, Ease of use, Performance                |
-| A document         | Clarity, Correctness, Completeness                  |
-| A plan             | Clarity, Completeness, Risk                         |
+- Code
+    - Correctness
+    - Performance
+    - Code quality
+    - Ease of use
+- A CLI program, see [its section](#a-cli-program)
+    - Invocation
+    - Streams
+    - Output
+    - Robustness
+    - Speed
+    - Code quality
+- A screen or its UI
+    - Appearance
+    - Ease of use
+    - Performance
+- A document
+    - Clarity
+    - Correctness
+    - Completeness
+- A plan
+    - Clarity
+    - Completeness
+    - Risk
 
 ### A CLI program
 
 The input is a CLI program when it is a runnable that takes arguments, or
-the user says CLI. It gets the 6 factors in its row: Correctness folds into
-Invocation and Performance into Speed.
+the user says CLI. It gets the 6 factors listed for it: Correctness folds
+into Invocation and Performance into Speed.
 
 | Factor     | Covers                                                    |
 | ---------- | --------------------------------------------------------- |
