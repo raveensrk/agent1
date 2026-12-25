@@ -40,16 +40,20 @@ Is there a project in the internet available that does this exactly? Or any alte
 
 ## Vibe Coding
 
-### TODOs/FIXMEs comments
-
 - Review all TODO and FIXME in the codebase
-
-### Follow these conventions <https://www.conventionalcommits.org/en/v1.0.0/>
-
-### Follow up
-
+- Follow these conventions <https://www.conventionalcommits.org/en/v1.0.0/>
 - What do do next?
 - Tell me next steps.
+- Knowing everything you know now, scrap this and implement the elegant solution
+- Respond in ISO 24495-1:2023 plain language
+
+Make this 100x faster. Delete half the codebase without breaking anything.
+Turn every bug we've ever fixed into a property test.
+
+Audit all unstructured agent-facing text in this repo (AGENTS.md, skills,
+cursor rules, architecture/spec markdown docs) and replace as much of it as
+possible with executable code, types, lints, and tests. Then prove empirically
+what text actually earns its context window.
 
 ### Visual Explanation
 
