@@ -1,5 +1,5 @@
 /**
- * check for rule_gate.ts, skills/judge2/scripts/rule_gate and the pre-commit
+ * check for rule_gate.ts, skills/rule-creator/scripts/rule_gate and the pre-commit
  * half. Run:
  *   node --experimental-strip-types harness/tests/test_rule_gate.ts
  *
@@ -17,7 +17,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "rule-gate-")));
 process.env.HOME = home;
 const { ruleBlock, textAfter } = await import("../extensions/rule_gate.ts");
 const harness = dirname(dirname(fileURLToPath(import.meta.url)));
-const GATE = join(harness, "../skills/judge2/scripts/rule_gate");
+const GATE = join(harness, "../skills/rule-creator/scripts/rule_gate");
 
 function makeRepo(path: string): string {
 	mkdirSync(join(path, "docs/rules"), { recursive: true });
@@ -52,7 +52,7 @@ try {
 	// a new rule is refused, in both harnesses' input shapes, and the refusal steers
 	const blocked = write(`${old}\n${RULE}\n`);
 	assert.match(blocked ?? "", /^rule_gate: blocked/);
-	assert.match(blocked ?? "", /judge2/);
+	assert.match(blocked ?? "", /rule-creator skill/);
 	assert.match(blocked ?? "", /rule_gate approve/);
 	assert.ok(ruleBlock("edit", { path: "docs/rules/a.md", edits: [{ oldText: "spaces.", newText: `spaces.\n\n${RULE}` }] }, repo));
 	assert.ok(write(`${RULE}\n`, join(repo, "docs/rules/new/1.md")), "a new file in a new folder");

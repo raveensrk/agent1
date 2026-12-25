@@ -7,7 +7,7 @@ Findings in other files (a repo-wide check such as repo_purpose) are not
 counted: they belong to the repo, not to this commit. Hooks only lint
 (docs/rules/git.md: Git hooks lint only).
 
-When an AI agent commits (AI_AGENT is set), skills/judge2/scripts/rule_gate
+When an AI agent commits (AI_AGENT is set), skills/rule-creator/scripts/rule_gate
 also refuses new rule text the user has not said yes to.
 
 Runs for every repo through the global core.hooksPath, which points here:
@@ -26,7 +26,7 @@ import sys
 
 HARNESS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 LINT = os.path.join(HARNESS, "lint.py")
-RULE_GATE = os.path.join(os.path.dirname(HARNESS), "skills", "judge2", "scripts", "rule_gate")
+RULE_GATE = os.path.join(os.path.dirname(HARNESS), "skills", "rule-creator", "scripts", "rule_gate")
 
 
 def git(*args):

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """rule_gate: keep a new rule out of a rule file until the user said yes to it.
 
-The judge2 skill (section "A draft rule") scores a draft rule before it is
-saved. This script does the parts a program can decide: it asks two models
+The rule-creator skill has a draft rule judged before it is saved. This script does the parts a program can decide: it asks two models
 from other companies for a second opinion, notes the exact text the user said
 yes to, and refuses a save or a commit that adds any other text.
 
@@ -39,8 +38,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-SELF = "~/repos/agent1/skills/judge2/scripts/rule_gate"
-SKILL = Path(__file__).resolve().parent.parent / "SKILL.md"
+SELF = "~/repos/agent1/skills/rule-creator/scripts/rule_gate"
+JUDGE = Path(__file__).resolve().parents[2] / "judge2/SKILL.md"
 APPROVED = Path.home() / ".local/state/agent1/rules_approved.jsonl"
 SOL = "openrouter/~openai/gpt-sol-latest"  # OpenRouter's name for the newest Sol
 RULE_FILE = re.compile(r"(^|/)((AGENTS|CLAUDE)\.md|docs/(triggered_)?rules/.*\.md)$")
@@ -111,7 +110,7 @@ def refuse(name, lines):
     return fail(f"""blocked: {name} gets rule text the user has not said yes to:
 {shown}{more}
 Do this, then repeat the same call:
-1. Judge the draft with the judge2 skill, section "A draft rule".
+1. Take the draft through the rule-creator skill.
 2. Show the user the result and wait for a yes.
 3. After the yes, note the exact text that goes into the file:
    {SELF} approve <<'RULE'
@@ -165,11 +164,11 @@ def approve(text, dry_run):
 
 def rule_factors():
     """The factors and the two types, read from the skill so they cannot drift."""
-    text = SKILL.read_text()
+    text = JUDGE.read_text()
     factors = re.search(r"^- \[A rule\]\(#a-rule\)\n((?:    .*\n)+)", text, re.M)
     types = re.search(r"^### A rule\n.*?\n\n(- Deterministic.*?)\n\n", text, re.M | re.S)
     if not factors or not types:
-        raise ValueError(f"no rule factors found in {SKILL}")
+        raise ValueError(f"no rule factors found in {JUDGE}")
     return factors.group(1), types.group(1)
 
 

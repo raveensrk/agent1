@@ -268,28 +268,15 @@ that asks ten questions costs more than its findings save.
 
 ## 9. Pick the target
 
-A path the user passed wins. Otherwise offer the ones that exist, each with one
-line on what it covers:
-
-1. The project's `docs/rules/`, or its `AGENTS.md` when it has none: true only
-   in this project.
-2. `~/repos/agent1/docs/rules/experimental.md`: a new rule on trial,
-   everywhere.
-3. The topic file in `~/repos/agent1/docs/rules/`: a correction to a rule that
-   is already there.
-4. `~/repos/agent2/AGENTS.md`: private, or true only on the user's machines.
-
-Never a file only one harness reads (`~/.claude/CLAUDE.md`,
-`~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`): the others would miss the rule,
-and an install overwrites it. `CLAUDE.md` in a project only points to
-`AGENTS.md`.
+Each rule takes the steps of [rule-creator](../rule-creator/SKILL.md), which
+also says [where a rule goes](../rule-creator/SKILL.md#where-it-goes). A path
+the user passed wins. Otherwise offer the files that fit, each with one line on
+what it covers.
 
 Read the chosen file in full before editing.
 
 ## 10. Merge
 
-- Search every rule file for the same rule first (`rg -i`). One exists: change
-  it instead of adding a second.
 - Fit each rule into an existing section and match the file's voice, heading
   depth and punctuation. A new section is named after the topic, not the
   session.
@@ -304,8 +291,9 @@ Read the chosen file in full before editing.
    every edit on the copy.
 2. Show `diff -u TARGET COPY`. Check first that it holds every intended edit.
 3. Wait for an explicit yes.
-4. Make the same edits to the real file, re-read the changed parts, and lint
-   them.
+4. Run `rule_gate approve` with each rule's final text, as rule-creator says.
+   Then make the same edits to the real file, re-read the changed parts, and
+   lint them.
 5. Commit as [git.md](../../docs/rules/git.md) says, with the reason for the
    rule in the message. Never push.
 

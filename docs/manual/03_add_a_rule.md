@@ -15,8 +15,9 @@ whole, so the rule is live at once. Only you move it out:
 
 ## How a draft is judged
 
-The [judge2 skill](../../skills/judge2/SKILL.md#a-draft-rule) scores every
-draft before a session saves it:
+Say what you want, or run `/agents:rule-creator`. The
+[rule-creator skill](../../skills/rule-creator/SKILL.md) writes the draft and
+has [judge2](../../skills/judge2/SKILL.md#a-rule) score it before it is saved:
 
 - A deterministic rule, one a program can decide, becomes a check instead.
 - A close call also gets a second opinion from two other models, which costs

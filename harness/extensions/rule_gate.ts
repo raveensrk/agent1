@@ -2,9 +2,9 @@
  * rule gate: refuse an edit that puts a new rule in a rule file before the
  * user said yes to its text.
  *
- * The judge2 skill scores a draft rule first. "Was this text judged and
+ * The rule-creator skill has a draft rule judged first. "Was this text judged and
  * approved?" is a question a program can answer, so it is decided here and not
- * left to a written rule. skills/judge2/scripts/rule_gate decides; this file
+ * left to a written rule. skills/rule-creator/scripts/rule_gate decides; this file
  * only works out what the edit would leave in the file. A change made through
  * the shell is caught at commit, by harness/githooks/pre-commit.
  *
@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const GATE = join(dirname(fileURLToPath(import.meta.url)), "../../skills/judge2/scripts/rule_gate");
+const GATE = join(dirname(fileURLToPath(import.meta.url)), "../../skills/rule-creator/scripts/rule_gate");
 const RULE_FILE = /(^|\/)((AGENTS|CLAUDE)\.md|docs\/(triggered_)?rules\/.*\.md)$/;
 const TIMEOUT_MS = 5000;
 

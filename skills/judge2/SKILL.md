@@ -2,7 +2,7 @@
 name: judge2
 metadata:
   scope: global
-description: "Score how good a piece of work is, 0-10 for each factor that fits it (such as Performance, Code quality, Appearance, Ease of use) plus an overall score, with the gaps written as fixes. Scores anything given - code, a document, a plan, a picture of a screen. Read only - never changes what it scores, and checks no spec. Also judges and improves every draft rule before it is written to a rule file. Use when the user says judge this, score this, rate this, how good is this, or runs /judge2, and each time a rule is about to be added or changed."
+description: "Score how good a piece of work is, 0-10 for each factor that fits it (such as Performance, Code quality, Appearance, Ease of use) plus an overall score, with the gaps written as fixes. Scores anything given - code, a document, a plan, a picture of a screen. Read only - never changes what it scores, and checks no spec. Use when the user says judge this, score this, rate this, how good is this, or runs /judge2."
 argument-hint: "[file, folder or text] [factors to score]"
 ---
 
@@ -10,8 +10,7 @@ argument-hint: "[file, folder or text] [factors to score]"
 
 Score how good the given work is. A factor is one thing the score looks at,
 such as Performance. Pick the factors that fit the input, score each 0 to 10,
-then give one overall score. Never change what is scored. One exception:
-[a draft rule](#a-draft-rule) that is not saved yet.
+then give one overall score. Never change what is scored.
 
 This skill checks no spec. "Does it do what was asked" is not a factor here.
 Correctness is a factor the judge may pick: it checks the work against what
@@ -146,31 +145,9 @@ A rule in the wrong place is a gap against Checkability:
   removes the check and keeps the written rule.
 
 [harness.md](../../docs/rules/harness.md) has the reasons, and the
-[determinize](../determinize/SKILL.md) skill does the move.
-
-### A draft rule
-
-Every rule comes here before it is written to a rule file. These steps
-replace [Rounds](#rounds): no subagent, and no commit before the user's yes.
-
-1. Keep the draft in the chat, never in the file.
-2. Search the other rules for a clash or a repeat: the proof for Consistency.
-   A similar rule exists: the draft becomes a change to that one.
-3. Find the type. Deterministic: stop, and suggest the check instead of the
-   rule.
-4. Score it. Not a pass: fix the gaps once and score it again.
-5. Close call: you are not sure of the type, or it still does not pass. Only
-   then take personal details out of the draft and run
-   [rule_gate](scripts/rule_gate) `second-opinion` with it on stdin. It asks
-   Sol and Neon, which do not see your score. A model that cannot be reached
-   is named, and you go on without it.
-6. Show the user the old text, the new text and every opinion, with the cost.
-   Opinions that disagree are the user's to decide. Wait for a yes.
-7. After the yes, run `rule_gate approve` with the final text on stdin, then
-   save it. Until then a hook refuses the save and the commit.
-
-No user to ask: never run `approve`. Give the draft and its score in the
-report, and leave the file alone.
+[determinize](../determinize/SKILL.md) skill does the move. To write or
+change a rule, use [rule-creator](../rule-creator/SKILL.md), which calls this
+skill.
 
 ## Proof
 
