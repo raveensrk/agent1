@@ -74,15 +74,33 @@ The input is a CLI program when it is a runnable that takes arguments, or
 the user says CLI. It gets the 6 factors listed for it: Correctness folds
 into Invocation and Performance into Speed.
 
-| Factor     | Covers                                                    |
-| ---------- | --------------------------------------------------------- |
-| Invocation | help calls, bare calls, flags, unknown subcommands, exit  |
-|            | codes, `prog: message` errors                             |
-| Streams    | stdin, stdout for data and stderr for the rest, pipes,    |
-|            | redirection, SIGPIPE                                      |
-| Output     | colors only on a TTY, `NO_COLOR`, `--json`, width         |
-| Robustness | Ctrl-C, no hang on an open stdin, `--dry-run`, Unicode    |
-| Speed      | median wall time over 5 runs on the sandbox               |
+What each factor covers:
+
+- Invocation
+    - help calls
+    - bare calls
+    - flags
+    - unknown subcommands
+    - exit codes
+    - `prog: message` errors
+- Streams
+    - stdin
+    - stdout for data and stderr for the rest
+    - pipes
+    - redirection
+    - SIGPIPE
+- Output
+    - colors only on a TTY
+    - `NO_COLOR`
+    - `--json`
+    - width
+- Robustness
+    - Ctrl-C
+    - no hang on an open stdin
+    - `--dry-run`
+    - Unicode
+- Speed
+    - median wall time over 5 runs on the sandbox
 
 Speed: `-h` and bare calls at 100 ms or less score 10, at 500 ms or less
 7, over 1 s 4 or less. A call that does real work is judged by what it
