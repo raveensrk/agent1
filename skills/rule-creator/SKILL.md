@@ -15,6 +15,8 @@ Turn what the user wants into a good rule, and save it only after a yes.
 1. Draft: write the rule from the user's words and keep its meaning. The draft
    stays in the chat, never in the file. No rule given, or its meaning is not
    clear: ask first.
+    - The draft replaces old rules: under it, list each old rule as kept,
+      changed or dropped, so the user sees what goes.
 2. Search the other rules with `rg -i`, over agent1's `docs/rules/`, agent2
    and the repo's own rules, for a clash or a repeat. A similar rule exists:
    change that one instead of adding a second.
