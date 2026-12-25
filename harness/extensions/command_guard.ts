@@ -272,6 +272,34 @@ export function openPluginTest(command: string): boolean {
 	return false;
 }
 
+/** screencapture's flags that take a value; the letters after one are its value. */
+const CAPTURE_VALUE_FLAGS = "BDGJTVt";
+
+/**
+ * The full-screen capture in WORDS, one simple command, or null. A window by
+ * its number (-l), a rectangle (-R) and a pick by hand (-i, -s, -w, -W) pass.
+ * So does a call that starts with SCREEN_OK=1: the user asked for the screen.
+ */
+function fullScreenCapture(words: string[]): string | null {
+	const clean = words.map((word) => word.replace(/^[({]+/, "")).filter(Boolean);
+	const at = clean.findIndex((word) => word.split("/").pop() === "screencapture");
+	const leads = clean.slice(0, at);
+	if (at === -1 || leads.includes("SCREEN_OK=1")) return null;
+	if (!leads.every((word) => DUMP_LEADS.has(word) || word === "env" || /^timeout$|^\d+[smh]?$|^[A-Za-z_]\w*=/.test(word))) return null;
+	const args = clean.slice(at + 1);
+	if (args.some((word) => word === "-h" || word === "--help")) return null;
+	let narrow = false;
+	for (const word of args) {
+		if (!/^-[A-Za-z]/.test(word)) continue;
+		for (const flag of word.slice(1)) {
+			if (flag === "S") return "screencapture -S";
+			if ("lRiswW".includes(flag)) narrow = true;
+			if (`lR${CAPTURE_VALUE_FLAGS}`.includes(flag)) break;
+		}
+	}
+	return narrow ? null : "screencapture";
+}
+
 type Hit = { name: string; measured: string; fix: string };
 
 function isRecursiveFlag(word: string): boolean {
@@ -552,6 +580,20 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				name: `himalaya ${sends}, which can send mail`,
 				measured: "Mail goes out only by the user's own hand.",
 				fix: DRAFT_INSTEAD,
+			};
+		}
+		const screen = fullScreenCapture(words);
+		if (screen) {
+			return {
+				name: `a full-screen picture (${screen}), which can show private windows`,
+				measured: "Seen 2026-12-19 and 2026-12-26: full-screen pictures put the user's private windows in the chat.",
+				fix: [
+					"Capture only the app you are testing:",
+					"  pilot shot APP --out ~/tmp/shot.png",
+					"  screencapture -o -x -l WINDOW_ID ~/tmp/shot.png",
+					"Only when the user asked for their whole screen, in this session:",
+					"  SCREEN_OK=1 screencapture -x ~/tmp/shot.png",
+				].join("\n"),
 			};
 		}
 		const glob = sharedTmpGlob(words);
