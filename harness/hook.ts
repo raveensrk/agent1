@@ -796,6 +796,13 @@ async function tmpSweepEnd(event: Event): Promise<number> {
 	return 0;
 }
 
+/**
+ * Commands a hook once called and no longer exist. A session reads its hooks
+ * once, at its start, so one opened before the removal keeps calling them:
+ * they do nothing, and never print an error on each prompt.
+ */
+const RETIRED = new Set(["voice"]);
+
 const USAGE =
 	"usage: hook.ts guard|lint|errors|startup|nudge|squash|squash-job|rules|triggered|prompt-check|reply < event.json\n       hook.ts judge [claude|codex] < event.json\n       hook.ts git-squash|question-judge on|off|status\n       hook.ts jev on|off|status\n" +
 	"       hook.ts judge-draft < DRAFT.md\n       hook.ts judge-gate SESSION_ID < REPLY.md\n       hook.ts error-list [SESSION_ID]\n       hook.ts tmp-start|tmp-sweep < event.json\n       hook.ts tmp-list [N]\n       hook.ts -h|--help|help\n";
@@ -857,6 +864,7 @@ async function main(argv: string[]): Promise<number> {
 	if (command === "judge-draft") return judgeDraft();
 	if (command === "judge-gate") return judgeGate(arg.trim());
 	if (command === "judge") return judgeQuestion(readStdin(), arg.trim() || "claude");
+	if (RETIRED.has(command)) return 0;
 	process.stderr.write(USAGE);
 	return 1;
 }

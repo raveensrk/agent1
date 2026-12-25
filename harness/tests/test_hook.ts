@@ -94,6 +94,13 @@ assert.equal(run(["lint"], crash, dir).stdout, "", "a crash already reported mus
 const rules = JSON.parse(run(["rules"], {}).stdout);
 assert.match(rules.hookSpecificOutput.additionalContext, /docs\/rules\/README\.md/);
 
+// a retired command: a session opened before its removal still calls it, and must see nothing
+{
+	const retired = run(["voice"], { prompt: "I want to add a rule." });
+	assert.deepEqual([retired.status, retired.stdout, retired.stderr], [0, "", ""]);
+	assert.equal(run(["bogus"], {}).status, 1, "an unknown command is still an error");
+}
+
 // question-judge: opt-in, off by default; while off every judge command lets the question through
 {
 	const failing = "## ❓ Which one?\n\nA.  **Yes**\n\nB.  **No**\n";

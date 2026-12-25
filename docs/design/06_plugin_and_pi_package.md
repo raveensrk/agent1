@@ -73,6 +73,9 @@ session's errors. The rule
 lives in the extension; the entry point only translates the
 event, so changing a rule changes it in both harnesses.
 
+A command that is removed joins the entry point's retired list, where it exits
+0 and does nothing: a session opened before the removal still calls it.
+
 The entry point's contract: exit 0 allows, with the hook's JSON on stdout when
 it has something to say; exit 2 blocks (guard), stderr is the reason; exit 1 is
 a usage error. `HOME` locates every path. The only other variable it reads is
