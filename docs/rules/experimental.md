@@ -194,3 +194,4 @@ If `task-router-2 search` already finds the same idea, do not file it again.
 
 @experimental/check_dont_guess.md
 @experimental/test_mods_with_claude_try.md
+@experimental/messages_i_send.md
