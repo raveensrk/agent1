@@ -69,10 +69,6 @@ and a new session starts fresh.
    `/telegraph off`. Off is the default.
 7. In Claude Code a hook repeats the voice in force on every prompt:
    `hook.ts voice`.
-8. Keep replies short, however long my prompt is: the answer first, then
-   only what I need to act or decide. Go longer only when I ask for detail.
-   Never cut a failure, a risk, an open item or anything another rule or
-   skill says to show.
 
 Keep every line of a reply to 80 characters or fewer, tables included.
 
@@ -248,3 +244,4 @@ If `task-router-2 search` already finds the same idea, do not file it again.
 ## Rules in their own files
 
 @experimental/1.md
+@experimental/keep_replies_short.md
