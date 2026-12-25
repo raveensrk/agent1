@@ -68,7 +68,7 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Completeness
     - Risk
     - Correctness
-- A rule
+- [A rule](#a-rule)
     - Clarity: only one way to read it
     - Scope: says when it applies, when it does not, and the exceptions
     - Consistency: does not clash with another rule or repeat one
@@ -120,6 +120,32 @@ subcommand, a `--stream` call that prints data and a `--stdin` call that
 reads it, then map each check line to its factor. Its `help` says what
 each check means. Its TTY check opens and closes its own Rex window, else
 tmux; with neither, Output's TTY half is `not measured`.
+
+### A rule
+
+First find the rule's type, and name it in the report with one line of why:
+
+- Deterministic: a program can decide if it was followed, with the same
+  answer every time. Example: "Max 80 columns". It must be a check in code:
+  a harness check or a lint.
+- Non-deterministic: it needs judgement. Example: "Use simple language". It
+  must be a written rule.
+
+A file with many rules gets a type for each rule. A rule that mixes both is
+split, and each part gets its own type.
+
+A rule in the wrong place is a gap against Checkability:
+
+- Deterministic, with no check: the fix names the check to write. Search
+  [harness/checks](../../harness/checks) and the linters
+  [lint.py](../../harness/lint.py) runs first, as one may exist.
+- Deterministic, with a check: the fix cuts the written rule, unless it says
+  something the check cannot.
+- Non-deterministic, but a check fakes it, such as with a regex: the fix
+  removes the check and keeps the written rule.
+
+[harness.md](../../docs/rules/harness.md) has the reasons, and the
+[determinize](../determinize/SKILL.md) skill does the move.
 
 ## Proof
 
