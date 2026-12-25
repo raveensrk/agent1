@@ -73,8 +73,8 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Scope: says when it applies, when it does not, and the exceptions
     - Consistency: does not clash with another rule or repeat one
     - Checkability: easy to tell if it was followed
-    - Brevity: short, with no extra words
-    - Language: simple words, correct spelling and grammar
+    - Simplicity: short, simple words, few steps, correct spelling and
+      grammar
 
 ### A CLI program
 
