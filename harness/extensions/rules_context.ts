@@ -22,9 +22,9 @@
  * actually get missed if the context cost ever shows up in a token report.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 
 const COMMON = join(homedir(), "repos/agent1/docs/rules/README.md");
@@ -39,18 +39,12 @@ function readIfPresent(path: string): string {
 	}
 }
 
-/** The trial rules: experimental.md, then each experimental/<number>.md in number order. */
+/** The trial rules: experimental.md, then each experimental/<name>.md it imports, in that order. */
 export function trialRules(file: string = EXPERIMENTAL): string {
-	const folder = file.replace(/\.md$/, "");
-	let names: string[] = [];
-	try {
-		names = readdirSync(folder).filter((name) => /^\d+\.md$/.test(name));
-	} catch {
-		// No folder: every trial rule is in the one file.
-	}
-	names.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-	return [file, ...names.map((name) => join(folder, name))]
-		.map((path) => readIfPresent(path).trim())
+	const text = readIfPresent(file);
+	const names = [...text.matchAll(/^@(experimental\/[\w-]+\.md)\s*$/gm)].map((match) => match[1]);
+	return [text, ...names.map((name) => readIfPresent(join(dirname(file), name)))]
+		.map((part) => part.trim())
 		.filter(Boolean)
 		.join("\n\n");
 }

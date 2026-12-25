@@ -37,13 +37,15 @@ assert.ok(!both.endsWith("\n\n"), "the section must not end on a blank line");
 assert.ok(!rulesSection("# Common\n", undefined, "").includes("Experimental rules"));
 assert.ok(!rulesSection("# Common\n", undefined, "  \n").includes("Experimental rules"));
 
-// each new trial rule is its own file, read after experimental.md, 2 before 10
+// each new trial rule is its own file, read after experimental.md in the order it imports them
 const room = mkdtempSync(join(tmpdir(), "trial-"));
 writeFileSync(join(room, "experimental.md"), "old rules\n");
 assert.equal(trialRules(join(room, "experimental.md")), "old rules", "no folder is no error");
 mkdirSync(join(room, "experimental"));
-for (const name of ["10.md", "2.md", "draft.md"]) writeFileSync(join(room, "experimental", name), `rule ${name}\n`);
-assert.equal(trialRules(join(room, "experimental.md")), "old rules\n\nrule 2.md\n\nrule 10.md");
+const imports = "old rules\n\n@experimental/say_hello.md\n@experimental/1.md\n@experimental/gone.md";
+writeFileSync(join(room, "experimental.md"), `${imports}\n`);
+for (const name of ["1.md", "say_hello.md", "draft.md"]) writeFileSync(join(room, "experimental", name), `rule ${name}\n`);
+assert.equal(trialRules(join(room, "experimental.md")), `${imports}\n\nrule say_hello.md\n\nrule 1.md`);
 rmSync(room, { recursive: true });
 
 // the file this reads in a real session is the canonical rules file
