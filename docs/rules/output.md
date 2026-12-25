@@ -18,7 +18,8 @@ style: no other file sets one. Files, commits and code keep their own rules.
 
 1. Keep a reply to about 10 lines, counted at 80 columns. Tables, code
    blocks and the question do not count.
-2. Say only what I need to act or decide. Go longer when I ask for detail.
+2. Say only what I need to act or decide, however long my prompt is. Go
+   longer only when I ask for detail.
 3. Never cut a failure, a risk, an open item or anything another rule or
    skill says to show.
 
