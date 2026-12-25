@@ -51,7 +51,8 @@ Ask at most one question in a reply, at the end, after the answer.
 1. The heading is the question, led by ❓.
 2. A blockquote gives the context a newcomer needs to answer.
 3. Letter the choices `A.  **Name**`, with two spaces after the period.
-   Their details are bullets, the one exception to numbered lists.
+   Their details are bullets, indented four spaces: the one exception to
+   numbered lists.
 4. Mark the best choice ***⭐ (recommended)***.
 5. No tables inside a question. A yes/no question may skip the choices.
 
