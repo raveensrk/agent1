@@ -418,8 +418,9 @@ function rules(): number {
 /** A shorter prompt, such as a one-letter answer, shows no writing style. */
 export const VOICE_MIN_WORDS = 4;
 export const VOICE_REMINDER =
-	"Talk like me: read the user's message above for how they write - length and layout, words and tone, " +
+	"Talk like me: read the user's message above for how they write - layout, words and tone, " +
 	"sentence shape - and write this reply in that style, with correct spelling and grammar. Skip pasted text. " +
+	"Keep it short, however long the message is. " +
 	"Chat replies only: thinking, files, commits and code keep their own rules, and fixed layouts (the question " +
 	"format, tables, status marks) stay.";
 export const TELEGRAPH_REMINDER =

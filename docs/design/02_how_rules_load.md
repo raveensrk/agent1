@@ -55,7 +55,8 @@ tables or question format.
 ## The "Talk like me" voice
 
 A trial rule in [experimental.md](../rules/experimental.md) has the agent
-answer in the user's own writing style, learned again in each session. The
+answer in the user's own writing style, learned again in each session, but
+always short, however long the prompt is. The
 telegraph voice replaces it while its switch is on.
 
 A written rule is read once, at session start, so Claude Code also repeats
