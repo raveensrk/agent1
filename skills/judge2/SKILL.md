@@ -48,7 +48,7 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Performance
     - Code quality
     - Ease of use
-- A CLI program, see [its section](#a-cli-program)
+- [A CLI program](#a-cli-program)
     - Invocation
     - Streams
     - Output
