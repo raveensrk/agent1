@@ -74,7 +74,7 @@ Where to start, by kind of input. Add, drop or change as the input needs:
     - Scope: says when it applies, when it does not, and the exceptions
     - Consistency: does not clash with another rule or repeat one
     - Checkability: the result shows if it was followed
-    - Brevity: no line that could go without changing what the agent does
+    - Brevity: short, with no extra words
 
 ### A CLI program
 
