@@ -149,7 +149,7 @@ func (p *proser) draw(lines []string) []string {
 		case code:
 		case top == "$$":
 			if strings.TrimSpace(line) != "$$" {
-				line = math(strings.TrimSpace(line)) // at the block margin: the bar marks it, as code's does
+				line = math(strings.TrimSpace(line)) // at the block margin: the bar marks it
 			}
 		case len(next) > len(open) && !divOpen.MatchString(line):
 			// a code fence or $$ opens: keep the line

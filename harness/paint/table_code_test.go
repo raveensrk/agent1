@@ -347,14 +347,14 @@ func TestBarsWithinLimit(t *testing.T) {
 }
 
 // TestItemStartsWithBlock checks a list item that starts with code or a quote
-// has its marker in front of the bar.
+// has its marker in front of it.
 func TestItemStartsWithBlock(t *testing.T) {
 	for in, want := range map[string]string{
-		"- ```sh\n  ls\n    -l\n  ```\n- two":           "• ┃ ls\n  ┃   -l\n\n• two",
-		"1. ~~~\n   ls\n   ~~~":                         "1. ┃ ls",
-		"> - ```sh\n>   ls\n>   ```":                   "│ • ┃ ls",
+		"- ```sh\n  ls\n    -l\n  ```\n- two":           "• ls\n    -l\n\n• two",
+		"1. ~~~\n   ls\n   ~~~":                         "1. ls",
+		"> - ```sh\n>   ls\n>   ```":                   "│ • ls",
 		"- > a\n  > b\n- two":                          "• │ a b\n\n• two",
-		"- text\n\n  ```sh\n  ls\n  ```\n\n  > quote": "• text\n\n  ┃ ls\n\n  │ quote",
+		"- text\n\n  ```sh\n  ls\n  ```\n\n  > quote": "• text\n\n  ls\n\n  │ quote",
 		"- ```\n  ```\n- two":                          "•\n\n• two",
 	} {
 		got := strings.Join(paintedTable(t, in), "\n")
@@ -619,19 +619,19 @@ func TestTableURLNotes(t *testing.T) {
 }
 
 // TestCodeBlockAsWritten checks every line of a code block is shown as it was
-// written, behind its bar, at the top, in quotes, a div and a list.
+// written, with no bar of its own, at the top, in quotes, a div and a list.
 func TestCodeBlockAsWritten(t *testing.T) {
 	code := []string{"> | a | b |", "> |---|---|", "> hello", "| `a*`|b | $5 |", "| --- | --- | --- |", "* li", "1) x", "#. y",
 		"# head  ", "#head", "", "", "::: {.note}", ":::", "$x^2$ \\* \\\\ a\\|b", "[x]{.red} [a][b] ~~s~~", "\ttab  ", "$$", "A. one", "---", "==="}
 	paintedTable(t, "x") // skips without bat, sets a sandbox home
 	for _, c := range []struct{ name, before, lead, after, bar string }{
-		{"top", "```text\n", "", "```\n", "┃ "},
-		{"tildes", "~~~~\n", "", "~~~~\n", "┃ "},
-		{"quote", "> ```text\n", "> ", "> ```\n", "│ ┃ "},
-		{"nested quote", "> > ```text\n", "> > ", "> > ```\n", "│ │ ┃ "},
-		{"quote in a div", "::: {.note}\n> ```text\n", "> ", "> ```\n:::\n", "│ │ ┃ "},
-		{"div", "::: {.note}\n```text\n", "", "```\n:::\n", "│ ┃ "},
-		{"list item", "- ```text\n", "  ", "  ```\n", "  ┃ "},
+		{"top", "```text\n", "", "```\n", ""},
+		{"tildes", "~~~~\n", "", "~~~~\n", ""},
+		{"quote", "> ```text\n", "> ", "> ```\n", "│ "},
+		{"nested quote", "> > ```text\n", "> > ", "> > ```\n", "│ │ "},
+		{"quote in a div", "::: {.note}\n> ```text\n", "> ", "> ```\n:::\n", "│ │ "},
+		{"div", "::: {.note}\n```text\n", "", "```\n:::\n", "│ "},
+		{"list item", "- ```text\n", "  ", "  ```\n", "  "},
 	} {
 		lines := append([]string{}, code...)
 		if c.name == "tildes" {
@@ -639,7 +639,7 @@ func TestCodeBlockAsWritten(t *testing.T) {
 		}
 		text, _ := process("Before.\n\n" + c.before + c.lead + strings.Join(lines, "\n"+c.lead) + "\n" + c.after + "\nAfter **it**.\n")
 		got := regexp.MustCompile(`\\([\\`+"`"+`*_#>|~\[\]<])`).ReplaceAllString(ansi.ReplaceAllString(colored(text), ""), "$1")
-		got = strings.Replace(got, "• ┃", "  ┃", 1)
+		got = strings.Replace(got, "• ", "  ", 1)
 		if want := c.bar + strings.Join(lines, "\n"+c.bar) + "\n"; !strings.Contains(got, want) {
 			t.Errorf("%s: got\n%s\nwant\n%s", c.name, got, want)
 		}

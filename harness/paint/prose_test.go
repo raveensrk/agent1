@@ -162,13 +162,13 @@ func TestFootnoteBlocks(t *testing.T) {
 	note := "Text[^1] and[^2].\n\n[^1]: The note.\n\n    ```sh\n    ls  *a* | `b`\n\n      # **c**\n    ```\n\n" +
 		"    - one\n        - two\n\n        ``x`` *y*  | z\n\n    > quoted *it*\n\n    | A | B |\n    | - | - |\n    | x | `a|b` |\n\n" +
 		"[^2]: ```\n    > x\n    ```\n\nAfter.\n"
-	want := []string{"After.", "", strings.Repeat("─", 20), "¹ The note.", "", "  ┃ ls  *a* | `b`", "  ┃ ", "  ┃   # **c**", "", "  • one", "    ◦ two", "",
-		"    x y | z", "", "  │ quoted it", "", "  ┌─────┬─────┐", "  │ A   │ B   │", "  ╞═════╪═════╡", "  │ x   │ a|b │", "  └─────┴─────┘", "² ", "  ┃ > x"}
+	want := []string{"After.", "", strings.Repeat("─", 20), "¹ The note.", "", "  ls  *a* | `b`", "  ", "    # **c**", "", "  • one", "    ◦ two", "",
+		"    x y | z", "", "  │ quoted it", "", "  ┌─────┬─────┐", "  │ A   │ B   │", "  ╞═════╪═════╡", "  │ x   │ a|b │", "  └─────┴─────┘", "² ", "  > x"}
 	if got := paintedTable(t, note); got[0] != "Text¹ and²." || strings.Join(got[2:], "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	quote := strings.Join(paintedTable(t, "> a[^1]\n>\n> [^1]: b\n>\n>         ``x`` *y*  | z\n>\n> c\n"), "\n")
-	if !strings.HasPrefix(quote, "│ a¹\n│ \n│ c\n") || !strings.Contains(quote, "¹ b\n\n  ┃ ``x`` *y*  | z") {
+	if !strings.HasPrefix(quote, "│ a¹\n│ \n│ c\n") || !strings.Contains(quote, "¹ b\n\n  ``x`` *y*  | z") {
 		t.Errorf("note in a quote:\n%s", quote)
 	}
 }
