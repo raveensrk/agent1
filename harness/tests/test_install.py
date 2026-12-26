@@ -19,6 +19,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "harness"))
 sys.path.insert(0, str(REPO / "harness" / "tests"))
+sys.path.insert(0, str(REPO))
+import install  # noqa: E402
 import install_lib  # noqa: E402
 from test_install_lib import FAKE_CLAUDE  # noqa: E402
 
@@ -59,11 +61,13 @@ class Installer(unittest.TestCase):
         # Skills someone else installed are left alone: no network fetch.
         for folder in (".agents/skills/typesafe-ai", ".claude/skills/typesafe-ai"):
             (self.home / folder).mkdir(parents=True)
-        # A binary newer than its source: no build.
-        binary = self.home / ".local/bin/ai-model-bench-report"
-        binary.write_text("")
+        # Binaries newer than their source: no build. Real builds took the
+        # suite from 3 s to 78 s; test_install_lib.py checks the build step.
         later = time.time() + 3600
-        os.utime(binary, (later, later))
+        for _src, dest in install.BUILDS:
+            binary = self.home / dest.replace("~/", "", 1)
+            binary.write_text("")
+            os.utime(binary, (later, later))
         cli = self.home / "claude"
         cli.write_text(FAKE_CLAUDE)
         cli.chmod(0o755)
@@ -100,9 +104,8 @@ class Installer(unittest.TestCase):
         self.assertIn("@~/.claude/CLAUDE.md", home)
         self.assertFalse((self.home / ".agents" / ".claude-plugin").exists(),
                          "Claude Code reads ~/.claude/skills only")
-        # Swift links its own build folder under .cache; that one is not the installer's.
         links = [p for p in self.home.rglob("*")
-                 if p.is_symlink() and not {".Trash", ".cache"} & set(p.parts)]
+                 if p.is_symlink() and ".Trash" not in p.parts]
         self.assertEqual(links, [], "the installer never makes a symlink")
 
         again = self.run_script("install.py", "--check")
