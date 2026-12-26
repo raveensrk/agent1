@@ -41,6 +41,7 @@ Run all nine. Each ends as `ok` or as loose ends.
 9. Errors - run `~/repos/agent1/harness/hook.ts error-list`; judge each as
    real (changed the outcome or needs a fix), harmless or unclear. Real and
    unclear are loose ends; the detail reads `6 recorded, 5 harmless`.
+   An error behind a question the user has since settled is harmless.
 
 ## 3. Show
 
