@@ -2,7 +2,7 @@
 name: screen-pilot
 metadata:
   scope: global
-description: Drive the Mac's screen from the terminal with the pilot CLI - windows, menus, clicks, drags, keys, shapes on a canvas - and the iPhone Simulator and Android emulator too, with no hand on the mouse. Finds things through accessibility, checks each step by reading the result back as text, and takes one screenshot at the end. Use when the user asks to operate, drive, click through or automate an app on screen, draw in Freeform, tap or pinch in a simulator, or runs /screen-pilot. `/screen-pilot calibrate` draws a test diagram in Freeform, has a judge score it and learns from the result.
+description: Drive the Mac's screen from the terminal with the pilot CLI - windows, menus, clicks, drags, keys, shapes on a canvas - and the iPhone Simulator and Android emulator too, with no hand on the mouse. Finds things through accessibility, checks each step by reading the result back as text, and takes one screenshot at the end. Use when the user asks to operate, drive, click through or automate an app on screen, draw in Freeform, tap or pinch in a simulator, or runs /screen-pilot. For web pages, use browser-pilot. `/screen-pilot calibrate` draws a test diagram in Freeform, has a judge score it and learns from the result.
 argument-hint: "[calibrate | what to do on screen]"
 ---
 

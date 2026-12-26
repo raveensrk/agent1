@@ -23,6 +23,7 @@ export PW_FX_MS=${PW_FX_MS:-600}; U=http://127.0.0.1:8792; bad=0 n=0
 python3 -m http.server 8792 --bind 127.0.0.1 -d "$here/site" >server.log 2>&1 & srv=$!
 trap 'playwright-cli -s=shop close >/dev/null 2>&1; kill $srv 2>/dev/null' EXIT
 sleep 0.7
+kill -0 $srv 2>/dev/null || { echo "playwright_demo: port 8792 is taken: close what uses it, see lsof -nP -iTCP:8792" >&2; exit 1; }
 p() { n=$((n+1)); if timeout 25 playwright-cli -s=shop "$@" >last.txt 2>&1 && ! grep -q '^### Error' last.txt; then echo "ok   $*"; else bad=$((bad+1)); echo "FAIL $*"; sed -n 1,8p last.txt; fi; }
 raw() { timeout 25 playwright-cli -s=shop --raw eval "$1"; }
 want() { got=$(raw "$1"); if [ "$got" = "$2" ]; then echo "     check: $got"; else bad=$((bad+1)); echo "FAIL check: $got, wanted $2"; fi; }
