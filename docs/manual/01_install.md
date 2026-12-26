@@ -37,11 +37,11 @@ repos, each at one pinned commit, into `~/.agents/skills` and
 `~/.claude/skills`. A skill already there is left alone. To add one, add an
 entry with its repo, commit and files, and read the skill before you pin it.
 
-| Harness     | How it loads this repo                                                            |
-| ----------- | --------------------------------------------------------------------------------- |
-| pi          | the clone in pi's `packages`; the package declares skills, prompts and extensions |
-| Claude Code | the directory plugin `agents@raveen-agents`, read live from the clone             |
-| Codex       | not wired yet: use the pointer line below                                         |
+| Harness     | How it loads this repo                                  |
+| ----------- | ------------------------------------------------------- |
+| pi          | the clone, as a package: skills, prompts, extensions    |
+| Claude Code | plugin `agents@raveen-agents`, read live from the clone |
+| Codex       | a plugin with a copy of the skills, plus hooks          |
 
 ## 3. Point your agent at the rules
 

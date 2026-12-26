@@ -85,8 +85,10 @@ transcript for Edit, Write and NotebookEdit tool calls. Each hook costs about
 0.1 s of startup (measured 2026-10-08).
 ## Codex
 
-Codex has no import syntax and no wiring yet; it reads its instruction file
-verbatim, so a project tells it in words to read the rules entry page. See the
+Codex gets the skills as a plugin and the hooks through its own hook file; see
+[Install and uninstall](07_install_and_uninstall.md). It has no import syntax:
+it reads its instruction file verbatim, so a project tells it in words to read
+the rules entry page. See the
 [manual](../manual/01_install.md#codex).
 
 ______________________________________________________________________
