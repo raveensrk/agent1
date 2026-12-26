@@ -34,23 +34,27 @@ class Browse(unittest.TestCase):
         return json.loads(self.path.read_text())
 
     def test_card_is_there_during_the_action_and_done_after(self):
-        done = self.run_it("-s=shop", "-g", "Testing", "-w", WHY, "click", "e1", "--modifiers", "Shift")
+        done = self.run_it("-s=shop", "-w", WHY, "click", "e1", "--modifiers", "Shift")
         self.assertEqual(done.stdout.strip(), "%s|-s=shop click e1 --modifiers Shift" % self.path)
         during = json.loads((self.home / "during").read_text())
-        self.assertEqual((during["goal"], during["why"], during["action"], during["done"]), ("Testing", WHY, "Click", False))
+        self.assertEqual((during["why"], during["action"], during["done"]), (WHY, "Click", False))
         self.assertTrue(self.card()["done"])
 
-    def test_goal_stays_and_result_alone_keeps_the_reason(self):
-        self.run_it("-s", "shop", "-g", "Testing", "-w", WHY, "click", "e1")
+    def test_result_alone_keeps_the_reason(self):
+        self.run_it("-s", "shop", "-w", WHY, "click", "e1")
         self.run_it("-s", "shop", "-w", "Reading the cart to count the teas", "find", "Cart")
-        self.assertEqual((self.card()["goal"], self.card()["action"]), ("Testing", "Search the page"))
+        self.assertEqual(self.card()["action"], "Search the page")
         done = self.run_it("-s", "shop", "-r", "✅ One tea")
         self.assertEqual((done.returncode, done.stdout), (0, ""))
         self.assertEqual((self.card()["result"], self.card()["why"]), ("✅ One tea", "Reading the cart to count the teas"))
 
+    def test_reason_with_no_command_says_what_it_waits_for(self):
+        self.assertEqual(self.run_it("-s", "shop", "-w", "Stopped before Pay: say yes").stdout, "")
+        self.assertEqual((self.card()["why"], self.card()["action"]), ("⏳ Stopped before Pay: say yes", ""))
+
     def test_no_reason_no_action(self):
         for args, word in ((["click", "e1"], "say why"), (["-w", "Run a script", "eval", "1"], "too short"),
-                           (["-w", WHY, "click", "e1"], "-g"), ([], "nothing to do")):
+                           ([], "nothing to do")):
             with self.subTest(args=args):
                 done = self.run_it("-s", "shop", *args)
                 self.assertEqual((done.returncode, done.stdout), (1, ""))
@@ -59,7 +63,7 @@ class Browse(unittest.TestCase):
         self.assertEqual(self.run_it("-s", "../x", "close").returncode, 1)
 
     def test_exit_code_is_kept_and_close_removes_the_card(self):
-        self.assertEqual(self.run_it("-s", "shop", "-g", "Testing", "-w", WHY, "click", "e1", FAKE_EXIT="3").returncode, 3)
+        self.assertEqual(self.run_it("-s", "shop", "-w", WHY, "click", "e1", FAKE_EXIT="3").returncode, 3)
         self.assertEqual(self.run_it("-s", "shop", "close").returncode, 0)
         self.assertFalse(self.path.exists())
 

@@ -36,12 +36,12 @@ If the command is missing, stop and ask before you install it.
 ## 2. Say why, every time
 
 The user watches the window, and "Run a script" tells them nothing. So every
-command goes through `browse`, never bare `playwright-cli`. It shows a card with
-the goal, the reason, the action and the result:
+command goes through `browse`, never bare `playwright-cli`. It shows one line
+with the action and its reason, then its result:
 
 ```sh
 B=~/repos/agent1/skills/browser-pilot/scripts/browse
-$B -s shop -g "Testing the cart" \
+$B -s shop \
   -w "Adding one Masala Chai, to check that one click adds one tea" click e15
 $B -s shop -r "❌ Cart went from 0 to 2, expected 1" \
   -w "Counting again, to be sure the wrong number stays" find "Cart"
@@ -53,7 +53,7 @@ $B -s shop -r "❌ Cart went from 0 to 2, expected 1" \
 - `-r`, the result: what the action before it led to, as read from the page,
   with ✅, ❌ or ⚠️. Give it with the next command. After the last one, give it
   alone.
-- `-g`, the goal: the part of the job. Give it when it changes.
+- Keep both short: the line is cut after about 100 characters.
 - One action per command, so that each has its own reason. No `run-code` script
   for what a click or a `fill` can do.
 - No password, PIN, card number or other private value in any text.
@@ -85,10 +85,10 @@ Read, move around and fill in forms freely. Stop before each step that:
 Pressing `Enter` in a form, `fill --submit` and `dialog-accept`
 can do the same as the button, so they count too.
 
-1. Show the site, the action, and the amount and receiver or the exact items
-   to be removed, as read from the page now. Put it on the card, with no
-   command: `-g "Waiting for you" -w "Stopped before Pay ₹1,240: say yes in
-   the chat"`. Then ask, and end the turn.
+1. Show the site, the action, and the amount and receiver or the exact items to
+   be removed, as read from the page now. Put it on the line, with no command:
+   `-w "Stopped before Pay ₹1,240: say yes in the chat"`. Then ask, and end the
+   turn.
 2. A yes covers that one step as shown. If the amount, the receiver, the
    items or the page changes, ask again.
 3. If you cannot tell whether the step was done, look for proof on the page
@@ -156,7 +156,7 @@ run.
 3. A command failed for a reason that section 5 does not name.
 4. The wrong mode or profile was used.
 5. A browser, tab or private file was left behind.
-6. A reason on the card named the tool and not the purpose.
+6. A reason on the line named the tool and not the purpose.
 
 Every suggestion follows
 [skill_improvement.md](../../docs/rules/skill_improvement.md): show the

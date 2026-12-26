@@ -19,8 +19,8 @@
 // - PW_FX_MS, how long the pointer takes to reach its target (default 700); 0
 //   turns every effect off.
 // - PW_FX_CARD, a JSON file that says why each action is done. The label becomes a
-//   card with the goal, the reason, the action and its result, redrawn when the file
-//   changes. ~/repos/agent1/skills/browser-pilot/scripts/browse writes it.
+//   see-through line with the action and its reason, then its result, redrawn when the
+//   file changes. ~/repos/agent1/skills/browser-pilot/scripts/browse writes it.
 const fs = process.getBuiltinModule('fs');
 const SPEED = Number(process.env.PW_FX_MS ?? 700), CARD = process.env.PW_FX_CARD;
 
@@ -66,20 +66,20 @@ function draw(o) {
 	if (o.clear) { host.remove(); delete window.__pwfx; return; }
 	if (o.at) cursor(o.at);
 	if (o.card) {
-		const { goal, why, action, result, id } = o.card;
+		const { why, action, result, id } = o.card;
 		if (!fx.card) {
+			const line = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
 			fx.card = document.createElement('div');
-			fx.card.style.cssText = `position:absolute;left:50%;translate:-50% 0;box-sizing:border-box;width:min(600px,calc(100vw - 32px));padding:11px 16px 12px;border-radius:12px;background:${D}f2;border:1px solid ${Y}90;border-left:5px solid ${Y};box-shadow:0 12px 40px #0008;font:15px/1.4 system-ui;color:#f2f2f2`;
-			for (const css of [`color:${Y};font-size:13px;font-weight:600`, 'margin-top:2px;font-size:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere', `margin-top:7px;width:fit-content;max-width:100%;box-sizing:border-box;padding:2px 10px;border-radius:7px;background:${Y};color:${D};font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, 'margin-top:7px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere']) {
-				const line = document.createElement('div');
-				line.style.cssText = css;
-				line.shown = line.style.display;
-				fx.card.append(line);
+			fx.card.style.cssText = `position:absolute;left:50%;translate:-50% 0;box-sizing:border-box;max-width:min(900px,calc(100vw - 32px));display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border-radius:12px;background:#56617366;border:1px solid ${Y};border-left-width:5px;box-shadow:0 0 0 1px ${D}80,0 6px 20px #0005;font:600 15px/1.4 system-ui;color:#fff;text-shadow:0 0 3px ${D},0 0 3px ${D},0 1px 2px ${D}`;
+			for (const css of [`flex:none;box-sizing:border-box;max-width:40%;padding:2px 9px;border-radius:7px;background:${Y}d0;color:${D};text-shadow:none;${line}`, `min-width:0;${line}`]) {
+				const part = document.createElement('div');
+				part.style.cssText = css;
+				fx.card.append(part);
 			}
 			caps.parentNode.append(fx.card);
 		}
-		[goal, why, action, result].forEach((text, n) => { const line = fx.card.children[n]; line.textContent = text || ''; line.style.display = text ? line.shown : 'none'; });
-		if (o.label) fx.card.children[2].animate([{ boxShadow: `0 0 0 0 ${Y}` }, { boxShadow: `0 0 0 9px ${Y}00` }], { duration: 600, iterations: 2 });
+		[action, result || why].forEach((text, n) => { const part = fx.card.children[n]; part.textContent = text || ''; part.style.display = text ? '' : 'none'; });
+		if (o.label) fx.card.children[0].animate([{ boxShadow: `0 0 0 0 ${Y}` }, { boxShadow: `0 0 0 9px ${Y}00` }], { duration: 600, iterations: 2 });
 		// Out of the way of the target, and back at the top for the next action.
 		const p = o.to || o.at, t = o.box || (p && { x: p.x, y: p.y, width: 1, height: 1 });
 		if (fx.for !== id) { fx.for = id; fx.low = false; }
@@ -154,7 +154,7 @@ function cardFor(o) {
 	if (o.label && !(o.scan && card?.named)) {
 		const [dx, dy] = o.scroll || [], way = dy > 0 ? ' down' : dy < 0 ? ' up' : dx > 0 ? ' right' : dx < 0 ? ' left' : '';
 		const action = o.label + way + (o.target ? ` · ${o.target}` : '');
-		if (!card || (card.done && !o.event)) card = { id: card?.id, goal: card?.goal, why: '⚠️ The agent gave no reason', done: true, raw: true };
+		if (!card || (card.done && !o.event)) card = { id: card?.id, why: '⚠️ The agent gave no reason', done: true, raw: true };
 		card.action = action;
 		card.named = true;
 	}

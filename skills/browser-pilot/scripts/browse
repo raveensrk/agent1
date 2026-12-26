@@ -1,29 +1,27 @@
 #!/usr/bin/env python3
-"""Run a playwright-cli command and show its purpose on a card in the window.
+"""Run a playwright-cli command and show its purpose on a line in the window.
 
 Usage: browse -s NAME [options] [COMMAND [ARGS...]]
 
-COMMAND and its ARGS go to `playwright-cli -s=NAME`. The card has the goal, the
-reason, the action and its result. With no COMMAND only the card changes.
+COMMAND and its ARGS go to `playwright-cli -s=NAME`. The line has the
+action and its reason, then its result. With no COMMAND only the line changes.
 
 Options, all before COMMAND:
   -s, --session NAME  the browser session
-  -g, --goal TEXT     the part of the job; stays until the next one
   -w, --why TEXT      what this action does and why, in 4 words or more
   -r, --result TEXT   what the action before this one led to
   -h, --help          this help
 
-Example: browse -s shop -g "Testing the cart" \\
-           -w "Adding one Masala Chai, to check the cart count" click e15
+Example: browse -s shop -w "Adding one Masala Chai, to check the count" click e15
 
-Every COMMAND needs --why, except close, detach and list. The first one of a
-session needs --goal too.
+Every COMMAND needs --why, except close, detach and list. A --why with no
+COMMAND says what you wait for, and gets a ⏳.
 
 How it works: `open` and `attach` start the browser with PW_FX_CARD set to this
 session's card file. ~/repos/agent1/config/playwright/effects.js, which runs in
-that browser, watches the file and draws the card. An action that comes without
+that browser, watches the file and draws the line. An action that comes without
 this script gets "The agent gave no reason". Never put a password, PIN or card
-number in a text: the card is in pictures and videos too.
+number in a text: the line is in pictures and videos too.
 
 Env: PW_FX_MS=0 turns the effects, the card and the reading pauses off.
 Reads and writes: ~/.cache/agent1/browser-pilot/NAME.json; close and detach
@@ -73,7 +71,6 @@ def main():
     parser = argparse.ArgumentParser(prog="browse", add_help=False)
     parser.error = fail
     parser.add_argument("-s", "--session", required=True)
-    parser.add_argument("-g", "--goal")
     parser.add_argument("-w", "--why")
     parser.add_argument("-r", "--result")
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -89,15 +86,12 @@ def main():
         card = {}
     if name in ("open", "attach"):
         card = {}
-    goal = opts.goal or card.get("goal")
     if name not in FREE:
         if name and not opts.why:
             fail("say why: browse -s %s -w \"WHAT IT DOES, AND WHY\" %s" % (opts.session, " ".join(opts.command)))
         if opts.why and len(opts.why.split()) < 4:
             fail("--why %r is too short: say what the action does and what for" % opts.why)
-        if opts.why and not goal:
-            fail('name the part of the job first: add -g "Testing the cart"')
-        if not (opts.why or opts.result or opts.goal):
+        if not (opts.why or opts.result):
             fail("nothing to do: give a COMMAND, --why or --result")
 
     pause = 0 if os.environ.get("PW_FX_MS") == "0" else 1
@@ -105,10 +99,10 @@ def main():
         card = {**card, "result": opts.result}
         save(path, card)
         time.sleep(1.2 * pause)
-    if opts.why or (opts.goal and not opts.result):
+    if opts.why:
         action = NAMES.get(name, name.replace("-", " ").capitalize())
-        card = {"id": time.time_ns(), "goal": goal, "why": opts.why or "", "action": action,
-                "result": "", "done": False}
+        card = {"id": time.time_ns(), "why": opts.why if name else "⏳ " + opts.why,
+                "action": action, "result": "", "done": False}
         save(path, card)
         if name not in ("", "open", "attach"):
             time.sleep(0.8 * pause)
