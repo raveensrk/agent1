@@ -5,7 +5,7 @@
 # Options: -h, --help short help; help long help.
 # Example: PW_FX_MS=1200 playwright_demo
 #
-# It shows the effects that ~/dot/config/playwright/effects.js draws; ~/dot/install.sh
+# It shows the effects that config/playwright/effects.js draws; ./install.py
 # installs them. Without them the actions still play, with nothing drawn. Prints
 # each command with its result and takes about 2 minutes. Do not click in the
 # window while it runs. window.json opens Chrome as wide as the page: a page made

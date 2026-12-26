@@ -21,6 +21,9 @@ exists:
   that still names a retired path (the old dotfiles config folder) is dropped.
 - **Plugin manifests and theme.** The manifests that make `~/.agents/skills` a
   Claude plugin are copied and registered; pi's footer theme is copied.
+- **playwright-cli.** Its global config is copied to `~/.playwright`. It loads a
+  script from the clone that draws each action in a visible browser window, and
+  writes failed downloads to the page's console.
 - **Builds.** A Go or Rust tool is built into `~/.local/bin` when its source is
   newer than the binary.
 

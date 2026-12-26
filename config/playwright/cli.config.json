@@ -1,0 +1,5 @@
+{
+	"browser": {
+		"initPage": ["../repos/agent1/config/playwright/effects.js"]
+	}
+}
