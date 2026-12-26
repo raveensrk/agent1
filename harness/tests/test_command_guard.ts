@@ -94,6 +94,11 @@ const BLOCKED = [
 	"screencapture -S -l 42 a.png",
 	"SCREEN_OK=0 screencapture -x a.png",
 	"SCREEN_OK=1 true; screencapture -x a.png",
+	// a server on a taken port: the test opened the user's own app instead
+	"python3 -m http.server 8791 --bind 127.0.0.1 -d site >server.log 2>&1 & SP=$!",
+	"cd ~/tmp/x && python3 -m http.server",
+	"D=site; (timeout 60 /usr/bin/python3 -m http.server $2 -d $D 2>log &)",
+	"cat > ~/tmp/run.sh <<'E'\n#!/usr/bin/env bash\npython3 -m http.server $2 -d site 2>server.log & srv=$!\nE\nchmod +x ~/tmp/run.sh",
 ];
 
 const ALLOWED = [
@@ -105,6 +110,13 @@ const ALLOWED = [
 	"screencapture -x -R0,0,400,300 a.png",
 	"screencapture -i a.png",
 	"screencapture -h",
+	"python3 -m http.server 0 --bind 127.0.0.1",
+	"python3 -m http.server --help",
+	"rg -n http.server scripts",
+	'pgrep -fl "python3 -m http.server"',
+	"echo python3 -m http.server 8000",
+	"cat > README.md <<'E'\npython3 -m http.server 8000\nE",
+	"~/repos/agent1/scripts/serve_dir site",
 	"man screencapture",
 	"rg -n screencapture docs",
 	"echo 'screencapture -x a.png'",

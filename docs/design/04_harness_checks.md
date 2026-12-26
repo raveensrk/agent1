@@ -98,6 +98,10 @@ files are written. Four guards exist:
   later moved it to the Trash with six files of another job. It knows the
   folders from the session's start in Claude Code and pi, not in Codex, and
   does not see one that another session made since.
+  It refuses a Python file server on a fixed port too, and names `serve_dir`,
+  which picks a free one: another app had the port once, the error went to a
+  log, and a test read the user's own app. A script file that starts such a
+  server is not seen, only the command that writes it.
 - **The edit guard** refuses an edit whose old text is not in the file exactly
   once. In one measured session 3 of 54 edits failed that way, one aborting a
   whole batch. The refusal prints the nearest text with line numbers, which is

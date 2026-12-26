@@ -87,6 +87,28 @@ export function sedInPlaceNoSuffix(command: string): boolean {
 	return new RegExp(String.raw`(?:^|[\n;|&(]|\bdo\s|\bthen\s)\s*(?:sudo\s+)?(?:/usr/bin/)?sed\s+(?:-[A-Za-hj-z]+\s+)*-[A-Za-hj-z]*i\s+${script}`).test(text);
 }
 
+/**
+ * The `python3 -m http.server` call in COMMAND, or null. Its fixed port may
+ * belong to another app, and its error then sits in a log. Port 0 passes: the
+ * system picks a free one. A heredoc is data unless it writes a script, one
+ * that starts with a shebang: the call that opened the wrong app was in one.
+ */
+export function fixedPortServer(command: string): string | null {
+	const scripts = [...command.matchAll(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n(#![\s\S]*?)\n\s*\2(?=\n|$)/g)].map((found) => found[3]);
+	for (const text of [command, ...scripts]) {
+		for (const raw of wordsOf(text)) {
+			const words = raw.map((word) => word.replace(/^[({]+/, "")).filter(Boolean);
+			const at = words.findIndex((word, i) => word === "-m" && words[i + 1] === "http.server");
+			if (at < 1 || !/^(?:\S*\/)?python[\d.]*$/.test(words[at - 1])) continue;
+			const leads = words.slice(0, at - 1);
+			if (!leads.every((word) => LEADS.has(word) || /^(?:nohup|env|exec|timeout|\d+[smh]?|-\w+|[A-Za-z_]\w*=.*)$/.test(word))) continue;
+			const args = words.slice(at + 2);
+			if (!args.some((word) => word === "0" || word === "-h" || word === "--help")) return "python3 -m http.server";
+		}
+	}
+	return null;
+}
+
 /** The test runner in COMMAND with no shell bound, or null. */
 function unboundedRunner(command: string): string | null {
 	const text = executableText(command);
@@ -485,6 +507,19 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"macOS sed takes the word after -i as a backup suffix. Give it an empty one:",
 				"  sed -i '' 's/old/new/' FILE",
 				"  sed -i '' -E 's/(old)/new/' FILE",
+			].join("\n"),
+		};
+	}
+	const server = fixedPortServer(command);
+	if (server) {
+		return {
+			name: `${server} on a fixed port, which another app may already have`,
+			measured: "Seen 2026-12-26: the port was taken, the error went to a log, and a test read the user's own app instead.",
+			fix: [
+				"serve_dir picks a free port, runs the command with it in $URL, then stops:",
+				"  ~/repos/agent1/scripts/serve_dir --log ~/tmp/site.log DIR sh -c 'playwright-cli open \"$URL\"'",
+				"Or keep it running in the background and read the address it prints:",
+				"  ~/repos/agent1/scripts/serve_dir DIR > ~/tmp/url.txt &",
 			].join("\n"),
 		};
 	}
