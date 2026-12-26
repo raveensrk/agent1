@@ -15,9 +15,14 @@
 // attached to through its extension, each one that finished. `playwright-cli
 // console` prints it.
 //
-// Env, read when a browser opens: PW_FX_MS, how long the pointer takes to reach
-// its target (default 700); 0 turns every effect off.
-const SPEED = Number(process.env.PW_FX_MS ?? 700);
+// Env, read when a browser opens:
+// - PW_FX_MS, how long the pointer takes to reach its target (default 700); 0
+//   turns every effect off.
+// - PW_FX_CARD, a JSON file that says why each action is done. The label becomes a
+//   card with the goal, the reason, the action and its result, redrawn when the file
+//   changes. ~/repos/agent1/skills/browser-pilot/scripts/browse writes it.
+const fs = process.getBuiltinModule('fs');
+const SPEED = Number(process.env.PW_FX_MS ?? 700), CARD = process.env.PW_FX_CARD;
 
 // Runs inside the page.
 function draw(o) {
@@ -60,7 +65,29 @@ function draw(o) {
 	};
 	if (o.clear) { host.remove(); delete window.__pwfx; return; }
 	if (o.at) cursor(o.at);
-	if (o.label) { fx.tag?.remove(); fx.tag = cap(o.label, true, host.isConnected ? caps.parentNode : caps); fx.tag.style.position = 'absolute'; fx.tag.style.left = '50%'; fx.tag.style.top = '16px'; fx.tag.style.translate = '-50% 0'; gone(fx.tag, 300, 1600); }
+	if (o.card) {
+		const { goal, why, action, result, id } = o.card;
+		if (!fx.card) {
+			fx.card = document.createElement('div');
+			fx.card.style.cssText = `position:absolute;left:50%;translate:-50% 0;box-sizing:border-box;width:min(600px,calc(100vw - 32px));padding:11px 16px 12px;border-radius:12px;background:${D}f2;border:1px solid ${Y}90;border-left:5px solid ${Y};box-shadow:0 12px 40px #0008;font:15px/1.4 system-ui;color:#f2f2f2`;
+			for (const css of [`color:${Y};font-size:13px;font-weight:600`, 'margin-top:2px;font-size:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere', `margin-top:7px;width:fit-content;max-width:100%;box-sizing:border-box;padding:2px 10px;border-radius:7px;background:${Y};color:${D};font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis`, 'margin-top:7px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere']) {
+				const line = document.createElement('div');
+				line.style.cssText = css;
+				line.shown = line.style.display;
+				fx.card.append(line);
+			}
+			caps.parentNode.append(fx.card);
+		}
+		[goal, why, action, result].forEach((text, n) => { const line = fx.card.children[n]; line.textContent = text || ''; line.style.display = text ? line.shown : 'none'; });
+		if (o.label) fx.card.children[2].animate([{ boxShadow: `0 0 0 0 ${Y}` }, { boxShadow: `0 0 0 9px ${Y}00` }], { duration: 600, iterations: 2 });
+		// Out of the way of the target, and back at the top for the next action.
+		const p = o.to || o.at, t = o.box || (p && { x: p.x, y: p.y, width: 1, height: 1 });
+		if (fx.for !== id) { fx.for = id; fx.low = false; }
+		const place = low => { fx.card.style.top = low ? 'auto' : '14px'; fx.card.style.bottom = low ? '116px' : 'auto'; };
+		place(false);
+		if (t && (o.to || o.box)) { const c = fx.card.getBoundingClientRect(); fx.low = t.y < c.bottom + 12 && t.x < c.right + 12 && t.x + t.width > c.left - 12; }
+		place(fx.low);
+	} else if (o.label) { fx.tag?.remove(); fx.tag = cap(o.label, true, host.isConnected ? caps.parentNode : caps); fx.tag.style.position = 'absolute'; fx.tag.style.left = '50%'; fx.tag.style.top = '16px'; fx.tag.style.translate = '-50% 0'; gone(fx.tag, 300, 1600); }
 	if (o.box) { const b = o.box; for (const e of both('rect', { x: b.x - 5, y: b.y - 5, width: b.width + 10, height: b.height + 10, rx: 9 }, 3)) gone(e, 300, o.ms + 500); }
 	if (o.ring) for (let i = 0; i < o.ring; i++) for (const e of both('circle', { cx: o.at.x, cy: o.at.y, r: 10 }, 4)) e.animate([{ r: '10px', opacity: 1 }, { r: '32px', opacity: 0 }], { duration: 500, delay: i * 180, fill: 'both' }).finished.then(() => e.remove());
 	if (o.scroll) {
@@ -111,8 +138,31 @@ function draw(o) {
 const state = new WeakMap();
 const S = page => { if (!state.has(page)) state.set(page, { at: { x: 40, y: 40 }, down: false }); return state.get(page); };
 const run = new WeakMap(); // each page's own evaluate, before it is wrapped
+let card = null; // what PW_FX_CARD holds now, with the action as it was drawn
+function readCard() {
+	try {
+		const next = JSON.parse(fs.readFileSync(CARD, 'utf8'));
+		if (next.id !== card?.id) card = next;
+		else if (!card.raw) card = { ...next, action: card.action, named: card.named };
+	} catch { card = null; }
+}
+// The card for this drawing. A label names the action; one that comes after the
+// command ended was made without a reason, unless the page itself caused it.
+function cardFor(o) {
+	if (!CARD) return null;
+	readCard();
+	if (o.label && !(o.scan && card?.named)) {
+		const [dx, dy] = o.scroll || [], way = dy > 0 ? ' down' : dy < 0 ? ' up' : dx > 0 ? ' right' : dx < 0 ? ' left' : '';
+		const action = o.label + way + (o.target ? ` · ${o.target}` : '');
+		if (!card || (card.done && !o.event)) card = { id: card?.id, goal: card?.goal, why: '⚠️ The agent gave no reason', done: true, raw: true };
+		card.action = action;
+		card.named = true;
+	}
+	return card;
+}
 function show(page, o) {
 	S(page).last = Date.now();
+	o = { ...o, card: cardFor(o) };
 	const drawn = (run.get(page) || page.evaluate.bind(page))(draw, { ms: SPEED, ...o }).catch(() => {});
 	return Promise.race([drawn, new Promise(r => setTimeout(r, SPEED + 1500))]);
 }
@@ -128,6 +178,11 @@ const centre = b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 async function boxOf(locator) {
 	try { await locator.scrollIntoViewIfNeeded({ timeout: 1000 }); return await locator.boundingBox({ timeout: 1000 }); } catch { return null; }
 }
+// What a person would call this element: never what is typed in it.
+const nameOf = l => l.evaluate(e => {
+	const text = e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.placeholder || (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) ? (/^(submit|button|reset)$/.test(e.type) ? e.value : e.name) : e.innerText || e.title || e.alt) || '';
+	return text.trim().split('\n')[0].slice(0, 50);
+}, null, { timeout: 1000 }).catch(() => '');
 const secret = l => l.evaluate(e => e.type === 'password', null, { timeout: 1000 }).catch(() => true);
 
 function patchLocator(proto) {
@@ -139,7 +194,7 @@ function patchLocator(proto) {
 		proto[name] = async function (...args) {
 			const page = this.page(), box = await boxOf(this);
 			if (box) {
-				await glide(page, centre(box), { box, label: await label(this, args) });
+				await glide(page, centre(box), { box, label: await label(this, args), target: CARD && await nameOf(this) });
 				if (after) await show(page, { at: S(page).at, ...after(args) });
 			}
 			return old.apply(this, args);
@@ -173,9 +228,9 @@ function patchLocator(proto) {
 	proto.dragTo = async function (target, ...rest) {
 		const page = this.page(), a = await boxOf(this), b = await boxOf(target);
 		if (a && b) {
-			await glide(page, centre(a), { box: a, label: 'Drag' });
+			await glide(page, centre(a), { box: a, label: 'Drag', target: CARD && await nameOf(this) });
 			await show(page, { at: centre(a), ring: 1 });
-			await glide(page, centre(b), { box: b, label: 'Drop here', drag: true });
+			await glide(page, centre(b), { box: b, label: 'Drop here', drag: true, target: CARD && await nameOf(target) });
 		}
 		return drag.call(this, target, ...rest);
 	};
@@ -237,9 +292,14 @@ function wire(page) {
 
 export default async ({ page }) => {
 	const drawn = SPEED && !page.context().browser()?._options?.headless;
-	const label = text => { if (drawn) show(page, { at: S(page).at, label: text }); };
+	const label = text => { if (drawn) show(page, { at: S(page).at, label: text, event: true }); };
 	try {
 		if (drawn) wire(page);
+		if (drawn && CARD) {
+			const changed = () => show(page, { at: S(page).at });
+			fs.watchFile(CARD, { interval: 100, persistent: false }, changed);
+			page.on('close', () => fs.unwatchFile(CARD, changed));
+		}
 		onDownload(page, name => label(`Downloading ${name}`), (name, error, attached) => {
 			label(`${error ? 'Download failed:' : 'Downloaded'} ${name}`);
 			const text = error ? `Download failed: ${name} (${error})` : `Downloaded ${name} to the browser's download folder`;
