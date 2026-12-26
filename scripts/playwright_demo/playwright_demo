@@ -43,13 +43,15 @@ p dblclick "#g0 h3"; p click "#g3" right; p click "#fav"
 p click "#g0 .add"; p click "#g5 .add"
 want "document.querySelector('#cart').textContent" '"Cart 2"'
 
-part "3. Check out" "type, hidden PIN, radio, slider keys, upload, drop"
+part "3. Check out" "type, hidden PIN, radio, slider keys, upload, drop, download"
 p click "#name"; p type "Asha Demo"; p press Backspace; p press o
 p fill "#pin" "4821"; p select "#city" Kochi; p check "#fast"; p uncheck "#gift"
 p click "#sweet"; p press ArrowRight; p press ArrowRight
 p click "#file"; p upload "$here/gift_card.txt"; p drop "#zone" --path="$here/gift_card.txt"
 p click "#pay"
 want "document.querySelector('#receipt').textContent" '"Order for Asha Demo, Kochi, Express, sweetness 7, gift wrap off"'
+rm -f .playwright-cli/receipt*.txt; p click "#save_receipt"; sleep 1.2
+if grep -q "Order for Asha Demo" .playwright-cli/receipt.txt; then echo "     check: receipt.txt saved"; else bad=$((bad+1)); echo "FAIL check: no receipt.txt"; fi
 
 part "4. Pack orders" "drag and drop"
 p drag "#j1" "#doing"; p drag "#j3" "#done"
