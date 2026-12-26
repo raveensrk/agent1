@@ -120,8 +120,8 @@ stop. A live app does.
    `install.py`; its dry run shows the fix.
 6. **Too slow:** `PW_FX_MS=0` before `open` or `attach` turns the effects
    off.
-7. **`Ref not found` after a fill:** typing opened a list that replaced the
-   field. Find the element again and use the new ref.
+7. **`Ref not found`:** the page redrew the element, such as a count after a
+   click or a list after a fill. Find it again and use the new ref.
 8. **`run-code` returns nothing:** a dialog opened during the script. Read
    the page again to see what happened.
 9. **Job folder gone after a wait:** a clean-up moved it to the Trash at
