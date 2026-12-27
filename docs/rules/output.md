@@ -4,8 +4,9 @@ last_reviewed: 2026-12-25
 
 # Output
 
-How every chat reply looks and sounds, in every harness. This is the only
-style: no other file sets one. Files, commits and code keep their own rules.
+How every chat reply looks and sounds, in every harness.
+[SOUL.md](../../SOUL.md) adds the voice; no other file sets a style. Files,
+commits and code keep their own rules.
 
 ## Voice
 
