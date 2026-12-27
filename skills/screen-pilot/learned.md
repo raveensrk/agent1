@@ -126,6 +126,19 @@ Read before every run. Rules for writing here are in
 - 2026-12-05: a rocket of 6 shapes with 3 rotations takes 53 steps and
   9.8 s.
 
+## Gramps
+
+- 2026-12-28: a GTK app: `pilot tree` shows only the title bar, so click
+  by points from a `pilot shot`. The macOS menu bar works with `pilot
+  menu`, such as `menu Gramps "Add>Family"`.
+- 2026-12-28: a dialog can open 32 points higher the second time; read its
+  frame with `pilot windows Gramps` before clicking in it.
+- 2026-12-28: the people picker sorts unlike the main list; select by the
+  ID column and check it in a `shot` before OK. Each picked child then
+  opens a Child Reference Editor that needs its own OK.
+- 2026-12-28: read a save back from `sqlite.db` in the tree's folder with
+  `sqlite3 -readonly`, column `json_data`.
+
 ## iPhone Simulator
 
 - 2026-12-05: the window shows the phone's screen as its one large
