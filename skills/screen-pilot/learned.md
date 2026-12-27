@@ -144,8 +144,9 @@ Read before every run. Rules for writing here are in
   brackets, such as `[I0002]`, attach to people already in the tree.
 - 2026-12-28: in its file chooser, click a row, then `key control+l` opens
   the path field; typing `/` starts a search instead.
-- 2026-12-28: on the command line, `-O TREE -i FILE` imports but did not
-  exit; bound it with `timeout`. `GRAMPSHOME` points it at a sandbox.
+- 2026-12-28: on the command line, `-O TREE -i FILE` alone imports but did
+  not exit; add `-a tool -p name=check` and it checks the tree and exits.
+  `GRAMPSHOME` points it at a sandbox.
 
 ## iPhone Simulator
 
