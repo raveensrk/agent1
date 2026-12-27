@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Turn a video into one picture of its frames, to check a recording at a glance.
+
+Usage: video_sheet [options] VIDEO [OUT.png]
+
+The frames are spread evenly from start to end, in reading order. OUT.png is
+VIDEO's name with .png when left out. Prints the path and when each frame is.
+
+Options:
+  -n, --frames N   how many frames (default 9)
+  -c, --columns N  frames in a row (default 3)
+  -w, --width PX   width of one frame (default 640)
+  -f, --from SEC   start here (default 0)
+  -t, --to SEC     stop here (default: the end)
+  -y, --yes        write over OUT.png when it exists
+  -h, --help       this help
+
+Example: video_sheet -n 4 -c 2 -w 900 demo.webm
+
+Why it exists: an agent cannot watch a video, but it can read a picture. One
+session wrote this ffmpeg call by hand 22 times.
+
+Needs ffmpeg and ffprobe. Reads VIDEO and writes only OUT.png.
+Exit: 0, or 1 when a file, a number or ffmpeg is wrong.
+"""
+import argparse
+import math
+import os
+import subprocess
+import sys
+
+
+def fail(message):
+    sys.exit("video_sheet: %s" % message)
+
+
+def run(*command):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    except FileNotFoundError:
+        fail("%s is not installed" % command[0])
+    if done.returncode:
+        fail((done.stderr.strip() or "%s failed" % command[0]).splitlines()[-1])
+    return done.stdout
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["help"]:
+        print(__doc__.strip())
+        return 0
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__.split("\nWhy it exists")[0].strip())
+        return 0
+    parser = argparse.ArgumentParser(prog="video_sheet", add_help=False)
+    parser.error = fail
+    parser.add_argument("-n", "--frames", type=int, default=9)
+    parser.add_argument("-c", "--columns", type=int, default=3)
+    parser.add_argument("-w", "--width", type=int, default=640)
+    parser.add_argument("-f", "--from", dest="start", type=float, default=0)
+    parser.add_argument("-t", "--to", dest="end", type=float)
+    parser.add_argument("-y", "--yes", action="store_true")
+    parser.add_argument("video", nargs="?")
+    parser.add_argument("out", nargs="?")
+    opts = parser.parse_args(args)
+    if not opts.video:
+        fail("missing VIDEO")
+    if not os.path.isfile(opts.video):
+        fail("no file %s" % opts.video)
+    if min(opts.frames, opts.columns, opts.width) < 1:
+        fail("--frames, --columns and --width must be 1 or more")
+    out = opts.out or os.path.splitext(opts.video)[0] + ".png"
+    if os.path.exists(out) and not opts.yes:
+        fail("%s exists; add --yes to write over it" % out)
+    try:
+        length = float(run("ffprobe", "-v", "error", "-show_entries", "format=duration",
+                           "-of", "csv=p=0", opts.video))
+    except ValueError:
+        fail("%s has no length: not a video, or cut short" % opts.video)
+    end = length if opts.end is None else min(opts.end, length)
+    if not 0 <= opts.start < end:
+        fail("nothing between %gs and %gs: the video is %.1fs long" % (opts.start, end, length))
+
+    # One seek per frame: the fps filter drops or repeats frames in a recording
+    # whose frame rate changes, and reads the whole file.
+    step = (end - opts.start) / opts.frames
+    times = [opts.start + step * (i + 0.5) for i in range(opts.frames)]
+    inputs = [part for t in times for part in ("-ss", "%.3f" % t, "-i", opts.video)]
+    scaled = "".join("[%d:v]trim=end_frame=1,scale=%d:-2,setsar=1[f%d];" % (i, opts.width, i)
+                     for i in range(opts.frames))
+    joined = "".join("[f%d]" % i for i in range(opts.frames))
+    rows = math.ceil(opts.frames / opts.columns)
+    columns = min(opts.columns, opts.frames)
+    run("ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex",
+        "%s%sconcat=n=%d,tile=%dx%d:padding=6:color=gray" % (scaled, joined, opts.frames, columns, rows),
+        "-frames:v", "1", out)
+    print("%s\nframes at %s s" % (out, " ".join("%.1f" % t for t in times)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
