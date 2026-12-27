@@ -69,7 +69,7 @@ const prompt = start!({ systemPrompt: "BASE" }).systemPrompt;
 assert.ok(prompt.startsWith("BASE\n\n## Rules (loaded from"), "the rules append to the prompt");
 assert.ok(prompt.endsWith(style), "the reply style arrives whole, last");
 
-// AGENTS.md imports SOUL.md, which pi does not expand, so pi gets it whole and once
+// docs/rules/README.md imports SOUL.md, which pi does not expand, so pi gets it whole and once
 assert.equal(soulSection(""), "");
 const soul = readFileSync(join(homedir(), "repos/agent1/SOUL.md"), "utf8").trim();
 assert.equal(prompt.split(soul).length, 2, "the voice arrives whole, once");

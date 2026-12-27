@@ -48,7 +48,7 @@ asks it, at the end of each task, for one improvement to agent1, logged in
 ## The one output style
 
 [output.md](../rules/output.md) sets how a reply is laid out, and
-[SOUL.md](../../SOUL.md), imported by the global `AGENTS.md`, sets its voice.
+[SOUL.md](../../SOUL.md), imported by the entry page, sets its voice.
 There is no switch and no second voice. Both load once, at session start;
 nothing repeats them on a prompt.
 

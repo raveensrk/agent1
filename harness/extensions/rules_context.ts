@@ -50,7 +50,7 @@ export function outputSection(text: string = readIfPresent(OUTPUT)): string {
 	return text.trim() ? `## Reply style (loaded from ~/repos/agent1/docs/rules/output.md)\n\n${text.trim()}` : "";
 }
 
-/** The voice, which config/agents/AGENTS.md imports, for a harness that does not expand imports. */
+/** The voice, which docs/rules/README.md imports, for a harness that does not expand imports. */
 export function soulSection(text: string = readIfPresent(SOUL)): string {
 	return text.trim() ? `## Voice (loaded from ~/repos/agent1/SOUL.md)\n\n${text.trim()}` : "";
 }

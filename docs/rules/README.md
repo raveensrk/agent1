@@ -40,6 +40,8 @@ Loaded at session start as `@` imports:
 - @svg.md - lint every SVG you write, render it when looks matter
 - @output.md - how every reply looks and sounds: voice, length, layout,
   status, questions
+- @../../SOUL.md - the voice for your replies to me, from
+  <https://docs.openclaw.ai/concepts/soul>
 - @~/repos/agent2/AGENTS.md - only if the file exists
 - @working_style.md
 - @tools.md - repo layout, tool configs, the tool list
