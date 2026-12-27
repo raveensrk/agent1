@@ -27,9 +27,10 @@ When a session starts, the rules context step builds one block of text:
 
 pi runs this step as an extension in process on every request. Claude Code runs
 it once per session through the SessionStart hook, which returns the block as
-additional context. Both call the same code. pi also gets the whole reply
-style, [output.md](../rules/output.md), at the end: Claude Code imports that
-file by itself, and pi does not expand imports.
+additional context. Both call the same code. pi also gets the whole voice,
+[SOUL.md](../../SOUL.md), and the whole reply style,
+[output.md](../rules/output.md), at the end: Claude Code imports both by
+itself, and pi does not expand imports.
 
 The cost is the whole entry page on every run, about 270 lines. If a token
 report ever shows that cost, trim it to the rules that actually get missed.
@@ -46,9 +47,10 @@ asks it, at the end of each task, for one improvement to agent1, logged in
 
 ## The one output style
 
-[output.md](../rules/output.md) is the only file that sets how a reply looks
-and sounds. There is no switch and no second voice. It loads once, at session
-start; nothing repeats it on a prompt.
+[output.md](../rules/output.md) sets how a reply is laid out, and
+[SOUL.md](../../SOUL.md), imported by the global `AGENTS.md`, sets its voice.
+There is no switch and no second voice. Both load once, at session start;
+nothing repeats them on a prompt.
 
 In Claude Code the reply painter does the layout. It shows a dim `…writing`
 line in place of each reply block while the turn runs. When the turn ends, it

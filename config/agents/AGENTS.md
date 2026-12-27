@@ -17,6 +17,10 @@ Tool configs and how they are installed:
 
 @~/dot/AGENTS.md
 
+The voice for your replies to me, from <https://docs.openclaw.ai/concepts/soul>:
+
+@~/repos/agent1/SOUL.md
+
 ## Where files go
 
 Before creating a file, check [~/dot](~/dot) and the matching repo under
