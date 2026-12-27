@@ -5,3 +5,13 @@
 {"date": "2026-12-21", "diagram": "grid thirds", "try": 1, "score": 10, "seconds": 3.6, "steps": 1, "faults": []}
 {"date": "2026-12-21", "diagram": "grid quad", "try": 1, "score": 10, "seconds": 5.2, "steps": 1, "faults": []}
 {"date": "2026-12-21", "diagram": "grid main-side", "try": 1, "score": 10, "seconds": 3.6, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid halves left", "try": 1, "score": 10, "seconds": 4.5, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid stack left", "try": 1, "score": 10, "seconds": 3.2, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid thirds left", "try": 1, "score": 10, "seconds": 5.3, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid quad left", "try": 1, "score": 10, "seconds": 7.7, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid main-side left", "try": 1, "score": 10, "seconds": 5.4, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid halves right", "try": 1, "score": 10, "seconds": 4.5, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid stack right", "try": 1, "score": 10, "seconds": 3.2, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid thirds right", "try": 1, "score": 10, "seconds": 5.3, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid quad right", "try": 1, "score": 10, "seconds": 7.6, "steps": 1, "faults": []}
+{"date": "2026-12-27", "diagram": "grid main-side right", "try": 1, "score": 10, "seconds": 6.7, "steps": 1, "faults": []}

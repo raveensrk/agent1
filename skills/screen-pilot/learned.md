@@ -38,6 +38,11 @@ Read before every run. Rules for writing here are in
 - 2026-12-21: a tall window moved into a bottom cell was cut at the
   screen's bottom edge and kept that height. Setting the size before the
   move as well fixed it.
+- 2026-12-27: `grid` filled all five presets exactly on both of two displays,
+  with TextEdit, Script Editor, Dictionary and Preview.
+- 2026-12-27: opening apps adds Dock icons, which can shrink the Dock and move
+  the usable edge (7 points here). Run `pilot screens` again after the
+  apps are open, before judging a frame.
 
 ## Terminal (Rex, Claude Code)
 
