@@ -198,3 +198,7 @@ If `task-router-2 search` already finds the same idea, do not file it again.
 @experimental/mockups_show_extremes.md
 @experimental/show_the_look_first.md
 @experimental/ask_about_open_points.md
+@../../SOUL.md
+
+[SOUL.md](../../SOUL.md) is the voice for your replies to me. Source:
+<https://docs.openclaw.ai/concepts/soul>
