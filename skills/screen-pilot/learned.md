@@ -139,6 +139,14 @@ Read before every run. Rules for writing here are in
 - 2026-12-28: read a save back from `sqlite.db` in the tree's folder with
   `sqlite3 -readonly`, column `json_data`.
 
+- 2026-12-28: many people at once: write a CSV and use `Family
+  Trees>Import...` (it clears the undo history, so back up first). IDs in
+  brackets, such as `[I0002]`, attach to people already in the tree.
+- 2026-12-28: in its file chooser, click a row, then `key control+l` opens
+  the path field; typing `/` starts a search instead.
+- 2026-12-28: on the command line, `-O TREE -i FILE` imports but did not
+  exit; bound it with `timeout`. `GRAMPSHOME` points it at a sandbox.
+
 ## iPhone Simulator
 
 - 2026-12-05: the window shows the phone's screen as its one large
