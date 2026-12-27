@@ -142,7 +142,8 @@ stop. A live app does.
 
 To check the tool and the effects themselves, run
 [playwright_demo](../../scripts/playwright_demo/playwright_demo). To check
-the stop rule, use [tests](tests/README.md).
+the skill with fresh agents, use [tests](tests/README.md). To look at a
+recording, make it one picture with [video_sheet](../../scripts/video_sheet).
 
 ## 7. Improve this skill
 
