@@ -37,7 +37,9 @@
  *                                 <session_id>.triggered.json); Claude Code
  *                                 and Codex. Also repo_rules: the first call
  *                                 touching a path in another git repo adds
- *                                 that repo's AGENTS.md, once per repo
+ *                                 that repo's AGENTS.md, once per repo. And
+ *                                 memory_notes: a memory in agent2's memory.rec
+ *                                 about the skill or file a call names
  *   question-judge on|off|status  the question judge's opt-in switch
  *                                 (/question-judge), off by default; while
  *                                 off the judge commands below let every
@@ -139,6 +141,7 @@ import { ruleBlock } from "./extensions/rule_gate.ts";
 import { sharedTreeBlock, sharedTreeSettle, type Trees } from "./extensions/shared_tree_guard.ts";
 import { contextFor } from "./extensions/triggered_rules.ts";
 import { repoContextFor } from "./extensions/repo_rules.ts";
+import { memoryContextFor } from "./extensions/memory_notes.ts";
 import { check, filesJson, warning } from "./extensions/startup_read.ts";
 import { exitLineHint } from "./extensions/exit_line.ts";
 import { questionOf, step, TAIL } from "./extensions/question_judge.ts";
@@ -552,7 +555,11 @@ function triggered(event: Event): number {
 	const loaded = new Set(names);
 	const cwd = event.cwd ?? process.cwd();
 	const before = loaded.size;
-	const context = [contextFor(event.tool_input, loaded, undefined, cwd), repoContextFor(event.tool_input, loaded, cwd)]
+	const context = [
+		contextFor(event.tool_input, loaded, undefined, cwd),
+		repoContextFor(event.tool_input, loaded, cwd),
+		memoryContextFor(event.tool_input, loaded, cwd),
+	]
 		.filter(Boolean)
 		.join("\n\n");
 	if (loaded.size !== before) {

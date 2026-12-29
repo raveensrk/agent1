@@ -129,6 +129,18 @@ about = "Loads a rule the first time a matching file is touched"
 [triggered-rules.claude]
 where = ["hook:PostToolUse:triggered"]
 test = "node --experimental-strip-types --no-warnings harness/tests/test_triggered_rules.ts"
+[memory-notes]
+kind = "behaviour"
+about = "Shows a saved memory the first time its skill or file is touched"
+[memory-notes.claude]
+where = ["hook:PostToolUse:triggered"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_memory_notes.ts"
+[memory-notes.pi]
+where = ["ext:harness/extensions/triggered_rules.ts"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_memory_notes.ts"
+[memory-notes.codex]
+where = ["hook:PostToolUse:triggered"]
+test = "node --experimental-strip-types --no-warnings harness/tests/test_memory_notes.ts"
 [repo-rules]
 kind = "behaviour"
 about = "Loads another repo's AGENTS.md the first time a path in it is touched"

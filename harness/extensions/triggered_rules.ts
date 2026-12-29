@@ -36,6 +36,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { memoryContextFor } from "./memory_notes.ts";
 import { repoContextFor } from "./repo_rules.ts";
 
 export const RULES_DIR = join(homedir(), "repos/agent1/docs/triggered_rules");
@@ -201,7 +202,9 @@ export default function (pi: ExtensionAPI) {
 		// as loaded. Measured 2026-12-07: startup reads inside codemode spent
 		// the load and the later read of notes.md got nothing.
 		if (event.parentToolCallId) return;
-		const text = [contextFor(event.input, loaded), repoContextFor(event.input, loaded)].filter(Boolean).join("\n\n");
+		const text = [contextFor(event.input, loaded), repoContextFor(event.input, loaded), memoryContextFor(event.input, loaded)]
+			.filter(Boolean)
+			.join("\n\n");
 		if (!text) return;
 		// Replacing content drops structuredContent unless it is passed back.
 		return {
