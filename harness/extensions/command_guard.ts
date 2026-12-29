@@ -450,6 +450,44 @@ export function gitMvMissingParent(command: string, cwd: string): string | null 
 	return null;
 }
 
+const PILOT_FREE = new Set(["list", "close", "detach", "close-all", "kill-all", "open", "install", "install-browser", "help"]);
+
+/** The playwright-cli sessions attached to the user's own Chrome, from `playwright-cli list`. */
+export function attachedIn(listing: string): string[] {
+	return [...listing.matchAll(/^- (\S+):\n(?: {2}.*\n?)*/gm)].filter((m) => m[0].includes("(attached)")).map((m) => m[1]);
+}
+
+function attachedSessions(): string[] {
+	try {
+		return attachedIn(execFileSync("playwright-cli", ["list"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }));
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * What hides the agent's steps from the user in their own Chrome: `bare`, a page
+ * command through playwright-cli itself, or `quiet`, the card turned off. A session
+ * named by a variable counts as any that is attached. Other sessions are left alone.
+ */
+export function hiddenPilot(command: string, attached: () => string[] = attachedSessions): "bare" | "quiet" | null {
+	const text = executableText(command);
+	const mine = (session: string | undefined) => {
+		const now = attached();
+		return !session || /[$"'`]/.test(session) ? now.length > 0 : now.includes(session);
+	};
+	for (const m of text.matchAll(/(?:^|[\s;&|({])(?:[^\s;&|({]*\/)?playwright-cli((?:[ \t]+-[^\s;&|]+)*)(?:[ \t]+([^\s;&|)<>]+))?/g)) {
+		const [, flags, verb] = m;
+		if (/(^|\s)(-h|--help|--version)(\s|$)/.test(flags) || (verb && PILOT_FREE.has(verb))) continue;
+		if (!verb && !/-s=/.test(flags)) continue;
+		if (mine(flags.match(/-s=(\S+)/)?.[1] ?? "default")) return "bare";
+	}
+	if (/(^|[\s;&|({])PW_FX_MS=(0|"0"|'0')(?=[\s;&|]|$)/m.test(stripHeredocs(command)) && /\bbrowse\b/.test(stripHeredocs(command))) {
+		if (mine(text.match(/\bbrowse"?[ \t]+(?:-s|--session)[ =]?(\S+)/)?.[1])) return "quiet";
+	}
+	return null;
+}
+
 /** The command shape that would hang, or null when it is safe. */
 export function guardHit(command: string, cwd: string = process.cwd()): Hit | null {
 	if (/\bosascript\b/.test(executableText(command)) && /\bMail\b/.test(command) && /\bsend\b/i.test(command)) {
@@ -520,6 +558,19 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"  ~/repos/agent1/scripts/serve_dir --log ~/tmp/site.log DIR sh -c 'playwright-cli open \"$URL\"'",
 				"Or keep it running in the background and read the address it prints:",
 				"  ~/repos/agent1/scripts/serve_dir DIR > ~/tmp/url.txt &",
+			].join("\n"),
+		};
+	}
+	const hidden = hiddenPilot(command);
+	if (hidden) {
+		return {
+			name: hidden === "bare" ? "playwright-cli in the user's own Chrome, with no reason shown" : "PW_FX_MS=0 in the user's own Chrome, which hides every reason",
+			measured: "Seen 2026-12-29: 103 bare calls and 78 with the card off in one session, so the user could not see what was being done.",
+			fix: [
+				"Go through browse, which shows each step and why, and leave PW_FX_MS unset:",
+				"  B=~/repos/agent1/skills/browser-pilot/scripts/browse",
+				'  $B -s NAME -w "Reading the age, to compare it with the saved one" snapshot --filename=page.yml',
+				"playwright-cli list, close and detach may still be called by themselves.",
 			].join("\n"),
 		};
 	}

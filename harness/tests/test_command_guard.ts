@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandBlock, executableText, guardHit, reusedScratch } from "../extensions/command_guard.ts";
+import { attachedIn, commandBlock, executableText, guardHit, hiddenPilot, reusedScratch } from "../extensions/command_guard.ts";
 
 const BLOCKED = [
 	// the call that cost this session 111s
@@ -227,6 +227,29 @@ assert.match(curl?.fix ?? "", /--max-time 60/);
 assert.ok(!executableText("echo 'pytest'").includes("pytest"), "quoted spans must be dropped");
 assert.match(executableText("cat <<'EOF' > f\nbody\nEOF\nls"), /^cat <<.* > f\nls$/, "body and terminator go, the tail stays");
 assert.equal(executableText("cat <<'EOF' > f\nunclosed"), "cat <<'' > f", "an unterminated heredoc swallows the rest");
+
+// The user's own Chrome: every step goes through browse, with its card on.
+const LISTING = "### Browsers\n- shop:\n  - status: open\n  - browser-type: chrome (attached)\n- test:\n  - status: open\n  - browser-type: chrome\n";
+assert.deepEqual(attachedIn(LISTING), ["shop"]);
+const pilot = (command: string, list = LISTING) => hiddenPilot(command, () => attachedIn(list));
+for (const command of [
+	"playwright-cli -s=shop --raw snapshot > a.yml",
+	"S=shop; P(){ timeout 12 playwright-cli -s=$S --raw \"$@\"; }; P snapshot",
+	"cd x && timeout 8 playwright-cli -s=shop click e4",
+	"/opt/homebrew/bin/playwright-cli -s=$S eval 1",
+]) assert.equal(pilot(command), "bare", command);
+for (const command of [
+	"export PW_FX_MS=0; B=~/repos/agent1/skills/browser-pilot/scripts/browse; $B -s shop -w 'why' click e1",
+	"PW_FX_MS=0 ~/repos/agent1/skills/browser-pilot/scripts/browse -s shop -w 'why' find x",
+]) assert.equal(pilot(command), "quiet", command);
+for (const command of [
+	"playwright-cli list", "timeout 8 playwright-cli list | tail -3", "playwright-cli --help | head", "playwright-cli -s=shop detach --close-tabs",
+	"playwright-cli -s=test click e4", "playwright-cli open http://localhost:1 --browser=chrome", "playwright-cli click e4",
+	"PW_FX_MS=0 scripts/browse -s test -w 'why' click e1", "scripts/browse -s shop -w 'why it is done here' click e1",
+	"echo 'playwright-cli -s=shop click e1'", "rg playwright-cli docs", "cat > x <<'E'\nplaywright-cli -s=shop click e1\nE",
+	"rg 'PW_FX_MS=0' skills/browser-pilot/scripts/browse",
+]) assert.equal(pilot(command), null, command);
+assert.equal(pilot("playwright-cli -s=$S click e1", "### Browsers\n"), null, "nothing is attached");
 
 console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allowed`);
 

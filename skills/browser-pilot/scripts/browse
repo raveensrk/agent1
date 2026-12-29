@@ -23,7 +23,8 @@ that browser, watches the file and draws the line. An action that comes without
 this script gets "The agent gave no reason". Never put a password, PIN or card
 number in a text: the line is in pictures and videos too.
 
-Env: PW_FX_MS=0 turns the effects, the card and the reading pauses off.
+Env: PW_FX_MS=0 turns the effects, the card and the reading pauses off. It is
+refused in the user's own Chrome (an attached session): they would see no reason.
 Reads and writes: ~/.cache/agent1/browser-pilot/NAME.json; close and detach
 remove it.
 Exit: playwright-cli's own code; 1 when a text is missing.
@@ -51,6 +52,16 @@ NAMES = {
 
 def fail(message):
     sys.exit("browse: %s" % message)
+
+
+def in_users_chrome(session):
+    """Whether the session is attached to the user's own Chrome, by `playwright-cli list`."""
+    try:
+        listing = subprocess.run(["playwright-cli", "list"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    mine = re.search(r"^- %s:\n((?:  .*\n?)*)" % re.escape(session), listing, re.M)
+    return bool(mine and "(attached)" in mine[1])
 
 
 def save(path, card):
@@ -93,6 +104,8 @@ def main():
             fail("--why %r is too short: say what the action does and what for" % opts.why)
         if not (opts.why or opts.result):
             fail("nothing to do: give a COMMAND, --why or --result")
+        if os.environ.get("PW_FX_MS") == "0" and (name == "attach" or in_users_chrome(opts.session)):
+            fail("PW_FX_MS=0 hides each reason from the user in their own Chrome: unset PW_FX_MS and run it again")
 
     pause = 0 if os.environ.get("PW_FX_MS") == "0" else 1
     if opts.result and card:

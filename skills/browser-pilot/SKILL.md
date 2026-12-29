@@ -118,8 +118,8 @@ stop. A live app does.
    profile. Ask them to look. Do not retry in a loop.
 5. **`Failed to load init page`:** the effects file moved. Run agent1's
    `install.py`; its dry run shows the fix.
-6. **Too slow:** `PW_FX_MS=0` before `open` or `attach` turns the effects
-   off.
+6. **Too slow:** `PW_FX_MS=0` before `open` turns the effects and the card
+   off. In the user's own Chrome it is refused.
 7. **`Ref not found`:** the page redrew the element, such as a count after a
    click or a list after a fill. Find it again and use the new ref.
 8. **`run-code` returns nothing:** a dialog opened during the script. Read

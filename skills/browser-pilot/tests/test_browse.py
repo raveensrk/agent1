@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = str(Path(__file__).resolve().parents[1] / "scripts" / "browse")
-FAKE = '#!/bin/sh\necho "$PW_FX_CARD|$*"\ncat "$PW_FX_CARD" 2>/dev/null > "$HOME/during"\nexit ${FAKE_EXIT:-0}\n'
+FAKE = '#!/bin/sh\n[ "$1" = list ] && printf "%b" "$FAKE_LIST" && exit\necho "$PW_FX_CARD|$*"\ncat "$PW_FX_CARD" 2>/dev/null > "$HOME/during"\nexit ${FAKE_EXIT:-0}\n'
 WHY = "Adding one tea, to check the cart"
 
 
@@ -61,6 +61,15 @@ class Browse(unittest.TestCase):
                 self.assertIn(word, done.stderr)
         self.assertFalse(self.path.exists())
         self.assertEqual(self.run_it("-s", "../x", "close").returncode, 1)
+
+    def test_the_card_stays_on_in_the_users_chrome(self):
+        mine = "- shop:\\n  - status: open\\n  - browser-type: chrome (attached)\\n- test:\\n  - browser-type: chrome\\n"
+        done = self.run_it("-s", "shop", "-w", WHY, "click", "e1", FAKE_LIST=mine)
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
+        self.assertIn("unset PW_FX_MS", done.stderr)
+        self.assertEqual(self.run_it("-s", "test", "-w", WHY, "click", "e1", FAKE_LIST=mine).returncode, 0)
+        self.assertEqual(self.run_it("-s", "shop", "-w", WHY, "click", "e1", FAKE_LIST=mine, PW_FX_MS="").returncode, 0)
+        self.assertEqual(self.run_it("-s", "new", "-w", "Connecting to the Chrome of the user", "attach").returncode, 1)
 
     def test_exit_code_is_kept_and_close_removes_the_card(self):
         self.assertEqual(self.run_it("-s", "shop", "-w", WHY, "click", "e1", FAKE_EXIT="3").returncode, 3)
