@@ -503,3 +503,31 @@ if (process.platform === "darwin") {
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`sed guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }
+
+// rg, cat and wc wait for ever on a stdin that nobody writes to.
+{
+	const blocked = [
+		// the call that hung for 58 minutes, and the 120 s one
+		'browse snap; f=$(ls -t .pages/*.yml|head -1); echo $f; wc -l $f; rg -n x $f | head',
+		"rg -n PATTERN --no-heading | rg foo",
+		"cd ~/repos/shop && rg -i -g '*.md' foo",
+		"rg -e foo -e bar",
+		"f=$(fd notes | tail -1); cat ${f}",
+		"timeout 20 rg foo; echo done",
+		"cat > notes.txt",
+		"wc -l",
+	];
+	const allowed = [
+		"cmd | rg foo", "rg foo src", "rg foo .", "rg --files | wc -l", "rg -e foo src", "rg -A 3 -g '*.md' foo docs", "rg --type-list",
+		"cat <<'E' > a.md\nrg foo\nE", "wc -l < a.md", "cat a.md | wc -l", 'f=$(ls | head -1); wc -l "$f"', 'f=$(ls | head -1); [ -n "$f" ] && wc -l $f',
+		"D=$(mktemp); cat $D", "F=$(find src -name '*.py'); rg -n foo $F", "f=a.md; cat $f", "ls | while read f; do cat; done", "(cd x; cat) < a.md", "echo 'rg foo'", "xargs rg foo < list",
+		"r(){ cat; }; ls | r", "cat *.md", "n=$(rg -c foo a.md); echo $n", "rg foo a.md 2>&1 | head", "rg foo a.md & rg bar b.md & wait", "# rg foo\nls",
+	];
+	for (const command of blocked) {
+		const hit = guardHit(command);
+		assert.match(hit?.name ?? "", /for ever/, command);
+		assert.equal(guardHit((hit?.fix ?? "").split("\n")[1]), null, "the fix itself must pass");
+	}
+	for (const command of allowed) assert.equal(guardHit(command), null, command);
+	console.log(`waiting for input guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}

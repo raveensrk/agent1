@@ -408,6 +408,82 @@ function cookieCopyWithoutDelete(command: string): string | null {
 	return removed.test(text) ? null : dest;
 }
 
+// rg flags that take the next word, so it is not the pattern or a path.
+const RG_VALUES = "ABCEMTdfgjmrte";
+const RG_LONG_VALUES = /^--(?:after-context|before-context|colors?|context|context-separator|dfa-size-limit|encoding|engine|field-context-separator|field-match-separator|glob|iglob|ignore-file|max-columns|max-count|max-depth|max-filesize|path-separator|pre|pre-glob|regex-size-limit|replace|sort|sortr|threads|type|type-add|type-clear|type-not)$/;
+const NO_INPUT = /^(?:-h|--help|-V|--version|--files|--type-list|--pcre2-version|--generate(?:=.*)?|--files0-from(?:=.*)?)$/;
+// A search cut to one line: it may print nothing, so a variable filled from it
+// may be empty. A whole list is left alone, as quoting it would join the names.
+const ONE_FOUND = /(?:^|[\s;|&(])(?:ls|fd|find|rg|grep)\s[\s\S]*\|\s*(?:head|tail)\s+-(?:n\s*)?1\b/;
+
+/** The files WORDS, a call of rg, cat or wc, names; null when it reads none by design. */
+function filesNamed(tool: string, words: string[]): string[] | null {
+	if (words.some((word) => NO_INPUT.test(word))) return null;
+	if (tool !== "rg") return words.filter((word) => word === "-" || !word.startsWith("-"));
+	const operands: string[] = [];
+	let hasPattern = false;
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		if (word === "--") {
+			operands.push(...words.slice(i + 1));
+			break;
+		}
+		if (/^--(?:regexp|file)(?:=|$)/.test(word)) {
+			hasPattern = true;
+			if (!word.includes("=")) i++;
+		} else if (word.startsWith("--")) {
+			if (RG_LONG_VALUES.test(word)) i++;
+		} else if (/^-./.test(word)) {
+			const at = [...word].findIndex((letter, n) => n > 0 && RG_VALUES.includes(letter));
+			if (at > 0 && "ef".includes(word[at])) hasPattern = true;
+			if (at === word.length - 1) i++;
+		} else operands.push(word);
+	}
+	return hasPattern ? operands : operands.slice(1);
+}
+
+/**
+ * The rg, cat or wc call in COMMAND that would read stdin, or null. An agent's
+ * shell keeps stdin open and never writes to it, so the call waits for ever:
+ * it names no file, or only `$f`, unquoted, where f came from a command that
+ * can print nothing. Only the first stage of a pipeline outside any ( ), { } or
+ * loop is judged: elsewhere stdin may be fed.
+ */
+export function waitsForInput(command: string): { call: string; variable?: string } | null {
+	const bare = stripHeredocs(command).replace(/\\\n/g, " ");
+	const maybeEmpty = new Set(
+		[...bare.matchAll(/(?:^|[\s;&|])(\w+)=\$\(((?:[^()]|\([^()]*\))*)\)/g)]
+			.filter((m) => ONE_FOUND.test(m[2]) && !new RegExp(`-n "?\\$\\{?${m[1]}\\b|-z "?\\$\\{?${m[1]}\\b|\\$\\{${m[1]}:`).test(bare))
+			.map((m) => m[1]),
+	);
+	let text = bare.replace(/(^|\s)#[^\n]*|\\.|'[^']*'|"(?:[^"\\]|\\.)*"/g, (found, lead) => (/^\s*#/.test(found) ? (lead ?? "") : "Q"));
+	for (let before = ""; before !== text; ) {
+		before = text;
+		text = text
+			.replace(/[$<>]?\([^()]*\)/g, "Q")
+			.replace(/(^|\s)\{\s[^{}]*\}/g, "$1Q")
+			.replace(/\bdo\s(?:(?!\bdo\s)[\s\S])*?\bdone\b/g, "Q");
+	}
+	for (const statement of text.split(/&&|\|\||[;\n]|(?<![<>])&(?![>&])/)) {
+		const stage = statement.split("|")[0];
+		if (stage.includes("<")) continue;
+		const words = stage.replace(/\d*>>?(?:&\d|&?\s*\S+)/g, " ").trim().split(/\s+/);
+		while (words.length && (/^(?:if|then|else|elif|while|until|!|time|nohup|command)$/.test(words[0]) || /^\w+=/.test(words[0]))) words.shift();
+		if (words[0] === "timeout") {
+			words.shift();
+			while (words.length && /^(?:-|\d)/.test(words[0])) words.shift();
+		}
+		const tool = words[0]?.split("/").pop() ?? "";
+		if (!["rg", "cat", "wc"].includes(tool)) continue;
+		const files = filesNamed(tool, words.slice(1));
+		if (!files) continue;
+		if (files.length === 0) return { call: tool };
+		const names = files.map((name) => name.match(/^\$\{?(\w+)\}?$/)?.[1]);
+		if (names.every((name) => name && maybeEmpty.has(name))) return { call: tool, variable: names[0] };
+	}
+	return null;
+}
+
 /** PATH with a leading ~ expanded, resolved against CWD. */
 function resolvePath(path: string, cwd: string): string {
 	if (path === "~") return homedir();
@@ -560,6 +636,18 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"  sed -i '' 's/old/new/' FILE",
 				"  sed -i '' -E 's/(old)/new/' FILE",
 			].join("\n"),
+		};
+	}
+	const waits = waitsForInput(command);
+	if (waits) {
+		const { call, variable } = waits;
+		const words = call === "rg" ? 'rg -n "pattern"' : call === "wc" ? "wc -l" : "cat";
+		return {
+			name: variable ? `${call} $${variable}, which waits for input for ever when ${variable} is empty` : `${call} with no file, which waits for input for ever`,
+			measured: "Seen 2026-12-29: wc -l $f with an empty f hung for 58 minutes; on 2026-12-09 a bare rg took 120 s.",
+			fix: variable
+				? ["Quote it, so an empty one is an error and not a wait:", `  ${words} "$${variable}"`].join("\n")
+				: ["Name the file or folder:", `  ${words} ${call === "rg" ? "." : "FILE"}`].join("\n"),
 		};
 	}
 	const server = fixedPortServer(command);
