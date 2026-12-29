@@ -19,5 +19,6 @@
   },
   "verbose": false,
   "showTurnDuration": false,
-  "viewMode": "default"
+  "viewMode": "default",
+  "outputStyle": "Concise"
 }
