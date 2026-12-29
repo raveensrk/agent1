@@ -40,6 +40,20 @@ def make_repo(root, skills, claude=True, codex=True):
         write("skills/.codex-plugin/plugin.json", {"skills": "./"})
 
 
+class PiExtensions(unittest.TestCase):
+    def test_a_helper_with_no_entry_point_is_left_out_of_pi(self):
+        """pi does not start when one file it loads has no `export default`."""
+        root = os.path.join(HERE, "..", "..")
+        with open(os.path.join(root, "package.json")) as f:
+            left_out = {e[1:] for e in json.load(f)["pi"]["extensions"] if e.startswith("!")}
+        for name in sorted(os.listdir(os.path.join(root, "harness", "extensions"))):
+            path = "harness/extensions/" + name
+            if name.endswith(".ts"):
+                with open(os.path.join(root, path)) as f:
+                    if "export default" not in f.read():
+                        self.assertIn(path, left_out, "add \"!%s\" to pi.extensions in package.json" % path)
+
+
 class Compare(unittest.TestCase):
     def test_rows_show_what_each_repo_gives(self):
         with tempfile.TemporaryDirectory() as tmp:

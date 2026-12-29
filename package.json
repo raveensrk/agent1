@@ -16,6 +16,7 @@
       "!config/pi/extensions/max_context.ts",
       "!harness/extensions/exit_line.ts",
       "!harness/extensions/install_drift.ts",
+      "!harness/extensions/memory_notes.ts",
       "!harness/extensions/model_pick.ts",
       "!harness/extensions/repo_rules.ts",
       "!harness/extensions/startup_read.ts",
