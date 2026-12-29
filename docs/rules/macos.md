@@ -17,9 +17,8 @@ last_reviewed: 2026-12-10
 
 - `pgrep` on macOS has no `-c`. Count with `pgrep ... | wc -l`.
 
-- Plain `stat` is GNU `stat` here: Homebrew's comes first on `PATH`, so the BSD
-  form `stat -f %z FILE` prints filesystem info and errors, not a size. For a
-  file size use `wc -c < FILE`, or call `/usr/bin/stat -f %z FILE`.
+- Plain `stat` can be Apple's or GNU's, depending on the shell. For a file size
+  use `wc -c < FILE`. Otherwise call `/usr/bin/stat -f` or `gstat -c` by name.
 
 - `defaults write` cannot take a preference key containing spaces or parentheses, which is every pbs.plist service entry. Use `/usr/libexec/PlistBuddy` for those.
 
