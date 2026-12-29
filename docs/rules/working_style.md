@@ -4,14 +4,9 @@ last_reviewed: 2026-12-19
 
 # Working style
 
-When using lists always prefer numbered lists.
-
 Use a past example as the format to match.
 
 Grilling and questions: @grill.md
-
-Put questions at the end of each reply. Give the answer, result, and
-context first. End with the question block, including any choices.
 
 Use the correct term for a thing, and its correct definition, in everything
 you write: replies, questions, files and commit messages. Never swap a term

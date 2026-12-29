@@ -38,6 +38,18 @@ writeFileSync(join(tmp, "made.txt"), "x");
 assert.equal(run("tmp-start", start).code, 0);
 assert.deepEqual(JSON.parse(readFileSync(snap, "utf8")).before, ["before.txt"]);
 
+// the guard refuses a mkdir -p into a folder from before the start, not into one made since
+mkdirSync(join(tmp, "old"));
+writeFileSync(join(tmp, "old", "a.md"), "x");
+assert.equal(run("tmp-start", JSON.stringify({ session_id: "s3" })).code, 0);
+mkdirSync(join(tmp, "new"));
+writeFileSync(join(tmp, "new", "a.md"), "x");
+const mkdirCall = (session: string, name: string) =>
+	run("guard", JSON.stringify({ session_id: session, tool_name: "Bash", cwd: home, tool_input: { command: `mkdir -p ~/tmp/${name}` } })).code;
+assert.equal(mkdirCall("s3", "old"), 2);
+assert.equal(mkdirCall("s3", "new"), 0);
+assert.equal(mkdirCall("no-start", "old"), 0);
+
 // tmp-sweep with garbage stdin, no snapshot, or a missing transcript exits 0
 const transcript = join(home, "t.jsonl");
 assert.equal(run("tmp-sweep", "not json").code, 0);

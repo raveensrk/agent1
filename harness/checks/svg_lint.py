@@ -13,8 +13,7 @@ svglint only reports "Attribute 'width' has no space in starting". Then svglint
 land on line 1.
 
 No formatter runs or is asked for: the layout of an SVG is the author's.
-Formatters are paused until 2027-02-03 (rules/experimental.md, "No auto
-formatters").
+The rule is in docs/rules/experimental.md.
 
     svg_lint.py FILE...      (or paths on stdin)
 """

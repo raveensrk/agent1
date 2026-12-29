@@ -1,8 +1,9 @@
 # pilot
 
 Drives the Mac's screen from the terminal: windows, menus, clicks, drags,
-keys, elements and their values, screenshots, pixel colours; the iPhone
-Simulator and the Android emulator too. The tool of the
+scrolling, keys, elements and their values, screenshots, pixel colours; the
+iPhone Simulator and the Android emulator too. It shows every action in
+yellow, and Esc twice stops it. The tool of the
 [screen-pilot skill](../SKILL.md).
 
 ## Install

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Serve a folder on this machine at a free port, for a test page.
+
+Usage: serve_dir [options] DIR [COMMAND...]
+
+With COMMAND, runs it with the address in $URL, stops the server when it ends
+and exits with its code. Without one, prints the address and serves until it
+is stopped.
+
+Options:
+  --port N    use port N, and stop with an error when it is taken
+  --log FILE  write one line per request to FILE (default: no log)
+  -h, --help  this help
+
+Example: serve_dir --log ~/tmp/site.log site sh -c 'curl -m 5 "$URL"'
+
+Why it exists: `python3 -m http.server 8796` fails when another app has the
+port, and with its output in a log nobody sees that. The browser then opens the
+other app. On 2026-12-26 that put a private page in a test. Here the system
+picks a free port, and a server that cannot start is an error on the screen.
+
+Listens on 127.0.0.1 only. To keep it running between two shell calls, start it
+in the background with its output in a file and read the address from there.
+Env: sets URL for COMMAND, such as http://127.0.0.1:51987.
+Exit: COMMAND's own code; 1 when DIR is missing, the port is taken or COMMAND
+cannot run.
+"""
+import argparse
+import functools
+import http.server
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+
+def fail(message):
+    sys.exit("serve_dir: %s" % message)
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["help"]:
+        print(__doc__.strip())
+        return 0
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__.split("\nWhy it exists")[0].strip())
+        return 0
+    parser = argparse.ArgumentParser(prog="serve_dir", add_help=False)
+    parser.error = fail
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--log", default=os.devnull)
+    parser.add_argument("dir")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    opts = parser.parse_args(args)
+    if not os.path.isdir(opts.dir):
+        fail("no folder %s" % opts.dir)
+    try:
+        log = open(os.path.expanduser(opts.log), "a", buffering=1)
+    except OSError as error:
+        fail(error)
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, form, *values):
+            log.write("%s\n" % (form % values))
+
+    try:
+        server = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", opts.port), functools.partial(Handler, directory=opts.dir))
+    except (OSError, OverflowError) as error:
+        fail("port %d: %s; leave --port out to get a free one" % (opts.port, error))
+    url = "http://127.0.0.1:%d" % server.server_port
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        if opts.command:
+            return subprocess.run(opts.command, env={**os.environ, "URL": url}).returncode
+        print(url, flush=True)
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        return 130
+    except OSError as error:
+        fail(error)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

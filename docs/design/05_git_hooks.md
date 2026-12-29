@@ -29,6 +29,13 @@ Two hooks have rules of their own:
   unchecked push of private data cannot be undone. A repo without the flag is
   never touched.
 
+## Rules an agent adds
+
+When an AI agent commits, pre-commit also refuses new rule text the user has
+not said yes to: the shell half of the rule gate in
+[Harness checks](04_harness_checks.md#guards). A commit the user makes by hand
+is not checked.
+
 ## Chaining
 
 A global hooks path hides each repo's own `.git/hooks`. So every hook here -

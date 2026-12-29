@@ -41,6 +41,21 @@ def test_a_finding_in_a_staged_file_refuses_with_the_fix():
         assert "repo_purpose" not in run.stderr, "a repo-wide finding is not this commit's"
 
 
+def test_a_linked_worktree_is_checked_too():
+    # Git sets GIT_DIR for a hook only there; the lint then took a file's own
+    # folder for the repo's top and every finding in a subfolder was lost.
+    with tempfile.TemporaryDirectory() as tmp:
+        main, tree = os.path.join(tmp, "main"), os.path.join(tmp, "tree")
+        repo(main)
+        assert commit(main, "a.md", "# Title\n\nShort line.\n").returncode == 0
+        subprocess.run(["git", "-C", main, "worktree", "add", "-q", "--detach", tree], check=True)
+        os.mkdir(os.path.join(tree, "docs"))
+        run = commit(tree, "docs/b.md", f"# Title\n\n{LONG}\n")
+        assert run.returncode != 0 and "docs/b.md:3: markdown_line_length" in run.stderr, run.stderr
+        run = commit(tree, "docs/b.md", "# Title\n\nShort line.\n")
+        assert run.returncode == 0, run.stderr
+
+
 def test_a_repos_own_hook_still_runs():
     with tempfile.TemporaryDirectory() as tmp:
         repo(tmp)

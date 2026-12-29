@@ -149,6 +149,73 @@ class TranscriptTest(unittest.TestCase):
                 self.assertIn("noise", out.stdout)
                 self.assertIn("2. stopped: bash, call 3\n   call:\n      sleep 99", out.stdout)
 
+    def activities(self, rows, groups):
+        path = self.home / "groups.txt"
+        path.write_text(groups)
+        return run("analyze_commands.py", "--activities", str(path), self.session(rows))
+
+    def test_every_second_goes_to_one_place(self):
+        for harness, rows in SESSIONS.items():
+            with self.subTest(harness):
+                items, idle = analyze_commands.read_steps(self.session(rows))
+                steps = [i for i in items if "user" not in i]
+                self.assertEqual([(s["think"], s["tools"], s["failed"]) for s in steps], [(1, 10, 1), (1, 0, 0)])
+                self.assertEqual(idle, {"user": 0, "background": 0})
+                out = run("analyze_commands.py", "--timeline", self.session(rows))
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertIn("2 steps, 12 s of work: thinking and writing 2 s, tools 10 s", out.stdout)
+                self.assertEqual(out.stdout.count("printed: noise"), 1)  # the 10 s step only
+
+    def test_time_away_is_not_work(self):
+        later = [
+            claude("user", 20, "<task-notification>done"),  # 8 s idle until a job ended
+            claude("assistant", 22, [{"type": "text", "text": "seen"}], "m3"),
+            claude("user", 30, "next"),  # 8 s of the user
+            claude("assistant", 31, [{"type": "tool_use", "id": "c4", "name": "AskUserQuestion", "input": {}}], "m4"),
+            claude("user", 41, [{"type": "tool_result", "tool_use_id": "c4", "content": "A"}]),  # 10 s of the user
+            claude("user", 44, [{"type": "text", "text": "[Request interrupted by user]"}]),  # 3 s of work
+            claude("user", 50, "again"),  # 6 s of the user
+            claude("assistant", 52, [{"type": "text", "text": "ok"}], "m5"),
+        ]
+        items, idle = analyze_commands.read_steps(self.session(CLAUDE + later))
+        work = sum(i["think"] + i["tools"] for i in items if "user" not in i)
+        self.assertEqual(idle, {"user": 24, "background": 8})
+        self.assertEqual(work, 12 + 2 + 1 + 3 + 2)
+        self.assertEqual(work + sum(idle.values()), 52)
+
+    def test_a_new_prompt_starts_a_new_step(self):
+        more = [codex(20, type="message", role="user", content=[{"type": "input_text", "text": "next"}]),
+                codex(25, type="message", role="assistant", content=[{"type": "output_text", "text": "ok"}])]
+        items, idle = analyze_commands.read_steps(self.session(CODEX + more))
+        self.assertEqual([i["think"] for i in items if "user" not in i], [1, 1, 5])
+        self.assertEqual(idle["user"], 8)
+
+    def test_a_prompt_typed_while_a_tool_runs(self):
+        rows = CLAUDE[:-3] + [claude("user", 3, "and the docs")] + CLAUDE[-3:]
+        items, _ = analyze_commands.read_steps(self.session(rows))
+        self.assertEqual([(i["think"], i["tools"]) for i in items if "user" not in i], [(1, 10), (1, 0)])
+
+    def test_a_call_that_never_ended_is_not_work(self):
+        rows = CLAUDE[:-3] + [claude("user", 50, "back again"), claude("assistant", 52, [{"type": "text", "text": "hi"}], "m3")]
+        items, idle = analyze_commands.read_steps(self.session(rows))
+        self.assertEqual(sum(i["think"] + i["tools"] for i in items if "user" not in i), 4)
+        self.assertEqual(idle["user"], 48)
+
+    def test_activities_are_added_up_worst_first(self):
+        out = self.activities(CLAUDE, "2: Telling the user\n1: Listing files\n")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("1. 11 s (92%)  Listing files\n   thinking and writing 1 s, tools 10 s, 1 steps, 2 calls, 1 failed", out.stdout)
+        self.assertIn("the rest, under 5 s each: 1 activities, 1 s", out.stdout)
+        self.assertIn("left out: 1 steps after step 1", self.activities(CLAUDE, "\ufeff1: Listing files\n").stdout)
+
+    def test_activities_refuse_a_wrong_grouping(self):
+        for groups, message in (("2: b\n", "steps in no activity: 1"), ("1-2: a\n2: b\n", "more than one activity: 2"),
+                                ("1-9: a\n", "cannot read"), ("hello\n", "cannot read"), ("", "steps in no activity: 1, 2")):
+            with self.subTest(groups):
+                out = self.activities(CLAUDE, groups)
+                self.assertEqual(out.returncode, 1, out.stdout)
+                self.assertIn(message, out.stderr)
+
     def test_failures_none_and_long_text(self):
         out = run("analyze_commands.py", "--failures", self.session(PI[:2]))
         self.assertEqual((out.returncode, out.stdout.splitlines()), (0, ["0 failed or stopped, of 0 calls: s.jsonl"]))
@@ -209,7 +276,7 @@ class TranscriptTest(unittest.TestCase):
                 self.assertIn("guessing", err.getvalue())
 
     def test_no_transcript_fails_plainly(self):
-        for script, args in (("session_text.py", []), ("analyze_commands.py", ["--session"]), ("analyze_commands.py", ["--failures"]), ("jev_signals.py", ["--session"])):
+        for script, args in (("session_text.py", []), ("analyze_commands.py", ["--session"]), ("analyze_commands.py", ["--failures"]), ("analyze_commands.py", ["--timeline"]), ("jev_signals.py", ["--session"])):
             with self.subTest(script):
                 out = run(script, *args)
                 self.assertNotEqual(out.returncode, 0)

@@ -17,9 +17,8 @@ last_reviewed: 2026-12-10
 
 - `pgrep` on macOS has no `-c`. Count with `pgrep ... | wc -l`.
 
-- Plain `stat` is GNU `stat` here: Homebrew's comes first on `PATH`, so the BSD
-  form `stat -f %z FILE` prints filesystem info and errors, not a size. For a
-  file size use `wc -c < FILE`, or call `/usr/bin/stat -f %z FILE`.
+- Plain `stat` can be Apple's or GNU's, depending on the shell. For a file size
+  use `wc -c < FILE`. Otherwise call `/usr/bin/stat -f` or `gstat -c` by name.
 
 - `defaults write` cannot take a preference key containing spaces or parentheses, which is every pbs.plist service entry. Use `/usr/libexec/PlistBuddy` for those.
 
@@ -38,10 +37,9 @@ Every app a project in `~/repos` builds and installs goes in a category
 folder under `~/Applications/My_Apps`, its installer's default, and the
 installer takes a path to install elsewhere. Not `~/Applications` itself and not `/Applications`.
 
-- `~/Applications/My_Apps/Journals`: ai journal, arcadia, diet tracker, elimination
-  tracker, Library ImGui, medicine tracker, My Journal, symptoms tracker.
-- `~/Applications/My_Apps/Tools`: bookmark2, DrGraph, find_link, sync2, task-router-2.
-- `~/Applications/My_Apps/Media_Editor`: Tatami.
+- `~/Applications/My_Apps/Journals`: AI Journal.
+- `~/Applications/My_Apps/Tools`: DrGraph.
+- `~/Applications/My_Apps/Media_Editor`: Rating Card, Tatami.
 - `~/Applications/My_Apps/Others`: every other app.
 
 One exception: Felis goes in `~/Applications/MosaixDesign_Apps/Felis`.

@@ -24,11 +24,13 @@ When a session starts, the rules context step builds one block of text:
 3. The whole trial rules file,
    [experimental.md](../rules/experimental.md), after the entry page so the
    precedence reads in order.
-4. When the voice switch is on, the telegraph voice rule.
 
 pi runs this step as an extension in process on every request. Claude Code runs
 it once per session through the SessionStart hook, which returns the block as
-additional context. Both call the same code, so the text is the same.
+additional context. Both call the same code. pi also gets the whole voice,
+[SOUL.md](../../SOUL.md), and the whole reply style,
+[output.md](../rules/output.md), at the end: Claude Code imports both by
+itself, and pi does not expand imports.
 
 The cost is the whole entry page on every run, about 270 lines. If a token
 report ever shows that cost, trim it to the rules that actually get missed.
@@ -37,32 +39,35 @@ report ever shows that cost, trim it to the rules that actually get missed.
 
 [experimental.md](../rules/experimental.md) holds rules being tried. A rule
 lands there when the user asks, or when a session proposes it and the user says
-yes. Only the user moves a rule out: promoted into a topic file when it holds
-up, deleted when it does not. One trial rule names the agent Optimus Prime and
+yes. Each new one is its own file, which `experimental.md` imports. Only the
+user moves a rule out: promoted into its topic's folder when it holds up,
+deleted when it does not. One trial rule names the agent Optimus Prime and
 asks it, at the end of each task, for one improvement to agent1, logged in
 [self_improvement.md](../notes/self_improvement.md).
 
-## The telegraph voice
+## The one output style
 
-The voice rule (short, telegraph-style replies) lives in its own text file next
-to its switch, not in the trial rules, so turning it off never means editing a
-rules file. The switch is one small state file under
-`~/.local/state/agent1/`, shared by every harness. `/telegraph on`, `off` and
-`status` flip or show it, from the next reply on. It is off by default, also
-when the file is missing or broken. The voice changes words, never the colors,
-tables or question format.
+[output.md](../rules/output.md) sets how a reply is laid out, and
+[SOUL.md](../../SOUL.md), imported by the entry page, sets its voice.
+There is no switch and no second voice. Both load once, at session start;
+nothing repeats them on a prompt.
 
-## The "Talk like me" voice
+In Claude Code the reply painter does the layout. It shows a dim `…writing`
+line in place of each reply block while the turn runs. When the turn ends, it
+runs each block through:
 
-A trial rule in [experimental.md](../rules/experimental.md) has the agent
-answer in the user's own writing style, learned again in each session. The
-telegraph voice replaces it while its switch is on.
+1. Fix: programs repair what has one clear answer, such as a list with no
+   blank line above it (`rumdl fmt`).
+2. Lint: `rumdl check` and `panache lint` name what is left.
+3. Rewrite: a reply with a finding goes back to be written again, 2 times in
+   a row at most.
+4. Format: `panache format` wraps prose at 80 and joins lines broken early.
+   The painter wraps the cells of a wider table, and moves a URL too long for
+   its cell to a numbered line under the table.
+5. Paint and show, once.
 
-A written rule is read once, at session start, so Claude Code also repeats
-it: a hook on each prompt the user sends adds a one-paragraph reminder, of the
-telegraph voice instead while that is on. The
-hook stays silent for a command and for a prompt under 4 words, which show
-no style. pi and Codex have the written rule only.
+`agent1-paint off` turns it off. Where no painter runs, the agent wraps lines
+itself, and a check sends a wide reply back.
 
 ## When the agent stops
 

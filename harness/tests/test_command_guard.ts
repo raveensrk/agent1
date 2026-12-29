@@ -3,7 +3,10 @@
  *   node --experimental-strip-types harness/tests/test_command_guard.ts
  */
 import assert from "node:assert/strict";
-import { commandBlock, executableText, guardHit } from "../extensions/command_guard.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { attachedIn, commandBlock, executableText, guardHit, hiddenPilot, reusedScratch } from "../extensions/command_guard.ts";
 
 const BLOCKED = [
 	// the call that cost this session 111s
@@ -21,6 +24,8 @@ const BLOCKED = [
 	"timeout 30 curl https://example.com",
 	// an unbounded test run: 300s + 194s in one session
 	"cd ~/repos/Main_Quest && swift test",
+	"(swift test 2>&1 | tail -6)",
+	"(mytimeout 5 swift test)",
 	"python3 -m pytest tests/",
 	"cargo test",
 	"npm test",
@@ -39,6 +44,10 @@ const BLOCKED = [
 	"cat -A README.md",
 	"sed -n '50,62p' README.md | cat -n | cat -A",
 	"/bin/cat -vA file.txt",
+	// BSD sed eats the script as a suffix: two lost edits, 2026-12-25
+	...(process.platform === "darwin"
+		? ["sed -i 's/a/b/' f.txt", "cd x; sed -i 's/a \"q\"/b/' f.rs; git diff", "sed -i -E 's/^ (x) $/\\1/' f.md", 'sed -i "s#a#b#g" f', "sed -E -i 's/a/b/' f", "ls && sed -i '3d' f", "for f in a b; do sed -i 's/a/b/' $f; done"]
+		: []),
 	// temp files belong under ~/tmp; one redirect to /tmp failed, 2026-10-04
 	"echo hi > /tmp/notes.txt",
 	"python3 scripts/scan.py 2>/tmp/scan.err",
@@ -74,9 +83,43 @@ const BLOCKED = [
 	"himalaya gmail request POST x",
 	"cd /x && himalaya repl",
 	"osascript -e 'tell application \"Mail\" to send newMessage'",
+	// a full-screen picture shows whatever is open: private windows in the chat, twice
+	"screencapture ~/tmp/a.png",
+	"screencapture -x ~/tmp/a.png",
+	"for i in 1 2 3 4; do screencapture -x -D $i mon$i.png 2>/dev/null; done",
+	"cd ~/tmp && /usr/sbin/screencapture -x -t tiff a.tiff",
+	"timeout 10 screencapture -xD2 a.png",
+	"(screencapture -x a.png)",
+	"screencapture -c",
+	"screencapture -S -l 42 a.png",
+	"SCREEN_OK=0 screencapture -x a.png",
+	"SCREEN_OK=1 true; screencapture -x a.png",
+	// a server on a taken port: the test opened the user's own app instead
+	"python3 -m http.server 8791 --bind 127.0.0.1 -d site >server.log 2>&1 & SP=$!",
+	"cd ~/tmp/x && python3 -m http.server",
+	"D=site; (timeout 60 /usr/bin/python3 -m http.server $2 -d $D 2>log &)",
+	"cat > ~/tmp/run.sh <<'E'\n#!/usr/bin/env bash\npython3 -m http.server $2 -d site 2>server.log & srv=$!\nE\nchmod +x ~/tmp/run.sh",
 ];
 
 const ALLOWED = [
+	"SCREEN_OK=1 screencapture -x ~/tmp/a.png",
+	"for i in 1 2; do SCREEN_OK=1 screencapture -x -D $i mon$i.png; done",
+	"screencapture -o -x -l 997 a.png",
+	'screencapture -oxl "$ID" a.png',
+	"screencapture -l$ID a.png",
+	"screencapture -x -R0,0,400,300 a.png",
+	"screencapture -i a.png",
+	"screencapture -h",
+	"python3 -m http.server 0 --bind 127.0.0.1",
+	"python3 -m http.server --help",
+	"rg -n http.server scripts",
+	'pgrep -fl "python3 -m http.server"',
+	"echo python3 -m http.server 8000",
+	"cat > README.md <<'E'\npython3 -m http.server 8000\nE",
+	"~/repos/agent1/scripts/serve_dir site",
+	"man screencapture",
+	"rg -n screencapture docs",
+	"echo 'screencapture -x a.png'",
 	"himalaya message compose --to a@shop.example --save drafts",
 	"himalaya message send --help",
 	"himalaya envelope search send",
@@ -86,6 +129,15 @@ const ALLOWED = [
 	"echo 'himalaya message send'",
 	"osascript -e 'tell application \"Mail\" to get name of accounts'",
 	'rg -n "bookmarks.txt" ~/repos',
+	"sed -i '' 's/a/b/' f.txt",
+	'sed -i "" -E "s/a/b/" f.txt',
+	"sed -i.bak 's/a/b/' f.txt",
+	"sed -i .bak 's/a/b/' f.txt",
+	"sed -n '1,5p' f.txt",
+	"echo \"sed -i 's/a/b/' f\"",
+	"rg -n 'sed -i' docs",
+	"ssh build-box \"sed -i 's/a/b/' f\"",
+	["python3 - <<'E'", "sed -i 's/a/b/' f", "E"].join("\n"),
 	"grep -n foo file.txt",
 	"grep -c foo file.txt",
 	'git grep -n "pattern"',
@@ -99,6 +151,9 @@ const ALLOWED = [
 	// bounded test runs, and things that merely contain the word test
 	"timeout 180 python3 -m pytest tests/",
 	"timeout 900 swift test",
+	// bounded inside a subshell: refused twice in one session, wrongly
+	"cd tool && (timeout 55 swift test 2>&1 | tail -6); ./x",
+	"cd tool &&timeout 55 swift test",
 	"scripts/test",
 	"~/.agents/skills/todo/scripts/test",
 	"rg -n test ~/repos",
@@ -172,6 +227,29 @@ assert.match(curl?.fix ?? "", /--max-time 60/);
 assert.ok(!executableText("echo 'pytest'").includes("pytest"), "quoted spans must be dropped");
 assert.match(executableText("cat <<'EOF' > f\nbody\nEOF\nls"), /^cat <<.* > f\nls$/, "body and terminator go, the tail stays");
 assert.equal(executableText("cat <<'EOF' > f\nunclosed"), "cat <<'' > f", "an unterminated heredoc swallows the rest");
+
+// The user's own Chrome: every step goes through browse, with its card on.
+const LISTING = "### Browsers\n- shop:\n  - status: open\n  - browser-type: chrome (attached)\n- test:\n  - status: open\n  - browser-type: chrome\n";
+assert.deepEqual(attachedIn(LISTING), ["shop"]);
+const pilot = (command: string, list = LISTING) => hiddenPilot(command, () => attachedIn(list));
+for (const command of [
+	"playwright-cli -s=shop --raw snapshot > a.yml",
+	"S=shop; P(){ timeout 12 playwright-cli -s=$S --raw \"$@\"; }; P snapshot",
+	"cd x && timeout 8 playwright-cli -s=shop click e4",
+	"/opt/homebrew/bin/playwright-cli -s=$S eval 1",
+]) assert.equal(pilot(command), "bare", command);
+for (const command of [
+	"export PW_FX_MS=0; B=~/repos/agent1/skills/browser-pilot/scripts/browse; $B -s shop -w 'why' click e1",
+	"PW_FX_MS=0 ~/repos/agent1/skills/browser-pilot/scripts/browse -s shop -w 'why' find x",
+]) assert.equal(pilot(command), "quiet", command);
+for (const command of [
+	"playwright-cli list", "timeout 8 playwright-cli list | tail -3", "playwright-cli --help | head", "playwright-cli -s=shop detach --close-tabs",
+	"playwright-cli -s=test click e4", "playwright-cli open http://localhost:1 --browser=chrome", "playwright-cli click e4",
+	"PW_FX_MS=0 scripts/browse -s test -w 'why' click e1", "scripts/browse -s shop -w 'why it is done here' click e1",
+	"echo 'playwright-cli -s=shop click e1'", "rg playwright-cli docs", "cat > x <<'E'\nplaywright-cli -s=shop click e1\nE",
+	"rg 'PW_FX_MS=0' skills/browser-pilot/scripts/browse",
+]) assert.equal(pilot(command), null, command);
+assert.equal(pilot("playwright-cli -s=$S click e1", "### Browsers\n"), null, "nothing is attached");
 
 console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allowed`);
 
@@ -361,6 +439,42 @@ console.log(`command_guard ok: ${BLOCKED.length} blocked, ${ALLOWED.length} allo
 	}
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`plugin test guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}
+
+// mkdir -p joins a folder in ~/tmp that was there before the session, and the
+// cleanup at the end then takes files the session never made.
+{
+	const dir = mkdtempSync(join(tmpdir(), "guard-"));
+	for (const name of ["ts", "empty", "keep", "mine"]) mkdirSync(join(dir, name));
+	for (const name of ["ts", "keep", "mine"]) writeFileSync(join(dir, name, "a.md"), "x");
+	const before = ["empty", "gone", "keep", "ts"]; // `mine` came after the start
+	const blocked = [
+		"mkdir -p ~/tmp/ts; python3 x.py > ~/tmp/ts/t.txt",
+		"cd ~/repos/demo && mkdir -p $HOME/tmp/ts",
+		"mkdir -p ~/tmp/ts/run1",
+		"mkdir -m 700 --parents ~/tmp/new ~/tmp/ts",
+		"D=~/tmp/ts; mkdir -p $D; cd $D",
+		'D=$HOME/tmp/ts\nmkdir -p "$D"',
+		"L=~/tmp/ts && mkdir -p ${L}/out",
+	];
+	const allowed = [
+		"mkdir -p ~/tmp/mine",
+		"mkdir -p ~/tmp/new",
+		"mkdir -p ~/tmp/empty",
+		"mkdir -p ~/tmp/gone",
+		"mkdir -p ~/tmp/keep/x",
+		"mkdir -p ~/tmp",
+		"mkdir ~/tmp/ts", // fails by itself when the folder is there
+		"mkdir -p ~/repos/demo/tmp/ts",
+		"D=$(mktemp -d ~/tmp/ts.XXXX); mkdir -p $D/out",
+		"echo 'mkdir -p ~/tmp/ts'",
+		"ls ~/tmp/ts",
+		"cat > a.md <<'E'\nmkdir -p ~/tmp/ts\nE",
+	];
+	for (const command of blocked) assert.equal(reusedScratch(command, before, dir), "ts", command);
+	for (const command of allowed) assert.equal(reusedScratch(command, before, dir), null, command);
+	rmSync(dir, { recursive: true });
+	console.log(`scratch folder guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }
 
 // macOS sed has no \b: the edit matches nothing and still exits 0.

@@ -43,8 +43,7 @@ JSON on stdin and calls the same exported functions the pi extensions use:
 
 | Claude event                        | Command  | Shared pi extension       |
 | ----------------------------------- | -------- | ------------------------- |
-| `SessionStart`                      | `rules`  | rules context, telegraph  |
-| `UserPromptSubmit`                  | `voice`  | none (Claude Code only)   |
+| `SessionStart`                      | `rules`  | rules context             |
 | `PreToolUse` on Bash and Edit       | `guard`  | command guard, edit guard |
 | `PostToolUse`, `PostToolUseFailure` | `nudge`  | failure nudge             |
 | `Stop`                              | `lint`   | harness lint              |
@@ -69,10 +68,13 @@ names it; `keep/` and anything holding a `.git` never are. Jev judges each one
 scratch or not, and at 0.9 or more it goes to the Trash; with no answer it is
 kept. `tmp-list` prints the last sweeps for the all-done skill.
 
-Two more commands run from a shell: `telegraph on|off|status` flips the shared
-voice switch, and `error-list [SESSION_ID]` prints a session's errors. The rule
+One more command runs from a shell: `error-list [SESSION_ID]` prints a
+session's errors. The rule
 lives in the extension; the entry point only translates the
 event, so changing a rule changes it in both harnesses.
+
+A command that is removed joins the entry point's retired list, where it exits
+0 and does nothing: a session opened before the removal still calls it.
 
 The entry point's contract: exit 0 allows, with the hook's JSON on stdout when
 it has something to say; exit 2 blocks (guard), stderr is the reason; exit 1 is
@@ -83,8 +85,10 @@ transcript for Edit, Write and NotebookEdit tool calls. Each hook costs about
 0.1 s of startup (measured 2026-10-08).
 ## Codex
 
-Codex has no import syntax and no wiring yet; it reads its instruction file
-verbatim, so a project tells it in words to read the rules entry page. See the
+Codex gets the skills as a plugin and the hooks through its own hook file; see
+[Install and uninstall](07_install_and_uninstall.md). It has no import syntax:
+it reads its instruction file verbatim, so a project tells it in words to read
+the rules entry page. See the
 [manual](../manual/01_install.md#codex).
 
 ______________________________________________________________________

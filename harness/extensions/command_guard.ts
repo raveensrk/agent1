@@ -19,7 +19,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const GREP_NAMES = new Set(["grep", "egrep", "fgrep", "rgrep", "ggrep"]);
@@ -38,7 +38,7 @@ const RUNNERS = [
 	/\bnpm\s+(run\s+)?test\b/,
 	/\byarn\s+test\b/,
 ];
-const SHELL_BOUND = /(^|\s)timeout\s+\d+/;
+const SHELL_BOUND = /(^|[\s({;&|])timeout\s+\d+/;
 
 /**
  * COMMAND with heredoc bodies removed: a body is data, not something the shell
@@ -74,6 +74,41 @@ export function executableText(command: string): string {
 		.replace(/"[^"]*"/g, '""');
 }
 
+/**
+ * True when COMMAND runs `sed -i` with no backup suffix, as GNU sed takes it.
+ * BSD sed reads the next word as the suffix, so the script or a flag is eaten
+ * and the file is not edited. `-i ''` and `-i .bak` are right.
+ */
+export function sedInPlaceNoSuffix(command: string): boolean {
+	const text = stripHeredocs(command);
+	// Quoted text that only mentions sed is data: the command word must run.
+	if (!/(?:^|[\s;|&(/])sed\s/.test(executableText(command))) return false;
+	const script = String.raw`(?:-[A-Za-z]|['"]?(?:s([^\w\s])|\d|\$|/))`;
+	return new RegExp(String.raw`(?:^|[\n;|&(]|\bdo\s|\bthen\s)\s*(?:sudo\s+)?(?:/usr/bin/)?sed\s+(?:-[A-Za-hj-z]+\s+)*-[A-Za-hj-z]*i\s+${script}`).test(text);
+}
+
+/**
+ * The `python3 -m http.server` call in COMMAND, or null. Its fixed port may
+ * belong to another app, and its error then sits in a log. Port 0 passes: the
+ * system picks a free one. A heredoc is data unless it writes a script, one
+ * that starts with a shebang: the call that opened the wrong app was in one.
+ */
+export function fixedPortServer(command: string): string | null {
+	const scripts = [...command.matchAll(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n(#![\s\S]*?)\n\s*\2(?=\n|$)/g)].map((found) => found[3]);
+	for (const text of [command, ...scripts]) {
+		for (const raw of wordsOf(text)) {
+			const words = raw.map((word) => word.replace(/^[({]+/, "")).filter(Boolean);
+			const at = words.findIndex((word, i) => word === "-m" && words[i + 1] === "http.server");
+			if (at < 1 || !/^(?:\S*\/)?python[\d.]*$/.test(words[at - 1])) continue;
+			const leads = words.slice(0, at - 1);
+			if (!leads.every((word) => LEADS.has(word) || /^(?:nohup|env|exec|timeout|\d+[smh]?|-\w+|[A-Za-z_]\w*=.*)$/.test(word))) continue;
+			const args = words.slice(at + 2);
+			if (!args.some((word) => word === "0" || word === "-h" || word === "--help")) return "python3 -m http.server";
+		}
+	}
+	return null;
+}
+
 /** The test runner in COMMAND with no shell bound, or null. */
 function unboundedRunner(command: string): string | null {
 	const text = executableText(command);
@@ -96,6 +131,38 @@ function sharedTmpGlob(words: string[]): string | null {
 	const at = words.findIndex((word) => !LEADS.has(word));
 	if (!REMOVERS.has(words[at]?.split("/").pop() ?? "")) return null;
 	return words.slice(at + 1).find((word) => SHARED_TMP_GLOB.test(word)) ?? null;
+}
+
+/** The top-level names in DIR, or [] when it cannot be read. */
+function namesIn(dir: string): string[] {
+	try {
+		return readdirSync(dir);
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * The folder in ~/tmp that a `mkdir -p` in COMMAND would join, or null: one in
+ * BEFORE, the names there when the session started, that holds something. A
+ * variable set to the path in the same command counts. ~/tmp/keep is shared on
+ * purpose. A folder another session made since the start is not seen.
+ */
+export function reusedScratch(command: string, before: string[], dir = join(homedir(), "tmp")): string | null {
+	let text = command;
+	for (const [, name, path] of command.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)=((?:~|\$HOME|\$\{HOME\})\/tmp\/[\w.\/-]+)/g)) {
+		text = text.replace(new RegExp(`"?\\$(?:${name}\\b|\\{${name}\\})((?:/[\\w./-]+)?)"?`, "g"), (_, rest) => path + rest);
+	}
+	for (const words of wordsOf(text)) {
+		const at = words.findIndex((word) => !LEADS.has(word));
+		const args = words.slice(at + 1);
+		if (words[at]?.split("/").pop() !== "mkdir" || !args.some((word) => word === "--parents" || /^-[^-]*p/.test(word))) continue;
+		for (const word of args) {
+			const name = /^(?:~|\$HOME|\$\{HOME\}|""|\/Users\/[^/]+|\/home\/[^/]+)\/tmp\/([\w.-]+)/.exec(word)?.[1];
+			if (name && name !== "keep" && before.includes(name) && namesIn(join(dir, name)).length > 0) return name;
+		}
+	}
+	return null;
 }
 
 // Mail goes out only by the user's own hand; an agent stops at a draft.
@@ -225,6 +292,34 @@ export function openPluginTest(command: string): boolean {
 		if (flags.some((word) => /^--plugin-dir(=|$)/.test(word)) && !flags.some((word) => /^--restricted\b/.test(word))) return true;
 	}
 	return false;
+}
+
+/** screencapture's flags that take a value; the letters after one are its value. */
+const CAPTURE_VALUE_FLAGS = "BDGJTVt";
+
+/**
+ * The full-screen capture in WORDS, one simple command, or null. A window by
+ * its number (-l), a rectangle (-R) and a pick by hand (-i, -s, -w, -W) pass.
+ * So does a call that starts with SCREEN_OK=1: the user asked for the screen.
+ */
+function fullScreenCapture(words: string[]): string | null {
+	const clean = words.map((word) => word.replace(/^[({]+/, "")).filter(Boolean);
+	const at = clean.findIndex((word) => word.split("/").pop() === "screencapture");
+	const leads = clean.slice(0, at);
+	if (at === -1 || leads.includes("SCREEN_OK=1")) return null;
+	if (!leads.every((word) => DUMP_LEADS.has(word) || word === "env" || /^timeout$|^\d+[smh]?$|^[A-Za-z_]\w*=/.test(word))) return null;
+	const args = clean.slice(at + 1);
+	if (args.some((word) => word === "-h" || word === "--help")) return null;
+	let narrow = false;
+	for (const word of args) {
+		if (!/^-[A-Za-z]/.test(word)) continue;
+		for (const flag of word.slice(1)) {
+			if (flag === "S") return "screencapture -S";
+			if ("lRiswW".includes(flag)) narrow = true;
+			if (`lR${CAPTURE_VALUE_FLAGS}`.includes(flag)) break;
+		}
+	}
+	return narrow ? null : "screencapture";
 }
 
 type Hit = { name: string; measured: string; fix: string };
@@ -369,6 +464,44 @@ export function gitMvMissingParent(command: string, cwd: string): string | null 
 	return null;
 }
 
+const PILOT_FREE = new Set(["list", "close", "detach", "close-all", "kill-all", "open", "install", "install-browser", "help"]);
+
+/** The playwright-cli sessions attached to the user's own Chrome, from `playwright-cli list`. */
+export function attachedIn(listing: string): string[] {
+	return [...listing.matchAll(/^- (\S+):\n(?: {2}.*\n?)*/gm)].filter((m) => m[0].includes("(attached)")).map((m) => m[1]);
+}
+
+function attachedSessions(): string[] {
+	try {
+		return attachedIn(execFileSync("playwright-cli", ["list"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }));
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * What hides the agent's steps from the user in their own Chrome: `bare`, a page
+ * command through playwright-cli itself, or `quiet`, the card turned off. A session
+ * named by a variable counts as any that is attached. Other sessions are left alone.
+ */
+export function hiddenPilot(command: string, attached: () => string[] = attachedSessions): "bare" | "quiet" | null {
+	const text = executableText(command);
+	const mine = (session: string | undefined) => {
+		const now = attached();
+		return !session || /[$"'`]/.test(session) ? now.length > 0 : now.includes(session);
+	};
+	for (const m of text.matchAll(/(?:^|[\s;&|({])(?:[^\s;&|({]*\/)?playwright-cli((?:[ \t]+-[^\s;&|]+)*)(?:[ \t]+([^\s;&|)<>]+))?/g)) {
+		const [, flags, verb] = m;
+		if (/(^|\s)(-h|--help|--version)(\s|$)/.test(flags) || (verb && PILOT_FREE.has(verb))) continue;
+		if (!verb && !/-s=/.test(flags)) continue;
+		if (mine(flags.match(/-s=(\S+)/)?.[1] ?? "default")) return "bare";
+	}
+	if (/(^|[\s;&|({])PW_FX_MS=(0|"0"|'0')(?=[\s;&|]|$)/m.test(stripHeredocs(command)) && /\bbrowse\b/.test(stripHeredocs(command))) {
+		if (mine(text.match(/\bbrowse"?[ \t]+(?:-s|--session)[ =]?(\S+)/)?.[1])) return "quiet";
+	}
+	return null;
+}
+
 /** The command shape that would hang, or null when it is safe. */
 export function guardHit(command: string, cwd: string = process.cwd()): Hit | null {
 	if (/\bosascript\b/.test(executableText(command)) && /\bMail\b/.test(command) && /\bsend\b/i.test(command)) {
@@ -415,6 +548,43 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 			fix: [
 				"Make the parent first, in the same command:",
 				`  mkdir -p ${dirname(moved)} && git mv SRC ${moved}`,
+			].join("\n"),
+		};
+	}
+	if (process.platform === "darwin" && sedInPlaceNoSuffix(command)) {
+		return {
+			name: "sed -i with no suffix, which BSD sed does not edit with",
+			measured: "Measured 2026-12-25: two such edits in one session changed nothing, and a test run failed on one.",
+			fix: [
+				"macOS sed takes the word after -i as a backup suffix. Give it an empty one:",
+				"  sed -i '' 's/old/new/' FILE",
+				"  sed -i '' -E 's/(old)/new/' FILE",
+			].join("\n"),
+		};
+	}
+	const server = fixedPortServer(command);
+	if (server) {
+		return {
+			name: `${server} on a fixed port, which another app may already have`,
+			measured: "Seen 2026-12-26: the port was taken, the error went to a log, and a test read the user's own app instead.",
+			fix: [
+				"serve_dir picks a free port, runs the command with it in $URL, then stops:",
+				"  ~/repos/agent1/scripts/serve_dir --log ~/tmp/site.log DIR sh -c 'playwright-cli open \"$URL\"'",
+				"Or keep it running in the background and read the address it prints:",
+				"  ~/repos/agent1/scripts/serve_dir DIR > ~/tmp/url.txt &",
+			].join("\n"),
+		};
+	}
+	const hidden = hiddenPilot(command);
+	if (hidden) {
+		return {
+			name: hidden === "bare" ? "playwright-cli in the user's own Chrome, with no reason shown" : "PW_FX_MS=0 in the user's own Chrome, which hides every reason",
+			measured: "Seen 2026-12-29: 103 bare calls and 78 with the card off in one session, so the user could not see what was being done.",
+			fix: [
+				"Go through browse, which shows each step and why, and leave PW_FX_MS unset:",
+				"  B=~/repos/agent1/skills/browser-pilot/scripts/browse",
+				'  $B -s NAME -w "Reading the age, to compare it with the saved one" snapshot --filename=page.yml',
+				"playwright-cli list, close and detach may still be called by themselves.",
 			].join("\n"),
 		};
 	}
@@ -523,6 +693,20 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				fix: DRAFT_INSTEAD,
 			};
 		}
+		const screen = fullScreenCapture(words);
+		if (screen) {
+			return {
+				name: `a full-screen picture (${screen}), which can show private windows`,
+				measured: "Seen 2026-12-19 and 2026-12-26: full-screen pictures put the user's private windows in the chat.",
+				fix: [
+					"Capture only the app you are testing:",
+					"  pilot shot APP --out ~/tmp/shot.png",
+					"  screencapture -o -x -l WINDOW_ID ~/tmp/shot.png",
+					"Only when the user asked for their whole screen, in this session:",
+					"  SCREEN_OK=1 screencapture -x ~/tmp/shot.png",
+				].join("\n"),
+			};
+		}
 		const glob = sharedTmpGlob(words);
 		if (glob) {
 			return {
@@ -546,7 +730,7 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				measured: "docs/rules/README.md keeps temp files in ~/tmp, where they are found and cleaned up.",
 				fix: [
 					"Temp files go under ~/tmp, never /tmp (docs/rules/README.md):",
-					"  mkdir -p ~/tmp/review && cmd 2> ~/tmp/review/err.txt",
+					"  D=$(mktemp -d ~/tmp/review.XXXX); cmd 2> $D/err.txt",
 				].join("\n"),
 			};
 		}
@@ -567,25 +751,46 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"  timeout 180 bun test",
 				"  timeout 900 swift test",
 				"  timeout 180 pytest harness/tests/test_lint.py",
+				"A run over 60 seconds goes in the background.",
 			].join("\n"),
 		};
 	}
 	return null;
 }
 
-/** The refusal for COMMAND, or null when it may run. Shared with harness/hook.ts. */
-export function commandBlock(command: string, cwd: string = process.cwd()): string | null {
-	const hit = guardHit(command, cwd);
+/** The refusal for joining the folder NAME, which was in ~/tmp before the session. */
+function scratchHit(name: string): Hit {
+	return {
+		name: `mkdir -p joins ~/tmp/${name}, which was there before this session and holds files`,
+		measured: "Seen 2026-12-24: a session joined ~/tmp/ts this way, then moved it to the Trash with six files of another job.",
+		fix: [
+			"Make a folder of your own, and use its name from then on:",
+			`  D=$(mktemp -d ~/tmp/${name}.XXXX); echo $D`,
+			"To work in the old folder on purpose, leave the mkdir out: it is there already.",
+		].join("\n"),
+	};
+}
+
+/**
+ * The refusal for COMMAND, or null when it may run. Shared with harness/hook.ts.
+ * BEFORE holds the names in ~/tmp when the session started, where that is known.
+ */
+export function commandBlock(command: string, cwd: string = process.cwd(), before: string[] = []): string | null {
+	const reused = reusedScratch(command, before);
+	const hit = guardHit(command, cwd) ?? (reused ? scratchHit(reused) : null);
 	if (!hit) return null;
 	return `Blocked: ${hit.name}. ${hit.measured}\n${hit.fix}`;
 }
 
 export default function (pi: ExtensionAPI) {
+	// Kept across /reload, or a folder this session made would look like an old one.
+	const kept = globalThis as { agent1TmpBefore?: string[] };
+	const before = (kept.agent1TmpBefore ??= namesIn(join(homedir(), "tmp")));
 	pi.on("tool_call", (event) => {
 		if (event.toolName !== "bash") return;
 		const command = (event.input as { command?: unknown }).command;
 		if (typeof command !== "string") return;
-		const reason = commandBlock(command);
+		const reason = commandBlock(command, process.cwd(), before);
 		if (reason) return { block: true, reason };
 	});
 }

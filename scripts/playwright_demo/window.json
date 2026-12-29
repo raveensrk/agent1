@@ -1,0 +1,6 @@
+{
+	"browser": {
+		"launchOptions": { "args": ["--window-size=1440,980"] },
+		"contextOptions": { "colorScheme": "dark" }
+	}
+}

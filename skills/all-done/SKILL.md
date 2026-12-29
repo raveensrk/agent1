@@ -29,7 +29,7 @@ Run all nine. Each ends as `ok` or as loose ends.
    session started; a tab is its own only by an ID or label it recorded.
 3. Leftover files - temp files, backups, scratch copies (`hook.ts tmp-list`
    shows past sweeps), what it moved to the Trash or meant to remove (old
-   apps, data copies, remote leftovers): search for them by name.
+   apps, data copies, remote leftovers): search by name, look inside to be sure.
 4. Unverified work - said done but never checked: tests not run, a view
    never looked at, a step skipped.
 5. Dropped requests - asked for in the chat or promised for later, and not done.
@@ -41,6 +41,7 @@ Run all nine. Each ends as `ok` or as loose ends.
 9. Errors - run `~/repos/agent1/harness/hook.ts error-list`; judge each as
    real (changed the outcome or needs a fix), harmless or unclear. Real and
    unclear are loose ends; the detail reads `6 recorded, 5 harmless`.
+   An error behind a question the user has since settled is harmless.
 
 ## 3. Show
 
@@ -48,7 +49,7 @@ Print one table, a row for each check: check, `ok` or the count, one line of
 detail. Then the loose ends, numbered, worst first: lost work, then things
 still running, then the rest.
 
-Nothing loose: say `[All done - safe to exit.]{.go}` Go to step 6.
+Nothing loose: say `✅ All done - safe to exit.` Go to step 6.
 
 Otherwise ask in plain text: the fixes as a numbered list, and the user
 replies with the numbers to fix. Each line:
@@ -74,11 +75,10 @@ that is its rule, not a loose end. On a no, they stay listed as `left open`.
 
 Print the table again, then one line:
 
-- `[All done - safe to exit.]{.go}` - nothing loose.
-- `[Safe to exit - N saved as tasks.]{.go}` - the rest is in the task list.
-- `Not safe to exit - N left open.` - then name each one.
+- `✅ All done - safe to exit.` - nothing loose.
+- `✅ Safe to exit - N saved as tasks.` - the rest is in the task list.
+- `❌ Not safe to exit - N left open.` - then name each one.
 
-`{.go}` draws bold black on green; with no painter, write the line plain.
 Offer nothing more. Then go to step 7.
 
 ## 7. Improve this skill

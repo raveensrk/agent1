@@ -29,8 +29,8 @@ question, load every `@` import recursively:
    ("Output too large", "Preview", truncated), open the full file
    before going on.
 5. Only after that, begin the task.
-6. Open your first reply in the session with a startup summary, this
-   shape:
+6. Open your first reply in the session with a startup summary, all of it
+   in one `text` code block, in this shape:
 
    ```text
    ✅ Startup: 34/34 files read

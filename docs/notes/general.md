@@ -15,6 +15,7 @@ Ai agents read epub better than pdf. Mobi file format is worst.
 - `/simplify`
 - `/loop`
 - `/workflows` - Multi-Agent workflows / Dynamic workflows in claude
+- `Ctrl-R` - Reverse search all prompts in session. Just like bash.
 
 ## Notes
 

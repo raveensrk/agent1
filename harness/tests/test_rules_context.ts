@@ -3,10 +3,10 @@
  *   node --experimental-strip-types harness/tests/test_rules_context.ts
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { rulesSection } from "../extensions/rules_context.ts";
+import rulesContext, { outputSection, rulesSection, soulSection, trialRules } from "../extensions/rules_context.ts";
 
 const section = rulesSection("# Common\n\n## Working style\n\n- be precise\n");
 assert.match(section, /^## Rules \(loaded from ~\/repos\/agent1\/docs\/rules\/README\.md\)/);
@@ -37,6 +37,17 @@ assert.ok(!both.endsWith("\n\n"), "the section must not end on a blank line");
 assert.ok(!rulesSection("# Common\n", undefined, "").includes("Experimental rules"));
 assert.ok(!rulesSection("# Common\n", undefined, "  \n").includes("Experimental rules"));
 
+// each new trial rule is its own file, read after experimental.md in the order it imports them
+const room = mkdtempSync(join(tmpdir(), "trial-"));
+writeFileSync(join(room, "experimental.md"), "old rules\n");
+assert.equal(trialRules(join(room, "experimental.md")), "old rules", "no folder is no error");
+mkdirSync(join(room, "experimental"));
+const imports = "old rules\n\n@experimental/say_hello.md\n@experimental/1.md\n@experimental/gone.md";
+writeFileSync(join(room, "experimental.md"), `${imports}\n`);
+for (const name of ["1.md", "say_hello.md", "draft.md"]) writeFileSync(join(room, "experimental", name), `rule ${name}\n`);
+assert.equal(trialRules(join(room, "experimental.md")), `${imports}\n\nrule say_hello.md\n\nrule 1.md`);
+rmSync(room, { recursive: true });
+
 // the file this reads in a real session is the canonical rules file
 const common = readFileSync(join(homedir(), "repos/agent1/docs/rules/README.md"), "utf8");
 const real = rulesSection(common);
@@ -48,6 +59,20 @@ assert.ok(
 	real.split("\n").length > commonLines,
 	`expected the whole file (${commonLines} lines) plus the topic list, got ${real.split("\n").length} lines`,
 );
+
+// pi gets the reply style whole, after the rules; a missing file adds nothing
+assert.equal(outputSection(""), "");
+const style = readFileSync(join(homedir(), "repos/agent1/docs/rules/output.md"), "utf8").trim();
+let start: ((event: { systemPrompt: string }) => { systemPrompt: string }) | undefined;
+rulesContext({ on: (_: string, handler: typeof start) => (start = handler) } as never);
+const prompt = start!({ systemPrompt: "BASE" }).systemPrompt;
+assert.ok(prompt.startsWith("BASE\n\n## Rules (loaded from"), "the rules append to the prompt");
+assert.ok(prompt.endsWith(style), "the reply style arrives whole, last");
+
+// docs/rules/README.md imports SOUL.md, which pi does not expand, so pi gets it whole and once
+assert.equal(soulSection(""), "");
+const soul = readFileSync(join(homedir(), "repos/agent1/SOUL.md"), "utf8").trim();
+assert.equal(prompt.split(soul).length, 2, "the voice arrives whole, once");
 
 // the naming rules are switched off, so nothing offers them
 assert.doesNotMatch(real, /naming\.md/);

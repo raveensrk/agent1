@@ -86,13 +86,22 @@ never as a clean run.
 ## Guards
 
 A guard refuses a tool call before it runs, where the lint reacts after the
-files are written. Three guards exist:
+files are written. Four guards exist:
 
 - **The command guard** refuses commands that hang, both measured. One
   recursive grep over `~/repos` ran 111 s of a 137 s session (17 GB, 169,203
   files) and was aborted, while ripgrep answered in 2.6 s. And the shell
   history held 9 `curl ... | sh` installs with no time limit, where a dead host
   blocks forever.
+  It also refuses a `mkdir -p` that joins a folder in `~/tmp` from before the
+  session, and prints the `mktemp -d` form: one session joined such a folder and
+  later moved it to the Trash with six files of another job. It knows the
+  folders from the session's start in Claude Code and pi, not in Codex, and
+  does not see one that another session made since.
+  It refuses a Python file server on a fixed port too, and names `serve_dir`,
+  which picks a free one: another app had the port once, the error went to a
+  log, and a test read the user's own app. A script file that starts such a
+  server is not seen, only the command that writes it.
 - **The edit guard** refuses an edit whose old text is not in the file exactly
   once. In one measured session 3 of 54 edits failed that way, one aborting a
   whole batch. The refusal prints the nearest text with line numbers, which is
@@ -107,6 +116,12 @@ files are written. Three guards exist:
   call blocks when the tree no longer matches what this session left after its
   last call. It blocks once per tree per session and prints the worktree
   command; the repeated call passes, since the changes may be the user's own.
+- **The rule gate** refuses an edit that puts new rule text in a rule file
+  before the user said yes to that exact text. A rule is judged as a draft
+  first, and the approved text is noted; the gate compares the two. A typo
+  fix, a new wrap and a rule moved word for word pass. A change made through
+  the shell is caught at commit instead ([Git hooks](05_git_hooks.md)). It
+  stops an agent that forgets, not one that cheats.
 
 A guard message always carries the replacement command, for the same reason a
 check message carries its fix. A guard can also be written once in any language

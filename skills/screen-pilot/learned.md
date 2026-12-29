@@ -38,6 +38,11 @@ Read before every run. Rules for writing here are in
 - 2026-12-21: a tall window moved into a bottom cell was cut at the
   screen's bottom edge and kept that height. Setting the size before the
   move as well fixed it.
+- 2026-12-27: `grid` filled all five presets exactly on both of two displays,
+  with TextEdit, Script Editor, Dictionary and Preview.
+- 2026-12-27: opening apps adds Dock icons, which can shrink the Dock and move
+  the usable edge (7 points here). Run `pilot screens` again after the
+  apps are open, before judging a frame.
 
 ## Terminal (Rex, Claude Code)
 
@@ -49,6 +54,8 @@ Read before every run. Rules for writing here are in
 
 ## Freeform
 
+- 2026-12-24: `File>Delete` is off while a board is open. Go back to the
+  list of boards, click yours, check it in a `shot`, then delete.
 - 2026-12-22: this Freeform no longer puts canvas shapes in the tree:
   `pilot tree` shows no `AXLayoutItem`, so every 2026-12-05 line below
   that reads, sets or acts on a shape fails. Insert still works
@@ -118,6 +125,28 @@ Read before every run. Rules for writing here are in
   confirm it.
 - 2026-12-05: a rocket of 6 shapes with 3 rotations takes 53 steps and
   9.8 s.
+
+## Gramps
+
+- 2026-12-28: a GTK app: `pilot tree` shows only the title bar, so click
+  by points from a `pilot shot`. The macOS menu bar works with `pilot
+  menu`, such as `menu Gramps "Add>Family"`.
+- 2026-12-28: a dialog can open 32 points higher the second time; read its
+  frame with `pilot windows Gramps` before clicking in it.
+- 2026-12-28: the people picker sorts unlike the main list; select by the
+  ID column and check it in a `shot` before OK. Each picked child then
+  opens a Child Reference Editor that needs its own OK.
+- 2026-12-28: read a save back from `sqlite.db` in the tree's folder with
+  `sqlite3 -readonly`, column `json_data`.
+
+- 2026-12-28: many people at once: write a CSV and use `Family
+  Trees>Import...` (it clears the undo history, so back up first). IDs in
+  brackets, such as `[I0002]`, attach to people already in the tree.
+- 2026-12-28: in its file chooser, click a row, then `key control+l` opens
+  the path field; typing `/` starts a search instead.
+- 2026-12-28: on the command line, `-O TREE -i FILE` alone imports but did
+  not exit; add `-a tool -p name=check` and it checks the tree and exits.
+  `GRAMPSHOME` points it at a sandbox.
 
 ## iPhone Simulator
 

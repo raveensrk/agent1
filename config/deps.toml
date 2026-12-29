@@ -160,6 +160,14 @@ macos = ["npm:@mermaid-js/mermaid-cli"]
 ubuntu = ["npm:@mermaid-js/mermaid-cli"]
 
 [[dep]]
+name = "playwright-cli"
+check = "playwright-cli"
+required = false
+feature = "drives a browser from the terminal, with each action drawn"
+macos = ["npm:@playwright/cli"]
+ubuntu = ["npm:@playwright/cli"]
+
+[[dep]]
 name = "graphviz"
 check = "dot"
 required = false

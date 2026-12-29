@@ -1,5 +1,5 @@
 ---
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-25
 ---
 
 # Start here
@@ -27,7 +27,6 @@ Loaded at session start as `@` imports:
 
 - @experimental.md - live trial rules; a keeper moves
   into a file here, the rest are deleted
-  `task-router-2 skill install` installs it.
 - @git.md - commits and pull requests
 - @jobs.md - ETA rules for long-running jobs
 - @harness.md - checks over prose, deterministic first, guards that
@@ -39,8 +38,10 @@ Loaded at session start as `@` imports:
   card
 - @scripts.md - executable, line-1 shebang, installed interpreter
 - @svg.md - lint every SVG you write, render it when looks matter
-- @color_spans.md - coloring replies: status forms, color spans and divs,
-  true color, nesting
+- @output.md - how every reply looks and sounds: voice, length, layout,
+  status, questions
+- @../../SOUL.md - the voice for your replies to me, from
+  <https://docs.openclaw.ai/concepts/soul>
 - @~/repos/agent2/AGENTS.md - only if the file exists
 - @working_style.md
 - @tools.md - repo layout, tool configs, the tool list
@@ -92,4 +93,4 @@ Opt-in, loaded only by a repo whose `AGENTS.md` imports it:
 
 Use these cli programs and use when appropriate. Depend on these cli programs to Read, Write and Edit text. Try to avoid hand editing text if a cli program is available for that task.
 
-- `task-router-2`
+- `task-router-2` - tasks; `task-router-2 skill install` installs its skill.

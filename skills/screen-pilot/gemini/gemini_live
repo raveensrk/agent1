@@ -5,10 +5,10 @@
 # ///
 """Stream the Mac's screen to the Gemini Live API and print what it says.
 
-Takes a screenshot of every display once a second (screencapture, with
-the displays' rectangle from `pilot screens`), shrinks it to 3840 px
-(sips), and sends it as a JPEG frame over one Live session. Gemini answers
-in audio; the script prints the audio's text transcript only. Type a
+Takes a screenshot of every display once a second with `pilot shot`, which
+leaves out pilot's yellow marks (screencapture when pilot is missing),
+shrinks it to 3840 px (sips), and sends it as a JPEG frame over one Live
+session. Gemini answers in audio; the script prints the audio's text transcript only. Type a
 question and press enter to ask about the screen; Ctrl-C quits. With
 --narrate SECS it also says, every SECS seconds, what you did since.
 --serve keeps one session for many questions: one request in the daily
@@ -20,7 +20,7 @@ permission for the terminal. Free-tier data may be used by Google.
 Environment:
   GEMINI_API_KEY   API key, required
 Files written:
-  a temporary JPEG per frame, deleted right after it is sent
+  a temporary PNG and JPEG per frame, deleted right after it is sent
 Help:
   -h, --help short help; help long help
 Exit codes:
@@ -112,19 +112,18 @@ RECT = None
 
 
 def grab(size):
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
-        path = f.name
-    try:
-        cmd = ["screencapture", "-x", "-t", "jpg"]
-        if RECT:
-            cmd += ["-R", RECT]
-        subprocess.run(cmd + [path], check=True)
-        subprocess.run(["sips", "-Z", str(size), path],
-                       check=True, capture_output=True)
-        with open(path, "rb") as f:
+    """One JPEG of the screen. `pilot shot` leaves out pilot's own yellow
+    marks; screencapture is the way without pilot, main display only."""
+    with tempfile.TemporaryDirectory() as d:
+        png, jpg = f"{d}/a.png", f"{d}/a.jpg"
+        cmd = (["pilot", "shot", "--rect", RECT, "--full",
+                "--out", png] if RECT
+               else ["screencapture", "-x", png])
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["sips", "-s", "format", "jpeg", "-Z", str(size), png,
+                        "--out", jpg], check=True, capture_output=True)
+        with open(jpg, "rb") as f:
             return f.read()
-    finally:
-        os.unlink(path)
 
 
 async def send_frames(session, types, args):

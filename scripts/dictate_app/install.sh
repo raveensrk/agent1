@@ -40,5 +40,6 @@ rm -rf "$build"
 id=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')
 codesign --force --sign "${DICTATE_SIGN_ID:-${id:--}}" "$app"
 pkill -x Dictate || true
+for _ in {1..50}; do pgrep -x Dictate >/dev/null || break; sleep 0.1; done # open fails while the old one still closes
 open "$app"
 echo "installed: $app"

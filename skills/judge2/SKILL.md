@@ -43,30 +43,72 @@ Read the input first, then pick 3 to 6 factors that fit it.
 
 Where to start, by kind of input. Add, drop or change as the input needs:
 
-| Input              | Factors to start from                               |
-| ------------------ | --------------------------------------------------- |
-| Code               | Correctness, Performance, Code quality, Ease of use |
-| A CLI program      | Invocation, Streams, Output, Robustness, Speed,     |
-|                    | Code quality: [A CLI program](#a-cli-program)       |
-| A screen or its UI | Appearance, Ease of use, Performance                |
-| A document         | Clarity, Correctness, Completeness                  |
-| A plan             | Clarity, Completeness, Risk                         |
+- Code
+    - Correctness
+    - Performance
+    - Code quality
+    - Ease of use
+- [A CLI program](#a-cli-program)
+    - Invocation
+    - Streams
+    - Output
+    - Robustness
+    - Speed
+    - Code quality
+- A screen or its UI
+    - Appearance
+    - Ease of use
+    - Performance
+- A document or prose
+    - Clarity
+    - Correctness
+    - Completeness
+- A plan
+    - Clarity
+    - Completeness
+    - Risk
+    - Correctness
+- [A rule](#a-rule)
+    - Clarity: only one way to read it
+    - Scope: says when it applies, when it does not, and the exceptions
+    - Consistency: does not clash with another rule or repeat one
+    - Checkability: easy to tell if it was followed
+    - Simplicity: short, simple words, few steps, correct spelling and
+      grammar
 
 ### A CLI program
 
 The input is a CLI program when it is a runnable that takes arguments, or
-the user says CLI. It gets the 6 factors in its row: Correctness folds into
-Invocation and Performance into Speed.
+the user says CLI. It gets the 6 factors listed for it: Correctness folds
+into Invocation and Performance into Speed.
 
-| Factor     | Covers                                                    |
-| ---------- | --------------------------------------------------------- |
-| Invocation | help calls, bare calls, flags, unknown subcommands, exit  |
-|            | codes, `prog: message` errors                             |
-| Streams    | stdin, stdout for data and stderr for the rest, pipes,    |
-|            | redirection, SIGPIPE                                      |
-| Output     | colors only on a TTY, `NO_COLOR`, `--json`, width         |
-| Robustness | Ctrl-C, no hang on an open stdin, `--dry-run`, Unicode    |
-| Speed      | median wall time over 5 runs on the sandbox               |
+What each factor covers:
+
+- Invocation
+    - help calls
+    - bare calls
+    - flags
+    - unknown subcommands
+    - exit codes
+    - `prog: message` errors
+- Streams
+    - stdin
+    - stdout for data and stderr for the rest
+    - pipes
+    - redirection
+    - SIGPIPE
+- Output
+    - colors only on a TTY
+    - `NO_COLOR`
+    - `--json`
+    - width
+- Robustness
+    - Ctrl-C
+    - no hang on an open stdin
+    - `--dry-run`
+    - Unicode
+- Speed
+    - median wall time over 5 runs on the sandbox
 
 Speed: `-h` and bare calls at 100 ms or less score 10, at 500 ms or less
 7, over 1 s 4 or less. A call that does real work is judged by what it
@@ -78,6 +120,34 @@ subcommand, a `--stream` call that prints data and a `--stdin` call that
 reads it, then map each check line to its factor. Its `help` says what
 each check means. Its TTY check opens and closes its own Rex window, else
 tmux; with neither, Output's TTY half is `not measured`.
+
+### A rule
+
+First find the rule's type, and name it in the report with one line of why:
+
+- Deterministic: a program can decide if it was followed, with the same
+  answer every time. Example: "Max 80 columns". It must be a check in code:
+  a harness check or a lint.
+- Non-deterministic: it needs judgement. Example: "Use simple language". It
+  must be a written rule.
+
+A file with many rules gets a type for each rule. A rule that mixes both is
+split, and each part gets its own type.
+
+A rule in the wrong place is a gap against Checkability:
+
+- Deterministic, with no check: the fix names the check to write. Search
+  [harness/checks](../../harness/checks) and the linters
+  [lint.py](../../harness/lint.py) runs first, as one may exist.
+- Deterministic, with a check: the fix cuts the written rule, unless it says
+  something the check cannot.
+- Non-deterministic, but a check fakes it, such as with a regex: the fix
+  removes the check and keeps the written rule.
+
+[harness.md](../../docs/rules/harness.md) has the reasons, and the
+[determinize](../determinize/SKILL.md) skill does the move. To write or
+change a rule, use [rule-creator](../rule-creator/SKILL.md), which calls this
+skill.
 
 ## Proof
 

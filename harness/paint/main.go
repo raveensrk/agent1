@@ -558,28 +558,29 @@ func (item *heldItem) front(open []string, blank bool) string {
 var drawnItem = regexp.MustCompile(`^\s*(?:[•◦]|\d+[.)]|[A-Z][.)])\s*$`)
 
 // bars is what stands in front of a line inside the open blocks, outermost
-// first: one bar for each quote and each code or math block, after its indent.
+// first: one bar for each quote and each math block, after its indent. A code
+// block gets its indent and no bar, so its text copies clean off the screen.
 // A div's fences are hidden, so it gets one too, the innermost div's only, and
 // none on a blank line; a color div colors its text instead.
 func bars(open []string, blank bool) string {
 	var b strings.Builder
 	div := ""
 	for _, line := range open {
-		bar := ""
+		bar, code := "", false
 		switch top := strings.TrimSpace(line); {
 		case top == quoteOpen:
 			bar = "\x1b[38;2;135;175;255m│\x1b[0m "
 		case top == "$$":
-			bar = "\x1b[38;2;215;135;255m┋\x1b[0m " // dotted, unlike code's
+			bar = "\x1b[38;2;215;135;255m┋\x1b[0m " // dotted
 		case !strings.HasPrefix(top, ":"):
-			bar = "\x1b[38;2;95;135;95m┃\x1b[0m "
+			code = true
 		case divHex(top) == "":
 			div = "\x1b[38;2;" + divColor(top) + "m│\x1b[0m "
 			if divColor(top) == divGrey { // a div of no status: dashed, unlike a quote's
 				div = strings.Replace(div, "│", "┆", 1)
 			}
 		}
-		if bar != "" {
+		if bar != "" || code {
 			b.WriteString(div + indentOf(line) + bar)
 			div = ""
 		}

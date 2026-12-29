@@ -1,7 +1,7 @@
 /**
  * reply_width: a reply's lines stay within LIMIT characters.
  *
- * The rule is in docs/rules/experimental.md. As prose alone it did not hold:
+ * The rule is in docs/rules/output.md. As prose alone it did not hold:
  * on 08 Dec 2026 two fresh agents read it and wrote lines up to 613
  * characters wide. This check measures the reply when it ends and sends a
  * wide one back with the lines to fix.

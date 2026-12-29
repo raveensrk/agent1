@@ -67,6 +67,7 @@ Failed calls of this session only, fixed now. No interview, no research.
 ```sh
 python3 SKILL_DIR/scripts/session_text.py
 python3 SKILL_DIR/scripts/analyze_commands.py --session
+python3 SKILL_DIR/scripts/analyze_commands.py --timeline
 ```
 
 The first prints `[user]`, `[assistant]` and `[tool name]` lines: read all of
@@ -75,6 +76,17 @@ not an impression: the wall clock, the tool time, every call over five
 seconds, the aborted and failed ones, repeated calls, and hang-prone command
 shapes with the fix. A call over five seconds is a finding; a call over sixty,
 or one the user aborted, is the first row of the report.
+
+The third lists each step in order, thinking and writing included. Read the
+[time-sinks](../time-sinks/SKILL.md) skill and follow its sections 2 and 3:
+group the steps into activities, then let the script add them up and rank them.
+Never skip this, however short the session: section 7 opens with that list.
+
+```sh
+python3 SKILL_DIR/scripts/analyze_commands.py --activities GROUPS_FILE
+```
+
+Skip that skill's own question: section 8 asks about its rows once.
 
 Both find the current session by themselves in Claude Code, pi and Codex. To
 read another one: `--path FILE` for the first, `--session FILE` for the second.
@@ -103,7 +115,7 @@ Read the transcript for:
 - What failed: each failure, its root cause, and why.
 - What passed: each success, and why it worked, so it can be repeated.
 - Inefficiencies: wasted steps, slow commands, redundant reads, retries, timed
-  by the script and not judged by feel.
+  by the script and not judged by feel. Start from the time-sinks list.
 - Gotchas: non-obvious environment, tool or format traps.
 - Conversation: unclear questions, buried answers, wrong assumptions, missing
   confirmation before risky steps.
@@ -230,7 +242,10 @@ goes into a query.
 Keep them in chat. Write a file only when the user asks for one, as
 `~/tmp/session_review_<YYYY-MM-DD>.md`.
 
-A numbered list, highest impact first, one entry per finding:
+First the ranked list of activities from section 1, each with its time, why it
+was slow and a faster way.
+
+Then a numbered list, highest impact first, one entry per finding:
 
 ```text
 1. **High:** <finding>
@@ -253,29 +268,17 @@ that asks ten questions costs more than its findings save.
 
 ## 9. Pick the target
 
-A path the user passed wins. Otherwise offer the ones that exist, each with one
-line on what it covers:
-
-1. The project's `docs/rules/`, or its `AGENTS.md` when it has none: true only
-   in this project.
-2. `~/repos/agent1/docs/rules/experimental.md`: a new rule on trial,
-   everywhere.
-3. The topic file in `~/repos/agent1/docs/rules/`: a correction to a rule that
-   is already there.
-4. `~/repos/agent2/AGENTS.md`: private, or true only on the user's machines.
-
-Never a file only one harness reads (`~/.claude/CLAUDE.md`,
-`~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`): the others would miss the rule,
-and an install overwrites it. `CLAUDE.md` in a project only points to
-`AGENTS.md`.
+Each rule takes the steps of [rule-creator](../rule-creator/SKILL.md), which
+also says [where a rule goes](../rule-creator/SKILL.md#where-it-goes). A path
+the user passed wins. Otherwise offer the files that fit, each with one line on
+what it covers.
 
 Read the chosen file in full before editing.
 
 ## 10. Merge
 
-- Search every rule file for the same rule first (`rg -i`). One exists: change
-  it instead of adding a second.
-- Fit each rule into an existing section and match the file's voice, heading
+- In a `docs/rules/` folder a new rule is its own file. Anywhere else, fit
+  each rule into an existing section and match the file's voice, heading
   depth and punctuation. A new section is named after the topic, not the
   session.
 - Never reword, reorder or delete other content. A rule a check has taken over
@@ -285,11 +288,13 @@ Read the chosen file in full before editing.
 
 ## 11. Approve, then write
 
-1. Copy the target to `~/tmp/review/` and make every edit on the copy.
+1. Copy the target to a new folder, `mktemp -d ~/tmp/review.XXXX`, and make
+   every edit on the copy.
 2. Show `diff -u TARGET COPY`. Check first that it holds every intended edit.
 3. Wait for an explicit yes.
-4. Make the same edits to the real file, re-read the changed parts, and lint
-   them.
+4. Run `rule_gate approve` with each rule's final text, as rule-creator says.
+   Then make the same edits to the real file, re-read the changed parts, and
+   lint them.
 5. Commit as [git.md](../../docs/rules/git.md) says, with the reason for the
    rule in the message. Never push.
 
@@ -305,11 +310,10 @@ only in chat.
 When every item has its outcome, end the reply with this line, alone:
 
 ```markdown
-[Learned from session - safe to exit]{.go}
+✅ Learned from session - safe to exit
 ```
 
-An item still open: no such line; name what is open instead. With no
-painter (pi, Codex, painter off), write the words plain.
+An item still open: no such line; name what is open instead.
 
 ## Improve this skill
 

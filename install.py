@@ -20,6 +20,9 @@
           the old ~/dot/config/ paths are dropped.
   theme   the powerline footer theme is copied where pi-powerline-footer
           reads it.
+  playwright  config/playwright/cli.config.json is copied to
+          ~/.playwright, so playwright-cli loads effects.js from this repo:
+          it draws each action in a visible browser window.
   builds  scripts/ai_model_bench_report_go, skills/screen-pilot/tool
           (pilot) and harness/paint (agent1-paint, the reply painter) are
           built into ~/.local/bin. A missing toolchain skips that build.
@@ -73,6 +76,7 @@ COPIES = [
     ("config/agents/home_AGENTS.md", "~/AGENTS.md", "~"),
     ("config/pi/extensions/powerline-footer/theme.json",
      "~/.pi/agent/extensions/powerline-footer/theme.json", "~/.pi"),
+    ("config/playwright/cli.config.json", "~/.playwright/cli.config.json", "~"),
     ("scripts/agent1-features", "~/.local/bin/agent1-features", "~/.local"),
     ("scripts/agent1-jev", "~/.local/bin/agent1-jev", "~/.local"),
 ]

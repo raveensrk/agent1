@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Usage: playwright_demo [-h|--help|help]
+# Play the playwright-cli page actions on a made-up tea shop, in a visible
+# Chrome window with an empty profile, and record them as a video.
+# Options: -h, --help short help; help long help.
+# Example: PW_FX_MS=1200 playwright_demo
+#
+# It shows the effects that config/playwright/effects.js draws; ./install.py
+# installs them. Without them the actions still play, with nothing drawn. Prints
+# each command with its result and takes about 2 minutes. Do not click in the
+# window while it runs. window.json opens Chrome as wide as the page: a page made
+# wider than its window with `resize` is cut off after a tab switch.
+# Reads: site/, gift_card.txt and window.json beside this script. Serves site/ on
+# 127.0.0.1:8792 while it runs.
+# Writes: ~/tmp/playwright_demo/ (demo.webm, page.png, board.png, page.pdf, logs).
+# Env: PW_FX_MS, pointer travel time in ms (default 600 here).
+# Exit: 0 when every step worked, 1 when one failed.
+
+case "${1:-}" in -h|--help) sed -n '2,/^#$/s/^# \{0,1\}//p' "$0"; exit 0;; help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 0;; esac
+here=$(cd "$(dirname "$0")" && pwd -P); out=$HOME/tmp/playwright_demo
+mkdir -p "$out" && cd "$out" || exit 1
+export PW_FX_MS=${PW_FX_MS:-600}; U=http://127.0.0.1:8792; bad=0 n=0
+python3 -m http.server 8792 --bind 127.0.0.1 -d "$here/site" >server.log 2>&1 & srv=$!
+trap 'playwright-cli -s=shop close >/dev/null 2>&1; kill $srv 2>/dev/null' EXIT
+sleep 0.7
+kill -0 $srv 2>/dev/null || { echo "playwright_demo: port 8792 is taken: close what uses it, see lsof -nP -iTCP:8792" >&2; exit 1; }
+p() { n=$((n+1)); if timeout 25 playwright-cli -s=shop "$@" >last.txt 2>&1 && ! grep -q '^### Error' last.txt; then echo "ok   $*"; else bad=$((bad+1)); echo "FAIL $*"; sed -n 1,8p last.txt; fi; }
+raw() { timeout 25 playwright-cli -s=shop --raw eval "$1"; }
+want() { got=$(raw "$1"); if [ "$got" = "$2" ]; then echo "     check: $got"; else bad=$((bad+1)); echo "FAIL check: $got, wanted $2"; fi; }
+part() { echo; echo "== $1"; playwright-cli -s=shop video-chapter "$1" --description="$2" --duration=1300 >/dev/null 2>&1; sleep 0.2; }
+at() { read -r X Y < <(raw "(()=>{const r=document.querySelector('$1').getBoundingClientRect();return Math.round(r.x)+' '+Math.round(r.y)})()" | tr -d '"'); }
+
+p open $U/index.html --browser=chrome --headed --config="$here/window.json"
+p video-start demo.webm --fps=30 --size=1440x892
+
+part "1. Look around" "hover, move, scroll"
+p hover "#menu button"; p click "#m2"
+p mousemove 720 520; p mousewheel 0 500; p mousewheel 0 -500
+
+part "2. Find a tea" "fill, press, select, check, double-click, right-click"
+p fill "#q" "a" --submit; p fill "#q" "" --submit
+p select "#sort" low; p check "#organic"; p uncheck "#organic"
+p dblclick "#g0 h3"; p click "#g3" right; p click "#fav"
+p click "#g0 .add"; p click "#g5 .add"
+want "document.querySelector('#cart').textContent" '"Cart 2"'
+
+part "3. Check out" "type, hidden PIN, radio, slider keys, upload, drop, download"
+p click "#name"; p type "Asha Demo"; p press Backspace; p press o
+p fill "#pin" "4821"; p select "#city" Kochi; p check "#fast"; p uncheck "#gift"
+p click "#sweet"; p press ArrowRight; p press ArrowRight
+p click "#file"; p upload "$here/gift_card.txt"; p drop "#zone" --path="$here/gift_card.txt"
+p click "#pay"
+want "document.querySelector('#receipt').textContent" '"Order for Asha Demo, Kochi, Express, sweetness 7, gift wrap off"'
+rm -f .playwright-cli/receipt*.txt; p click "#save_receipt"; sleep 1.2
+if grep -q "Order for Asha Demo" .playwright-cli/receipt.txt; then echo "     check: receipt.txt saved"; else bad=$((bad+1)); echo "FAIL check: no receipt.txt"; fi
+
+part "4. Pack orders" "drag and drop"
+p drag "#j1" "#doing"; p drag "#j3" "#done"
+want "document.querySelector('#j3').parentNode.id+' '+document.querySelector('#j1').parentNode.id" '"done doing"'
+
+part "5. Draw a label" "mouse down, move, up"
+raw "document.querySelector('#studio').scrollIntoView({block:'center'})" >/dev/null; at "#pad"
+p mousemove $((X+200)) $((Y+230)); p mousedown; p mousemove $((X+420)) $((Y+60)); p mousemove $((X+640)) $((Y+230)); p mousemove $((X+200)) $((Y+230)); p mouseup
+want "document.querySelector('#padv').textContent" '"1 stroke drawn"'
+
+part "6. Orders" "sort, scroll inside a list"
+p click "#byamt"; p hover "#list"; p mousewheel 0 400
+want "document.querySelector('#list').scrollTop>0" true
+
+part "7. Answer questions" "alert, confirm, prompt, pop-up, frame, held keys"
+p click "#alert"; sleep 0.8; p dialog-accept
+p click "#confirm"; sleep 0.8; p dialog-dismiss; want "document.querySelector('#said').textContent" '"Cart kept"'
+p click "#prompt"; sleep 0.8; p dialog-accept "TEA10"; want "document.querySelector('#said').textContent" '"Coupon: TEA10"'
+p click "#modal"; p check "#news"; p click "#save"
+timeout 25 playwright-cli -s=shop --raw snapshot "#chat" >chat.yml
+box=$(sed -n 's/.*textbox "Message".*\[ref=\([a-z0-9]*\)\].*/\1/p' chat.yml); send=$(sed -n 's/.*button "Send".*\[ref=\([a-z0-9]*\)\].*/\1/p' chat.yml)
+p fill "$box" "Is the teapot in stock?"; p click "$send"
+p click "#said"; p keydown Shift; want "document.querySelector('#kShift').className" '"on"'; p press ArrowUp; p press ArrowDown; p keyup Shift; p press Escape
+
+part "8. Read the page" "snapshot, find, script, highlight, screenshots"
+sleep 1.6; p snapshot; sleep 1.7; p find "Teapot"; sleep 1.7; p eval "document.title"; sleep 1
+p highlight "#help"; sleep 1; p highlight --hide
+p screenshot --filename=page.png; sleep 0.7; p screenshot "#kitchen" --filename=board.png; p pdf --filename=page.pdf
+
+part "9. Move between pages and tabs" "goto, back, forward, reload, tabs"
+p goto $U/about.html; p go-back; p go-forward; p goto $U/index.html
+p tab-new $U/about.html; sleep 0.8; p tab-select 0; sleep 0.8; p tab-select 1; sleep 0.8; p tab-close 1; p tab-select 0
+
+part "10. Change the conditions" "light theme, offline, a faked server error"
+p set-color-scheme light; sleep 1.2; p set-color-scheme dark; sleep 0.6
+p network-state-set offline; sleep 1.2; want "document.querySelector('#net').textContent" '"Offline"'; p network-state-set online
+p route "**/stock.json" --status=500; p reload; sleep 1; want "document.querySelector('#stock').textContent" '"Stock: error 500"'; p unroute; p reload
+part "End of the tour" "Copper Kettle is invented"
+sleep 1.5
+p video-stop
+echo; echo "video: $out/demo.webm"; echo "$n commands, $bad failed, ${SECONDS} s"
+[ "$bad" = 0 ]

@@ -21,6 +21,9 @@ exists:
   that still names a retired path (the old dotfiles config folder) is dropped.
 - **Plugin manifests and theme.** The manifests that make `~/.agents/skills` a
   Claude plugin are copied and registered; pi's footer theme is copied.
+- **playwright-cli.** Its global config is copied to `~/.playwright`. It loads a
+  script from the clone that draws each action in a visible browser window, and
+  writes failed downloads to the page's console.
 - **Builds.** A Go or Rust tool is built into `~/.local/bin` when its source is
   newer than the binary.
 
@@ -34,7 +37,10 @@ Then, for each harness, in order:
   it points elsewhere) with the Claude CLI, and each plugin is installed at user
   scope, or enabled if installed but off. State is read from Claude's plugin
   files, so a dry run and the check need no CLI.
-- **Codex.** Skipped with a note: not wired yet.
+- **Codex.** Skipped when Codex has no home folder. Otherwise the repo's hooks
+  are merged into Codex's own, and the repo is added as a Codex marketplace with
+  its skills as one plugin. Codex loads its own copy of the skills, so the
+  installer adds the plugin again whenever that copy differs from the clone.
 
 Then each skill the repo lists from another GitHub repo is copied at its pinned
 commit into `~/.agents/skills` and `~/.claude/skills`, with a marker file that
