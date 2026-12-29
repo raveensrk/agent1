@@ -25,9 +25,18 @@ If the command is missing, stop and ask before you install it.
 - Empty: `open URL --browser=chrome --headed`. The
   window is visible so the user can follow. Drop `--headed` only when they
   ask for a hidden run.
-- Profile: the user names the Chrome profile for each chore. If they did
-  not, ask, and never guess. `playwright-cli list --all` prints the attach
-  command for each one. Then `goto` the site in the tab it opened.
+- Profile: all agents share one window, in one profile, over one
+  connection. Prefer a new tab there. Open another window or profile only
+  when the job needs it.
+    1. `playwright-cli list` shows the open connection. Join it under your
+       own name: `browse -s JOB -w "WHY" attach CONNECTION`. This needs no
+       Allow, and gives you your own current tab.
+    2. Work in tabs you open with `tab-new`. Leave other agents' tabs alone.
+    3. No connection open: the user names the profile. If they did not,
+       ask, and never guess. Attach with the command that
+       `playwright-cli list --all` prints and `--session=workspace`, in the
+       background, with `PLAYWRIGHT_MCP_CDP_TIMEOUT=540000`: the user has
+       to press Allow. Then join it as in step 1.
 - Run every command through [browse](scripts/browse), as section 2 says, with
   one session name for the job. Run
   from a new folder in `~/tmp`: snapshots and downloads land in
@@ -129,9 +138,11 @@ stop. A live app does.
 
 ## 6. Finish
 
-1. Close only this job's session: `close` in empty mode, `detach
-   --close-tabs` in profile mode. Leave the tab open when the user still
-   needs it. Never `close-all` or `kill-all`: other sessions share them.
+1. Empty mode: `close` this job's session. Profile mode: close the tabs you
+   opened, unless the user still needs them, then `detach` your own name.
+   Never detach the shared connection, and never use `--close-tabs`: it
+   stays until the user closes it or the computer shuts down. Never
+   `close-all` or `kill-all`: other sessions share them.
 2. In profile mode, move the job's folder to the Trash: its snapshots hold
    private page text. Keep a file that the user asked for.
 3. Report short:
