@@ -122,9 +122,11 @@ stop. A live app does.
    `resize`.
 3. **Keys go to the wrong place:** focus is still in a frame. Click the
    page first.
-4. **The extension does not connect in 30 seconds:** the user has to allow
-   it in that Chrome window, or install the Playwright extension in that
-   profile. Ask them to look. Do not retry in a loop.
+4. **The extension does not connect:** the user has to allow it in that
+   Chrome window, or install the Playwright extension in that profile. The
+   wait is 30 seconds unless section 1's timeout is set. Ask them to look.
+   Stop the command there: run nothing after a failed attach, and do not
+   retry in a loop.
 5. **`Failed to load init page`:** the effects file moved. Run agent1's
    `install.py`; its dry run shows the fix.
 6. **Too slow:** `PW_FX_MS=0` before `open` turns the effects and the card
