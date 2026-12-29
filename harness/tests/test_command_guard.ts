@@ -531,3 +531,30 @@ if (process.platform === "darwin") {
 	for (const command of allowed) assert.equal(guardHit(command), null, command);
 	console.log(`waiting for input guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
 }
+
+// Arcadia's live database is read through its CLI; a copy may be opened.
+{
+	const live = "~/.local/share/arcadia/arcadia.db";
+	const blocked = [
+		`python3 - <<'E'\nimport sqlite3,os\nd=sqlite3.connect("file:"+os.path.expanduser("${live}")+"?mode=ro",uri=True)\nE`,
+		`cat > ~/tmp/tr.py <<'E'\nimport sqlite3,os\np = os.path.expanduser("${live}")\nd = sqlite3.connect(p)\nE\npython3 ~/tmp/tr.py`,
+		`sqlite3 ${live} .tables`,
+		`cd ~/tmp && timeout 20 sqlite3 -readonly "$HOME/.local/share/arcadia/arcadia.db" 'select 1'`,
+		`F=${live}; sqlite3 "$F" .schema`,
+	];
+	const allowed = [
+		`ls -la ${live}`, "arcadia --json list prospects", `cp ${live} ~/tmp/a.db; sqlite3 ~/tmp/a.db .tables`,
+		`D=$(mktemp -d ~/tmp/x.XXXX) && cp ${live} "$D"/a.db && sqlite3 "$D"/a.db .tables`,
+		`sqlite3 ~/tmp/keep/arcadia-2026-12-24.db .tables; ls ${live}`, `sqlite3 ${live}.bak .tables`,
+		`python3 - <<'E'\nimport sqlite3\nd=sqlite3.connect("t.db")\nprint("${live}")\nE`,
+		`rg -n 'sqlite3 ${live}' docs`, `cat > n.md <<'E'\nsqlite3 ${live}\nE`,
+		"sqlite3 ~/.local/share/task-router-2/shared.db .tables",
+	];
+	for (const command of blocked) {
+		const hit = guardHit(command);
+		assert.match(hit?.name ?? "", /Arcadia/, command);
+		for (const line of (hit?.fix ?? "").split("\n").filter((l) => l.startsWith("  "))) assert.equal(guardHit(line), null, line);
+	}
+	for (const command of allowed) assert.equal(guardHit(command), null, command);
+	console.log(`arcadia database guard ok: ${blocked.length} blocked, ${allowed.length} allowed`);
+}

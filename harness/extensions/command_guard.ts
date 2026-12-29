@@ -408,6 +408,22 @@ function cookieCopyWithoutDelete(command: string): string | null {
 	return removed.test(text) ? null : dest;
 }
 
+/**
+ * Whether COMMAND opens Arcadia's live database by itself: sqlite3, or a
+ * Python script, given its path or a variable that holds it. Measured
+ * 2026-12-29: 40 past commands in 7 sessions did, against Arcadia's rule that
+ * agents go through its CLI. Reads heredoc bodies
+ * too, as that is where the scripts were. A copy may be opened.
+ */
+function opensArcadia(command: string): boolean {
+	const live = String.raw`\.local/share/arcadia/arcadia\.db(?![\w.-])`;
+	const held = [...command.matchAll(new RegExp(String.raw`(\w+)\s*=[^\n;&|]*${live}`, "g"))].map((m) => m[1]);
+	const shell = stripHeredocs(command);
+	const given = (sign: string) => [live, ...held.map((name) => String.raw`${sign}\b${name}\b`)].join("|");
+	if (new RegExp(String.raw`(?:^|[;&|(\n]|\btimeout\s+\d+\s)\s*(?:\S*/)?sqlite3\s[^\n;|&]*(?:${given("\\$\\{?")})`).test(shell)) return true;
+	return /\bpython[\d.]*\b/.test(shell) && new RegExp(String.raw`sqlite3\.connect\([^\n]*(?:${given("")})`).test(command);
+}
+
 // rg flags that take the next word, so it is not the pattern or a path.
 const RG_VALUES = "ABCEMTdfgjmrte";
 const RG_LONG_VALUES = /^--(?:after-context|before-context|colors?|context|context-separator|dfa-size-limit|encoding|engine|field-context-separator|field-match-separator|glob|iglob|ignore-file|max-columns|max-count|max-depth|max-filesize|path-separator|pre|pre-glob|regex-size-limit|replace|sort|sortr|threads|type|type-add|type-clear|type-not)$/;
@@ -697,6 +713,19 @@ export function guardHit(command: string, cwd: string = process.cwd()): Hit | nu
 				"Use the BSD word boundaries, or perl:",
 				"  sed -E 's/[[:<:]]word[[:>:]]/new/g' FILE",
 				"  perl -pe 's/\\bword\\b/new/g' FILE",
+			].join("\n"),
+		};
+	}
+	if (opensArcadia(command)) {
+		return {
+			name: "opening Arcadia's live database directly",
+			measured: "Agents read and change it only through its command line (arcadia/rules/must_hold.md). Measured 2026-12-29: 40 past commands in 7 sessions opened it.",
+			fix: [
+				"Ask arcadia, which prints JSON:",
+				"  arcadia --json list prospects",
+				"  arcadia show prospect ID --fields",
+				"For what no command shows, such as the tables, read a copy and then trash it:",
+				"  D=$(mktemp -d ~/tmp/arc.XXXX); arcadia backup \"$D\"; sqlite3 \"$D\"/arcadia-*.db .schema; trash \"$D\"",
 			].join("\n"),
 		};
 	}
